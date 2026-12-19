@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Setup flutter_vless Android
+        run: dart run flutter_vless:setup --platform android --vpn
+
       - name: Create clean Android files
         run: |
           rm -rf android
