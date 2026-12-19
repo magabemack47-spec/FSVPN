@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
+
       - name: Build Release APK
         run: flutter build apk --release
 
