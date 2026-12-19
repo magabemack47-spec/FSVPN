@@ -25,10 +25,13 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Generate Android platform files
+      - name: Generate clean Android platform files
         run: |
-          flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven --android-build-config groovy .
+          rm -rf android/app/src/main/res
+          flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
           sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's|minSdk = flutter.minSdkVersion|minSdk = 21|g' android/app/build.gradle.kts || true
+          sed -i 's|minSdkVersion flutter.minSdkVersion|minSdkVersion 21|g' android/app/build.gradle || true
 
       - name: Build Release APK
         run: flutter build apk --release
