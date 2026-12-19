@@ -26,7 +26,9 @@ jobs:
         run: flutter pub get
 
       - name: Generate Android platform files
-        run: flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
+        run: |
+          flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
+          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Build Release APK
         run: flutter build apk --release
