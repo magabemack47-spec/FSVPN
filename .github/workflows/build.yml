@@ -34,6 +34,11 @@ jobs:
       - name: Setup flutter_vless Android
         run: dart run flutter_vless:setup --platform android --vpn
 
+      - name: Force AGP 8.2.2
+        run: |
+          sed -i 's|com.android.application.*version.*|com.android.application" version "8.2.2" apply false|g' android/settings.gradle.kts || true
+          sed -i 's|com.android.application.*version.*|com.android.application" version "8.2.2" apply false|g' android/settings.gradle || true
+
       - name: Build Release APK
         run: flutter build apk --release
 
