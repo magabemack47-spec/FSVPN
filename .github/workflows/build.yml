@@ -25,14 +25,14 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Setup flutter_vless Android
-        run: dart run flutter_vless:setup --platform android --vpn
-
       - name: Create clean Android files
         run: |
           rm -rf android
           flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
           sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Setup flutter_vless Android
+        run: dart run flutter_vless:setup --platform android --vpn
 
       - name: Build Release APK
         run: flutter build apk --release
