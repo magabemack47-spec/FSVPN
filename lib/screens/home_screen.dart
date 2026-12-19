@@ -1,179 +1,213 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_colors.dart';
 import '../services/vpn_service.dart';
 
-class UsageScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   final VpnService vpnService;
-  const UsageScreen({super.key, required this.vpnService});
+  const HomeScreen({super.key, required this.vpnService});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool _busy = false;
+  bool _connected = false;
+
+  Future<void> _launchUrl(String url) async {
+    final uri = Uri.parse(url);
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Cannot open $url"), backgroundColor: AppColors.danger),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggle() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (_connected) {
+        await widget.vpnService.disconnect();
+        setState(() => _connected = false);
+      } else {
+        const demoLink = "vless://11111111-2222-3333-4444-555555555555@demo.fourseven.co.za:443?security=tls&type=ws&path=%2Ffs#Cellc-ZA";
+        await widget.vpnService.connectDemoOrLink(demoLink);
+        setState(() => _connected = true);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Connection error: $e"), backgroundColor: AppColors.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text("Usage", style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.textDark)),
-          const SizedBox(height: 18),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _ringUsage(title: "Today", big: "0 B", sub: "/ 5.00 GB", bottom: "resets in 4h", progress: 0.02),
-              _ringUsage(title: "This week", big: "2.15 GB", sub: "/ 25.0 GB", bottom: "resets Wed", progress: 0.09),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text("Today", style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                const Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text("0 GB", style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppColors.textDark)),
-                    SizedBox(width: 6),
-                    Text("of 5 GB", style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textMuted)),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: const LinearProgressIndicator(value: 0.02, minHeight: 8, backgroundColor: Color(0xFFE5E7EB), color: AppColors.brandBlue),
-                ),
-                const SizedBox(height: 10),
-                const Text("5 GB left. Starts again at 02:00.", style: TextStyle(color: AppColors.textMuted, fontSize: 13, fontWeight: FontWeight.w600)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _smallCard(title: "Valid through", main: "23 Dec", sub: "5 days left")),
-              const SizedBox(width: 10),
-              Expanded(child: _smallCard(title: "Devices", main: "1 of 1", sub: "this phone")),
+              const Text("FS VPN", style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.brandBlue)),
+              const SizedBox(width: 6),
+              const Icon(Icons.eco, color: AppColors.brandBlue, size: 22),
+              const Spacer(),
+              const Text("M5CPX", style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.brandBlue)),
+              const SizedBox(width: 12),
+              IconButton(
+                icon: const Icon(Icons.refresh, color: AppColors.textDark),
+                onPressed: () => widget.vpnService.sendHeartbeat("M5CPX"),
+              ),
             ],
           ),
           const SizedBox(height: 12),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: const Color(0xFFEBEEF7), borderRadius: BorderRadius.circular(16)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Text("Contact your seller", style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textMuted, fontSize: 13)),
+                const SizedBox(height: 10),
                 Row(
                   children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(color: const Color(0xFFE8ECFB), borderRadius: BorderRadius.circular(12)),
-                      child: const Icon(Icons.vpn_key_outlined, color: AppColors.brandBlue, size: 20),
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.brandBlue),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        onPressed: () => _launchUrl("https://wa.me/27000000000"),
+                        child: const Text("WhatsApp", style: TextStyle(color: AppColors.brandBlue, fontWeight: FontWeight.w700)),
+                      ),
                     ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text("Trial code", style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.textDark)),
-                          SizedBox(height: 2),
-                          Text("Have a trial code? Save it now and it will start automatically when your current plan ends.", style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                        ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.brandBlue),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        onPressed: () => _launchUrl("https://t.me/foursevenvpn"),
+                        child: const Text("Telegram", style: TextStyle(color: AppColors.brandBlue, fontWeight: FontWeight.w700)),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppColors.brandBlue),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                    ),
-                    onPressed: () {},
-                    child: const Text("Enter trial code", style: TextStyle(color: AppColors.brandBlue, fontWeight: FontWeight.w700)),
-                  ),
-                ),
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          const Text("This session", style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w700, fontSize: 13)),
-          const SizedBox(height: 10),
-          _sessionRow(Icons.arrow_downward, "Downloaded", "102 MB since 19:28"),
-          const SizedBox(height: 12),
-          _sessionRow(Icons.arrow_upward, "Uploaded", "18 MB since 19:28"),
-          const SizedBox(height: 18),
-          const Text("From your seller", style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w700, fontSize: 13)),
-          const SizedBox(height: 10),
-          const Row(
-            children: [
-              Icon(Icons.campaign_outlined, color: AppColors.textMuted),
-              SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("Prepare Backup Data", style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.textDark)),
-                  Text("19 Dec", style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+          const SizedBox(height: 24),
+          GestureDetector(
+            onTap: _toggle,
+            child: Container(
+              width: 220,
+              height: 220,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: (_connected ? AppColors.neonGreen : AppColors.brandBlue).withOpacity(0.25),
+                    blurRadius: 30,
+                    spreadRadius: 4,
+                  ),
                 ],
               ),
-            ],
+              child: Container(
+                margin: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: _connected ? AppColors.ringGradient : null,
+                  border: Border.all(color: _connected ? Colors.transparent : AppColors.brandBlue.withOpacity(0.45), width: 10),
+                ),
+                child: Center(
+                  child: _busy
+                      ? const CircularProgressIndicator(color: AppColors.neonGreen)
+                      : Icon(Icons.power_settings_new, size: 72, color: _connected ? AppColors.neonGreen : AppColors.softGreen),
+                ),
+              ),
+            ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _ringUsage({required String title, required String big, required String sub, required String bottom, required double progress}) {
-    return Column(
-      children: [
-        Text(title, style: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 8),
-        Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox(
-              width: 110,
-              height: 110,
-              child: CircularProgressIndicator(value: progress, strokeWidth: 8, backgroundColor: const Color(0xFFE5E7EB), color: AppColors.neonGreen),
-            ),
-            Column(
-              children: [
-                Text(big, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: AppColors.textDark)),
-                Text(sub, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(bottom, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-      ],
-    );
-  }
-
-  Widget _smallCard({required String title, required String main, required String sub}) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w600, fontSize: 12)),
+          const SizedBox(height: 18),
+          Text(
+            _connected ? "Connected" : "Disconnected",
+            style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: _connected ? AppColors.neonGreen : AppColors.textMuted),
+          ),
           const SizedBox(height: 6),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(main, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: AppColors.textDark)),
-              const SizedBox(width: 6),
-              Expanded(child: Text(sub, style: const TextStyle(color: AppColors.textMuted, fontSize: 12))),
+              const Icon(Icons.graphic_eq, color: AppColors.neonGreen, size: 18),
+              const SizedBox(width: 4),
+              Text("${widget.vpnService.pingMs} ms", style: const TextStyle(color: AppColors.neonGreen, fontWeight: FontWeight.w700)),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(color: const Color(0xFFE8ECFB), borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.public, color: AppColors.brandBlue),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.vpnService.currentServerName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textDark)),
+                      const Text("Standard Tunnel", style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                      const SizedBox(height: 4),
+                      const Row(
+                        children: [
+                          Icon(Icons.build, size: 13, color: Colors.brown),
+                          SizedBox(width: 4),
+                          Text("Server maintenance soon", style: TextStyle(color: Colors.brown, fontSize: 12, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(Icons.battery_charging_full, size: 14, color: AppColors.softGreen),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.signal_cellular_alt, size: 14, color: AppColors.softGreen),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.people_outline, size: 14, color: AppColors.softGreen),
+                          const SizedBox(width: 4),
+                          Text("${widget.vpnService.onlineCount} online", style: const TextStyle(color: AppColors.softGreen, fontSize: 12, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.keyboard_arrow_down, color: AppColors.textMuted),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _chip(Icons.arrow_downward, "${widget.vpnService.downloadMB.toInt()} MB", AppColors.brandBlue),
+              const SizedBox(width: 12),
+              _chip(Icons.arrow_upward, "${widget.vpnService.uploadMB.toInt()} MB", AppColors.softGreen),
             ],
           ),
         ],
@@ -181,19 +215,17 @@ class UsageScreen extends StatelessWidget {
     );
   }
 
-  Widget _sessionRow(IconData icon, String title, String sub) {
-    return Row(
-      children: [
-        Icon(icon, color: AppColors.textMuted),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.textDark, fontSize: 15)),
-            Text(sub, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-          ],
-        ),
-      ],
+  Widget _chip(IconData icon, String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Text(text, style: TextStyle(fontWeight: FontWeight.w700, color: color)),
+        ],
+      ),
     );
   }
 }
