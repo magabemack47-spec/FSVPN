@@ -29,6 +29,9 @@ jobs:
         run: |
           flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
           sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
+          if [ -f android/settings.gradle.kts ]; then
+            rm -f android/settings.gradle.kts
+          fi
 
       - name: Build Release APK
         run: flutter build apk --release
