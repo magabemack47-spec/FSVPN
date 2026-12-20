@@ -3,6 +3,7 @@ const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { createClient } = require('@libsql/client');
+const path = require('path');
 
 const app = express();
 app.use(cors());
@@ -153,6 +154,9 @@ async function getResellerActive(id) {
 }
 
 app.get('/', (req, res) => res.send('FS VPN Panel API is running'));
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
 
 app.post('/api/admin/login', async (req, res) => {
   const { username, password } = req.body;
