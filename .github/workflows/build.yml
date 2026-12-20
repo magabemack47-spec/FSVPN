@@ -1,80 +1,34 @@
 name: Build FS VPN APK
-
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
-
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Create clean Android files
-        run: |
+      - run: flutter pub get
+      - run: |
           rm -rf android
           flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
           sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
-
-      - name: Setup flutter_vless Android
-        run: dart run flutter_vless:setup --platform android --vpn
-
-      - name: Force AGP 8.2.2 and Kotlin 1.9.22 everywhere
-        run: |
-          # 1. Force Kotlin version in all gradle files
-          find android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) -exec sed -i -E 's|ext\.kotlin_version[[:space:]]*=[[:space:]]*["'\''][^"'\'']*["'\'']|ext.kotlin_version = "1.9.22"|g' {} +
-          find android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) -exec sed -i -E 's|org\.jetbrains\.kotlin\.android[^"'\'']*version[^"'\'']*["'\''][^"'\'']*["'\'']|org.jetbrains.kotlin.android" version "1.9.22|g' {} +
-
-          # 2. Overwrite settings.gradle with clean Kotlin 1.9.22 + AGP 8.2.2
-          rm -f android/settings.gradle.kts
-          cat > android/settings.gradle << 'EOF'
-          pluginManagement {
-              def flutterSdkPath = {
-                  def properties = new Properties()
-                  file("local.properties").withInputStream { properties.load(it) }
-                  def flutterSdkPath = properties.getProperty("flutter.sdk")
-                  assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
-                  return flutterSdkPath
-              }()
-              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-
-          plugins {
-              id "dev.flutter.flutter-plugin-loader" version "1.0.0"
-              id "com.android.application" version "8.2.2" apply false
-              id "org.jetbrains.kotlin.android" version "1.9.22" apply false
-          }
-
-          include ":app"
-          EOF
-
-          echo "=== VERIFY SETTINGS ==="
-          cat android/settings.gradle
-
-      - name: Build Release APK
-        run: flutter build apk --release
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - run: dart run flutter_vless:setup --platform android --vpn
+      - run: |
+          sed -i 's/1\.8\.[0-9]*/1.9.22/g' android/build.gradle android/settings.gradle android/settings.gradle.kts 2>/dev/null || true
+          sed -i 's/1\.7\.[0-9]*/1.9.22/g' android/build.gradle android/settings.gradle android/settings.gradle.kts 2>/dev/null || true
+          sed -i 's/ext\.kotlin_version.*/ext.kotlin_version = "1.9.22"/g' android/build.gradle 2>/dev/null || true
+          grep -rn "kotlin" android/ || true
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
         with:
           name: FS-VPN-APK
           path: build/app/outputs/flutter-apk/app-release.apk
