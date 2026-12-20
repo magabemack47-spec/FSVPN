@@ -35,17 +35,26 @@ jobs:
 
       - name: Force AGP 8.2.2 and Kotlin 1.9.22
         run: |
-          if [ -f android/settings.gradle.kts ]; then
-            sed -i 's|id("org.jetbrains.kotlin.android").*|id("org.jetbrains.kotlin.android") version "1.9.22" apply false|g' android/settings.gradle.kts
-            sed -i 's|id("com.android.application").*|id("com.android.application") version "8.2.2" apply false|g' android/settings.gradle.kts
-          fi
+          # Handle settings.gradle (both Groovy and Kotlin DSL styles)
           if [ -f android/settings.gradle ]; then
-            sed -i 's|id "org.jetbrains.kotlin.android".*|id "org.jetbrains.kotlin.android" version "1.9.22" apply false|g' android/settings.gradle
-            sed -i 's|id "com.android.application".*|id "com.android.application" version "8.2.2" apply false|g' android/settings.gradle
+            sed -i -E 's|id[[:space:]]*\(?["'\'']org\.jetbrains\.kotlin\.android["'\'']\)?[[:space:]]*version[[:space:]]*["'\''][^"'\'']*["'\'']|id "org.jetbrains.kotlin.android" version "1.9.22"|g' android/settings.gradle
+            sed -i -E 's|id[[:space:]]*\(?["'\'']com\.android\.application["'\'']\)?[[:space:]]*version[[:space:]]*["'\''][^"'\'']*["'\'']|id "com.android.application" version "8.2.2"|g' android/settings.gradle
           fi
+          if [ -f android/settings.gradle.kts ]; then
+            sed -i -E 's|id[[:space:]]*\(?["'\'']org\.jetbrains\.kotlin\.android["'\'']\)?[[:space:]]*version[[:space:]]*["'\''][^"'\'']*["'\'']|id("org.jetbrains.kotlin.android") version "1.9.22"|g' android/settings.gradle.kts
+            sed -i -E 's|id[[:space:]]*\(?["'\'']com\.android\.application["'\'']\)?[[:space:]]*version[[:space:]]*["'\''][^"'\'']*["'\'']|id("com.android.application") version "8.2.2"|g' android/settings.gradle.kts
+          fi
+          # Handle old-style build.gradle
           if [ -f android/build.gradle ]; then
-            sed -i "s|ext.kotlin_version = .*|ext.kotlin_version = '1.9.22'|g" android/build.gradle
+            sed -i -E "s|ext\.kotlin_version[[:space:]]*=[[:space:]]*['\"][^'\"]*['\"]|ext.kotlin_version = '1.9.22'|g" android/build.gradle
           fi
+          # Verify what was actually written
+          echo "=== settings.gradle ==="
+          cat android/settings.gradle 2>/dev/null || true
+          echo "=== settings.gradle.kts ==="
+          cat android/settings.gradle.kts 2>/dev/null || true
+          echo "=== build.gradle ==="
+          cat android/build.gradle 2>/dev/null || true
 
       - name: Build Release APK
         run: flutter build apk --release
