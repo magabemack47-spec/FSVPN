@@ -43,7 +43,6 @@ jobs:
 
       - name: Force Gradle 8.2 and Kotlin 2.2.10
         run: |
-          # Overwrite the wrapper file completely to Gradle 8.2
           cat > android/gradle/wrapper/gradle-wrapper.properties << 'EOF'
           distributionBase=GRADLE_USER_HOME
           distributionPath=wrapper/dists
@@ -79,11 +78,12 @@ jobs:
           sed -i 's|android:label="[^"]*"|android:label="FS VPN"|g' android/app/src/main/AndroidManifest.xml || true
           cat >> android/build.gradle << 'EOF'
 
-          subprojects { project ->
-              if (project.hasProperty('android')) {
-                  project.android {
-                      if (namespace == null) {
-                          namespace project.group
+          subprojects {
+              afterEvaluate { project ->
+                  if (project.plugins.hasPlugin('com.android.library') || project.plugins.hasPlugin('com.android.application')) {
+                      def androidExt = project.extensions.findByName("android")
+                      if (androidExt != null && androidExt.namespace == null) {
+                          androidExt.namespace = project.group
                       }
                   }
               }
@@ -91,6 +91,12 @@ jobs:
           EOF
 
       - run: dart run flutter_launcher_icons
+
+      - name: Clean corrupted Gradle cache
+        run: |
+          rm -rf ~/.gradle/caches/jars-9
+          rm -rf ~/.gradle/caches/modules-2/files-2.1/org.bouncycastle
+          rm -rf ~/.gradle/caches/transforms-3
 
       - run: flutter build apk --release
 
