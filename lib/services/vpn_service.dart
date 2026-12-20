@@ -38,7 +38,7 @@ class VpnService {
 
   static const String adminWhatsApp = "https://wa.me/27622686991";
   static const String adminTelegram = "https://t.me/FourSeven4d7";
-  static const String panelApiUrl = "https://your-panel-domain.com";
+  static const String panelApiUrl = "https://fsvpn.vercel.app";
 
   void addLog(String message) {
     final now = DateTime.now();
