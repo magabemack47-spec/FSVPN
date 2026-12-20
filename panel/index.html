@@ -45,6 +45,11 @@
   .user-name { font-weight:800; font-size:14px; }
   .user-nick { color:var(--muted); font-size:12px; margin-left:5px; }
   .pill { display:inline-block; background:#123d72; color:var(--cyan); border-radius:8px; padding:3px 8px; font-size:11px; font-family:monospace; margin-top:6px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .net { display:inline-block; padding:2px 8px; border-radius:8px; font-size:10px; font-weight:800; margin-left:6px; }
+  .net-telkom { background:#1e3a5f; color:#38bdf8; }
+  .net-mtn { background:#3a2b00; color:#facc15; }
+  .net-cellc { background:#3b0a0a; color:#f87171; }
+  .net-voda { background:#3b0a1a; color:#f472b6; }
   .plan { font-size:11px; color:var(--muted); margin-top:6px; }
   .bar-bg { height:8px; background:#10284a; border-radius:6px; overflow:hidden; margin-top:8px; }
   .bar-fill { height:100%; background:linear-gradient(90deg,#22c55e,#38bdf8); }
@@ -114,6 +119,12 @@
         </div>
         <div class="grid2" style="margin-top:10px">
           <input id="p_name" placeholder="Plug Name">
+          <select id="p_network">
+            <option value="Telkom">Telkom</option>
+            <option value="MTN">MTN</option>
+            <option value="Cell C">Cell C</option>
+            <option value="Vodacom">Vodacom</option>
+          </select>
           <input id="p_days" placeholder="Days" value="7">
           <input id="p_limit" placeholder="Data GB" value="7">
           <input id="p_price" placeholder="Price ZAR" value="175">
@@ -125,7 +136,7 @@
 
     <div id="adminUsers" class="hidden">
       <div class="card">
-        <input id="userSearch" placeholder="Search by Device ID or nickname..." oninput="loadClients()">
+        <input id="userSearch" placeholder="Search by Device ID, nickname, network..." oninput="loadClients()">
       </div>
       <div class="card" id="clientsList"></div>
     </div>
@@ -170,6 +181,7 @@
         <input id="u_device" placeholder="Customer Device ID" style="margin-top:10px">
         <input id="u_nick" placeholder="Nickname (optional)">
         <select id="u_plug"></select>
+        <input id="u_limit" placeholder="Custom Data Limit GB (optional - blank uses plug default)">
         <input id="u_sub" placeholder="Subscription URL">
         <button onclick="activateDevice()">Activate Device</button>
       </div>
@@ -180,7 +192,6 @@
 </div><script>
 const API = "https://fsvpn.vercel.app";
 let token = localStorage.getItem("fs_token") || "";
-let role = localStorage.getItem("fs_role") || "";
 
 function toast(msg, color="#22d3ee") {
   const t = document.getElementById("toast");
@@ -192,6 +203,14 @@ function toast(msg, color="#22d3ee") {
 
 function headers() {
   return { "Content-Type":"application/json", "Authorization":"Bearer " + token };
+}
+
+function netClass(n) {
+  const s = (n || "").toLowerCase();
+  if (s.includes("mtn")) return "net-mtn";
+  if (s.includes("cell")) return "net-cellc";
+  if (s.includes("voda")) return "net-voda";
+  return "net-telkom";
 }
 
 async function doLogin() {
@@ -300,7 +319,13 @@ async function deleteReseller(id) {
 async function createPlug() {
   await fetch(`${API}/api/admin/plugs`, {
     method:"POST", headers: headers(),
-    body: JSON.stringify({ name: p_name.value.trim(), days: +p_days.value, data_limit_gb: +p_limit.value, price_zar: +p_price.value })
+    body: JSON.stringify({
+      name: p_name.value.trim(),
+      network: p_network.value,
+      days: +p_days.value,
+      data_limit_gb: +p_limit.value,
+      price_zar: +p_price.value
+    })
   });
   toast("Plug created");
   loadPlugs();
@@ -312,7 +337,7 @@ async function loadPlugs() {
   plugList.innerHTML = `<div class="label" style="color:var(--muted);margin-bottom:8px">PLUGS (${list.length})</div>` + list.map(p => `
     <div class="user-item">
       <div class="row-between">
-        <div><span class="user-name">${p.name}</span><span class="user-nick">${p.days} days · ${p.data_limit_gb} GB</span></div>
+        <div><span class="user-name">${p.name}</span><span class="net ${netClass(p.network)}">${p.network || 'Telkom'}</span><span class="user-nick">${p.days}d · ${p.data_limit_gb} GB</span></div>
         <button class="small danger" onclick="deletePlug(${p.id})">Delete</button>
       </div>
       <div class="plan">Price: R${p.price_zar} · Active: ${p.active?'Yes':'No'}</div>
@@ -328,18 +353,22 @@ async function loadClients() {
   const res = await fetch(`${API}/api/admin/clients`, { headers: headers() });
   let list = await res.json();
   const q = (document.getElementById("userSearch")?.value || "").toLowerCase();
-  if (q) list = list.filter(c => (c.device_id||"").toLowerCase().includes(q) || (c.nickname||"").toLowerCase().includes(q));
+  if (q) list = list.filter(c =>
+    (c.device_id||"").toLowerCase().includes(q) ||
+    (c.nickname||"").toLowerCase().includes(q) ||
+    (c.network||"").toLowerCase().includes(q)
+  );
   clientsList.innerHTML = `<div class="label" style="color:var(--muted);margin-bottom:8px">PEOPLE PLUGGED (${list.length})</div>` + list.map(c => `
     <div class="user-item">
       <div class="row-between">
-        <div class="user-name">${c.nickname || "Client"} <span class="user-nick">@${c.device_id.slice(0,6)}</span></div>
+        <div class="user-name">${c.nickname || "Client"} <span class="net ${netClass(c.network)}">${c.network || 'Telkom'}</span></div>
         <div>
-          <button class="small secondary" onclick="toggleClient(${c.id},'${c.status==='active'?'blocked':'active'}')">${c.status==='active'?'Block':'Unblock'}</button>
+          <button class="small secondary" onclick="toggleClient(${c.id},'${c.status==='active'?'blocked':'active'}')">${c.status==='active'?'Disable':'Enable'}</button>
           <button class="small danger" onclick="deleteClient(${c.id})">Remove</button>
         </div>
       </div>
       <div class="pill">ID ${c.device_id}</div>
-      <div class="plan">${c.plan_name || ''} · ${c.days_left || 0}d · ${(c.data_used_gb||0).toFixed(2)} GB · ${c.reseller_username || 'admin'}</div>
+      <div class="plan">${c.plan_name || ''} · ${c.days_left || 0}d · ${(c.data_used_gb||0).toFixed(2)} / ${c.data_limit_gb||0} GB · ${c.status} · ${c.reseller_username || 'admin'}</div>
     </div>`).join("");
 }
 
@@ -358,7 +387,7 @@ async function loadHistory() {
   const list = await res.json();
   historyList.innerHTML = `<div class="label" style="color:var(--muted);margin-bottom:8px">HISTORY (${list.length})</div>` + list.map(h => `
     <div class="user-item">
-      <div class="row-between"><span class="user-name">${h.plug_name}</span><span style="color:var(--green)">R${h.price_zar}</span></div>
+      <div class="row-between"><span class="user-name">${h.plug_name} <span class="net ${netClass(h.network)}">${h.network || 'Telkom'}</span></span><span style="color:var(--green)">R${h.price_zar}</span></div>
       <div class="plan">${h.reseller_username || ''} · Device ${h.device_id.slice(0,10)}... · Commission R${h.commission_zar}</div>
     </div>`).join("");
 }
@@ -412,15 +441,18 @@ async function loadResellerUsers() {
   ]);
   const clients = await cRes.json();
   const plugs = await pRes.json();
-  u_plug.innerHTML = plugs.map(p => `<option value="${p.id}">${p.name} - R${p.price_zar}</option>`).join("");
+  u_plug.innerHTML = plugs.map(p => `<option value="${p.id}">${p.name} (${p.network || 'Telkom'}) - R${p.price_zar}</option>`).join("");
   rUsersList.innerHTML = `<div class="label" style="color:var(--muted);margin-bottom:8px">MY USERS (${clients.length})</div>` + clients.map(c => `
     <div class="user-item">
       <div class="row-between">
-        <div class="user-name">${c.nickname || "Client"} <span class="user-nick">@${c.device_id.slice(0,6)}</span></div>
-        <button class="small danger" onclick="deleteRClient(${c.id})">Remove</button>
+        <div class="user-name">${c.nickname || "Client"} <span class="net ${netClass(c.network)}">${c.network || 'Telkom'}</span></div>
+        <div>
+          <button class="small secondary" onclick="toggleRClient(${c.id},'${c.status==='active'?'blocked':'active'}')">${c.status==='active'?'Disable':'Enable'}</button>
+          <button class="small danger" onclick="deleteRClient(${c.id})">Remove</button>
+        </div>
       </div>
       <div class="pill">ID ${c.device_id}</div>
-      <div class="plan">${c.plan_name} · ${c.days_left}d · ${(c.data_used_gb||0).toFixed(2)} GB</div>
+      <div class="plan">${c.plan_name} · ${c.days_left}d · ${(c.data_used_gb||0).toFixed(2)} / ${c.data_limit_gb||0} GB · ${c.status}</div>
     </div>`).join("");
 }
 
@@ -431,11 +463,17 @@ async function activateDevice() {
       device_id: u_device.value.trim(),
       nickname: u_nick.value.trim(),
       plug_id: +u_plug.value,
-      subscription_url: u_sub.value.trim()
+      subscription_url: u_sub.value.trim(),
+      data_limit_gb: u_limit.value.trim() === "" ? undefined : +u_limit.value
     })
   });
-  u_device.value=""; u_nick.value=""; u_sub.value="";
+  u_device.value=""; u_nick.value=""; u_sub.value=""; u_limit.value="";
   toast("Device plugged");
+  loadResellerUsers();
+}
+
+async function toggleRClient(id, status) {
+  await fetch(`${API}/api/reseller/clients/${id}`, { method:"PUT", headers: headers(), body: JSON.stringify({ status }) });
   loadResellerUsers();
 }
 
@@ -449,7 +487,7 @@ async function loadResellerHistory() {
   const list = await res.json();
   rHistory.innerHTML = `<div class="card"><div class="label" style="color:var(--muted);margin-bottom:8px">HISTORY (${list.length})</div>` + list.map(h => `
     <div class="user-item">
-      <div class="row-between"><span class="user-name">${h.plug_name}</span><span style="color:var(--green)">R${h.price_zar}</span></div>
+      <div class="row-between"><span class="user-name">${h.plug_name} <span class="net ${netClass(h.network)}">${h.network || 'Telkom'}</span></span><span style="color:var(--green)">R${h.price_zar}</span></div>
       <div class="plan">Device ${h.device_id.slice(0,10)}... · Commission R${h.commission_zar}</div>
     </div>`).join("") + `</div>`;
 }
