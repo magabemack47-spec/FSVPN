@@ -42,9 +42,10 @@ jobs:
 
       - run: dart run flutter_vless:setup --platform android --vpn
 
-      - run: |
+      - name: Force Kotlin 2.2.10, AGP 8.2.2 and label
+        run: |
           rm -f android/settings.gradle.kts
-          cat << 'EOF' > android/settings.gradle
+          cat > android/settings.gradle << 'EOF'
           pluginManagement {
               def flutterSdkPath = {
                   def properties = new Properties()
@@ -67,8 +68,18 @@ jobs:
           }
           include ":app"
           EOF
-          sed -i 's/ext.kotlin_version.*/ext.kotlin_version = "2.2.10"/g' android/build.gradle 2>/dev/null || true
+
+          if [ -f android/build.gradle ]; then
+            sed -i 's/ext.kotlin_version.*/ext.kotlin_version = "2.2.10"/g' android/build.gradle
+            grep -q "ext.kotlin_version" android/build.gradle || echo 'ext.kotlin_version = "2.2.10"' >> android/build.gradle
+          fi
+
           sed -i 's|android:label="[^"]*"|android:label="FS VPN"|g' android/app/src/main/AndroidManifest.xml || true
+
+          echo "=== settings.gradle ==="
+          cat android/settings.gradle
+          echo "=== build.gradle ==="
+          cat android/build.gradle || true
 
       - run: dart run flutter_launcher_icons
 
