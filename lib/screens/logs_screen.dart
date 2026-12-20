@@ -8,31 +8,39 @@ class LogsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final logs = [
-      "[19:28:01] FS VPN initialized",
-      "[19:28:05] Device ID verified",
-      "[19:28:10] Server: Cellc-ZA selected",
-      "[19:28:14] Tunnel established (VLESS/TLS)",
-      "[19:28:15] Ping: 80 ms",
-    ];
-
     return Padding(
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text("Logs", style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.textDark)),
+          const Text("LOGS", style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: AppColors.textDark)),
           const SizedBox(height: 14),
           Expanded(
-            child: ListView.separated(
-              itemCount: logs.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (_, i) => Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
-                child: Text(logs[i], style: const TextStyle(fontFamily: 'monospace', color: AppColors.textDark, fontSize: 13)),
-              ),
+            child: StreamBuilder<List<String>>(
+              stream: vpnService.logStream,
+              initialData: vpnService.liveLogs,
+              builder: (context, snapshot) {
+                final logs = snapshot.data ?? [];
+                if (logs.isEmpty) {
+                  return const Center(
+                    child: Text(
+                      "NO LOGS\n\nLive logs will appear here when you connect.",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w700),
+                    ),
+                  );
+                }
+                return ListView.separated(
+                  itemCount: logs.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) => Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+                    child: Text(logs[i], style: const TextStyle(fontFamily: 'monospace', color: AppColors.textDark, fontSize: 13)),
+                  ),
+                );
+              },
             ),
           ),
         ],
