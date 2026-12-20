@@ -42,82 +42,36 @@ jobs:
 
       - run: dart run flutter_vless:setup --platform android --vpn
 
-      - name: Force Kotlin 2.2.10, AGP 8.7.3 and label
+      - name: Fix Kotlin 2.1.0, AGP 8.7.3 and label + signing
         run: |
           python3 - << 'PY'
           from pathlib import Path
           import re
 
-          settings = '''pluginManagement {
-              def flutterSdkPath = {
-                  def properties = new Properties()
-                  file("local.properties").withInputStream { properties.load(it) }
-                  def flutterSdkPath = properties.getProperty("flutter.sdk")
-                  assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
-                  return flutterSdkPath
-              }()
-              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
+          p = Path("android/settings.gradle")
+          t = p.read_text()
+          t = re.sub(r'id "com\.android\.application" version "[^"]+"', 'id "com.android.application" version "8.7.3"', t)
+          t = re.sub(r'id "org\.jetbrains\.kotlin\.android" version "[^"]+"', 'id "org.jetbrains.kotlin.android" version "2.1.0"', t)
+          p.write_text(t)
 
-          plugins {
-              id "dev.flutter.flutter-plugin-loader" version "1.0.0"
-              id "com.android.application" version "8.7.3" apply false
-              id "org.jetbrains.kotlin.android" version "2.2.10" apply false
-          }
+          b = Path("android/build.gradle")
+          if b.exists():
+              bt = b.read_text()
+              bt = re.sub(r'ext\.kotlin_version\s*=\s*["\'][^"\']+["\']', 'ext.kotlin_version = "2.1.0"', bt)
+              if 'ext.kotlin_version' not in bt:
+                  bt = 'buildscript {\n    ext.kotlin_version = "2.1.0"\n}\n' + bt
+              b.write_text(bt)
 
-          include ":app"
-          '''
+          m = Path("android/app/src/main/AndroidManifest.xml")
+          if m.exists():
+              mt = m.read_text()
+              mt = re.sub(r'android:label="[^"]*"', 'android:label="FS VPN"', mt)
+              m.write_text(mt)
 
-          Path("android/settings.gradle").write_text(settings)
-          kts = Path("android/settings.gradle.kts")
-          if kts.exists():
-              kts.unlink()
-
-          build = Path("android/build.gradle")
-          if build.exists():
-              text = build.read_text()
-              lines = []
-              has_kotlin = False
-              for line in text.splitlines():
-                  if "ext.kotlin_version" in line:
-                      lines.append('    ext.kotlin_version = "2.2.10"')
-                      has_kotlin = True
-                  else:
-                      lines.append(line)
-              if not has_kotlin:
-                  lines.insert(0, 'ext.kotlin_version = "2.2.10"')
-              build.write_text("\n".join(lines) + "\n")
-
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          if manifest.exists():
-              t = manifest.read_text()
-              t = re.sub(r'android:label="[^"]*"', 'android:label="FS VPN"', t)
-              manifest.write_text(t)
-
-          print("=== settings.gradle ===")
-          print(Path("android/settings.gradle").read_text())
-          if build.exists():
-              print("=== build.gradle ===")
-              print(build.read_text())
-          PY
-
-      - run: dart run flutter_launcher_icons
-
-      - name: Decode keystore
-        run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/fsvpn-release.jks
-
-      - name: Configure release signing
-        run: |
-          cat >> android/app/build.gradle << 'EOF'
-
-          android {
-              signingConfigs {
+          app = Path("android/app/build.gradle")
+          at = app.read_text()
+          if "fsvpn-release.jks" not in at:
+              at = at.replace("buildTypes {", """signingConfigs {
                   release {
                       storeFile file("fsvpn-release.jks")
                       storePassword System.getenv("KEYSTORE_PASSWORD")
@@ -125,13 +79,21 @@ jobs:
                       keyPassword System.getenv("KEY_PASSWORD")
                   }
               }
-              buildTypes {
-                  release {
-                      signingConfig signingConfigs.release
-                  }
-              }
-          }
-          EOF
+              buildTypes {""", 1)
+              at = re.sub(r"buildTypes\s*\{\s*release\s*\{", "buildTypes {\n        release {\n            signingConfig signingConfigs.release", at, count=1)
+              app.write_text(at)
+
+          print("=== settings.gradle ===")
+          print(p.read_text())
+          print("=== app/build.gradle tail ===")
+          print(app.read_text()[-1500:])
+          PY
+
+      - run: dart run flutter_launcher_icons
+
+      - name: Decode keystore
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/fsvpn-release.jks
 
       - name: Build Release APK
         env:
