@@ -65,9 +65,10 @@ jobs:
           include ":app"
           EOF
           sed -i 's/ext.kotlin_version.*/ext.kotlin_version = "2.2.10"/g' android/build.gradle 2>/dev/null || true
+          sed -i 's|android:label="[^"]*"|android:label="FS VPN"|g' android/app/src/main/AndroidManifest.xml || true
+          sed -i 's|android:icon="@mipmap/ic_launcher"|android:icon="@mipmap/ic_launcher"|g' android/app/src/main/AndroidManifest.xml || true
 
       - run: dart run flutter_launcher_icons
-
       - run: flutter build apk --release
 
       - uses: actions/upload-artifact@v4
