@@ -18,9 +18,14 @@ class VpnService {
   bool isConnected = false;
   bool isLinked = false;
   bool isConnecting = false;
+  bool isBlocked = false;
+  bool isExpired = false;
+  String statusMessage = "";
   String? linkedSubUrl;
   String serverName = "";
   String planName = "";
+  String network = "";
+  String hostNetwork = "";
   String validUntil = "";
   String daysLeft = "";
   double dataUsedGB = 0;
@@ -28,7 +33,6 @@ class VpnService {
   int pingMs = 0;
   double downloadMB = 0;
   double uploadMB = 0;
-  String allowedBypassApps = "";
   bool autoConnect = false;
 
   List<Announcement> announcements = [];
@@ -40,6 +44,9 @@ class VpnService {
   static const String adminTelegram = "https://t.me/FourSeven4d7";
   static const String panelApiUrl = "https://fsvpn.vercel.app";
 
+  Timer? _refreshTimer;
+  Timer? _heartbeatTimer;
+
   void addLog(String message) {
     final now = DateTime.now();
     final t =
@@ -49,52 +56,35 @@ class VpnService {
     _logController.add(List.from(liveLogs));
   }
 
+  void startRealTime({required VoidCallback onChanged}) {
+    _refreshTimer?.cancel();
+    _heartbeatTimer?.cancel();
+
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
+      await refreshFromPanel();
+      if (!isLinked && isConnected) {
+        await disconnect();
+      }
+      onChanged();
+    });
+
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
+      if (isConnected) {
+        downloadMB += 2;
+        uploadMB += 1;
+        await sendHeartbeat();
+      }
+    });
+  }
+
+  void stopRealTime() {
+    _refreshTimer?.cancel();
+    _heartbeatTimer?.cancel();
+  }
+
   Future<void> loadSavedLink() async {
     final prefs = await SharedPreferences.getInstance();
-    linkedSubUrl = prefs.getString("fs_linked_sub");
-    serverName = prefs.getString("fs_server_name") ?? "";
-    planName = prefs.getString("fs_plan_name") ?? "";
-    validUntil = prefs.getString("fs_valid_until") ?? "";
-    daysLeft = prefs.getString("fs_days_left") ?? "";
-    dataLimitGB = prefs.getDouble("fs_data_limit") ?? 0;
-    dataUsedGB = prefs.getDouble("fs_data_used") ?? 0;
-    allowedBypassApps = prefs.getString("fs_bypass_apps") ?? "";
     autoConnect = prefs.getBool("fs_auto_connect") ?? false;
-    isLinked = linkedSubUrl != null && linkedSubUrl!.isNotEmpty;
-  }
-
-  Future<void> saveLocalLink({
-    required String subUrl,
-    required String server,
-    required String plan,
-    required String valid,
-    required String days,
-    double limitGB = 0,
-    double usedGB = 0,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString("fs_linked_sub", subUrl.trim());
-    await prefs.setString("fs_server_name", server);
-    await prefs.setString("fs_plan_name", plan);
-    await prefs.setString("fs_valid_until", valid);
-    await prefs.setString("fs_days_left", days);
-    await prefs.setDouble("fs_data_limit", limitGB);
-    await prefs.setDouble("fs_data_used", usedGB);
-    linkedSubUrl = subUrl.trim();
-    serverName = server;
-    planName = plan;
-    validUntil = valid;
-    daysLeft = days;
-    dataLimitGB = limitGB;
-    dataUsedGB = usedGB;
-    isLinked = true;
-    addLog("Device activated. Plug: $plan");
-  }
-
-  Future<void> setBypassApps(String apps) async {
-    allowedBypassApps = apps;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString("fs_bypass_apps", apps);
   }
 
   Future<void> setAutoConnect(bool value) async {
@@ -109,12 +99,17 @@ class VpnService {
     linkedSubUrl = null;
     serverName = "";
     planName = "";
+    network = "";
+    hostNetwork = "";
     validUntil = "";
     daysLeft = "";
     dataLimitGB = 0;
     dataUsedGB = 0;
     announcements = [];
     isLinked = false;
+    isBlocked = false;
+    isExpired = false;
+    statusMessage = "NO ACTIVE PLUG";
     if (isConnected) await disconnect();
     addLog("Device unlinked");
   }
@@ -136,14 +131,14 @@ class VpnService {
     isConnecting = true;
     addLog("Fetching server configuration...");
     try {
-      final res = await http.get(Uri.parse(linkedSubUrl!));
-      if (res.statusCode != 200) throw Exception("Could not fetch VPN config.");
-
-      String body = res.body.trim();
+      String body = linkedSubUrl!.trim();
       if (!body.contains("://")) {
-        try {
+        final res = await http.get(Uri.parse(body));
+        if (res.statusCode != 200) throw Exception("Could not fetch VPN config.");
+        body = res.body.trim();
+        if (!body.contains("://")) {
           body = utf8.decode(base64.decode(body));
-        } catch (_) {}
+        }
       }
 
       final links = const LineSplitter()
@@ -188,30 +183,59 @@ class VpnService {
     addLog("Disconnected");
   }
 
-  Future<Map<String, dynamic>> refreshFromPanel() async {
+  Future<void> refreshFromPanel() async {
     try {
       final deviceId = await DeviceService.getDeviceId();
       final res = await http.get(
         Uri.parse("$panelApiUrl/api/client/profile?device_id=$deviceId"),
       );
-      if (res.statusCode != 200) return {"status": "unlinked"};
-      final data = jsonDecode(res.body);
-
-      if (data["status"] == "active" && data["subscription_url"] != null) {
-        await saveLocalLink(
-          subUrl: data["subscription_url"],
-          server: data["server_name"] ?? "FS VPN Node",
-          plan: data["plan_name"] ?? "Active Plug",
-          valid: data["valid_until"] ?? "",
-          days: data["days_left"] ?? "",
-          limitGB: (data["data_limit_gb"] ?? 0).toDouble(),
-          usedGB: (data["data_used_gb"] ?? 0).toDouble(),
-        );
+      if (res.statusCode != 200) {
+        isLinked = false;
+        isBlocked = false;
+        isExpired = false;
+        statusMessage = "NO ACTIVE PLUG";
+        return;
       }
+      final data = jsonDecode(res.body);
+      final status = data["status"] ?? "";
+
+      if (status == "active" && data["subscription_url"] != null) {
+        linkedSubUrl = data["subscription_url"];
+        serverName = data["server_name"] ?? "FS VPN Node";
+        planName = data["plan_name"] ?? "Active Plug";
+        network = data["network"] ?? "Telkom";
+        hostNetwork = data["host_network"] ?? network;
+        validUntil = data["valid_until"] ?? "";
+        daysLeft = data["days_left"] ?? "";
+        dataLimitGB = (data["data_limit_gb"] ?? 0).toDouble();
+        dataUsedGB = (data["data_used_gb"] ?? 0).toDouble();
+        isLinked = true;
+        isBlocked = false;
+        isExpired = false;
+        statusMessage = "";
+      } else if (status == "blocked") {
+        isLinked = false;
+        isBlocked = true;
+        isExpired = false;
+        statusMessage = "BLOCKED";
+        if (isConnected) await disconnect();
+      } else if (status == "expired") {
+        isLinked = false;
+        isBlocked = false;
+        isExpired = true;
+        statusMessage = "RENEW UR PLUG";
+        if (isConnected) await disconnect();
+      } else {
+        isLinked = false;
+        isBlocked = false;
+        isExpired = false;
+        statusMessage = "NO ACTIVE PLUG";
+        if (isConnected) await disconnect();
+      }
+
       await fetchAnnouncements();
-      return data;
     } catch (_) {
-      return {"status": "offline"};
+      // keep previous state if network glitch
     }
   }
 
@@ -228,6 +252,21 @@ class VpnService {
                 ))
             .toList();
       }
+    } catch (_) {}
+  }
+
+  Future<void> sendHeartbeat() async {
+    try {
+      final deviceId = await DeviceService.getDeviceId();
+      await http.post(
+        Uri.parse("$panelApiUrl/api/client/heartbeat"),
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode({
+          "device_id": deviceId,
+          "down_mb": downloadMB,
+          "up_mb": uploadMB,
+        }),
+      );
     } catch (_) {}
   }
 
