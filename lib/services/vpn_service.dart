@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_vless/flutter_vless.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -234,9 +235,7 @@ class VpnService {
       }
 
       await fetchAnnouncements();
-    } catch (_) {
-      // keep previous state if network glitch
-    }
+    } catch (_) {}
   }
 
   Future<void> fetchAnnouncements() async {
