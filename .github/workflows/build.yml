@@ -13,7 +13,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
+          flutter-version: '3.35.0'
           channel: stable
 
       - run: flutter pub get
@@ -38,11 +38,11 @@ jobs:
       - run: |
           rm -rf android
           flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
-          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's|distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-8.10.2-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
 
       - run: dart run flutter_vless:setup --platform android --vpn
 
-      - name: Force Kotlin 2.2.10, AGP 8.2.2 and label
+      - name: Force Kotlin 2.1.0, AGP 8.7.3 and label
         run: |
           python3 - << 'PY'
           from pathlib import Path
@@ -66,8 +66,8 @@ jobs:
 
           plugins {
               id "dev.flutter.flutter-plugin-loader" version "1.0.0"
-              id "com.android.application" version "8.2.2" apply false
-              id "org.jetbrains.kotlin.android" version "2.2.10" apply false
+              id "com.android.application" version "8.7.3" apply false
+              id "org.jetbrains.kotlin.android" version "2.1.0" apply false
           }
 
           include ":app"
@@ -85,12 +85,12 @@ jobs:
               has_kotlin = False
               for line in text.splitlines():
                   if "ext.kotlin_version" in line:
-                      lines.append('    ext.kotlin_version = "2.2.10"')
+                      lines.append('    ext.kotlin_version = "2.1.0"')
                       has_kotlin = True
                   else:
                       lines.append(line)
               if not has_kotlin:
-                  lines.insert(0, 'ext.kotlin_version = "2.2.10"')
+                  lines.insert(0, 'ext.kotlin_version = "2.1.0"')
               build.write_text("\n".join(lines) + "\n")
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
