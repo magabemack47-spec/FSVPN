@@ -44,42 +44,67 @@ jobs:
 
       - name: Force Kotlin 2.2.10, AGP 8.2.2 and label
         run: |
-          rm -f android/settings.gradle.kts
-          printf '%s\n' \
-            'pluginManagement {' \
-            '    def flutterSdkPath = {' \
-            '        def properties = new Properties()' \
-            '        file("local.properties").withInputStream { properties.load(it) }' \
-            '        def flutterSdkPath = properties.getProperty("flutter.sdk")' \
-            '        assert flutterSdkPath != null, "flutter.sdk not set in local.properties"' \
-            '        return flutterSdkPath' \
-            '    }()' \
-            '    includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")' \
-            '    repositories {' \
-            '        google()' \
-            '        mavenCentral()' \
-            '        gradlePluginPortal()' \
-            '    }' \
-            '}' \
-            'plugins {' \
-            '    id "dev.flutter.flutter-plugin-loader" version "1.0.0"' \
-            '    id "com.android.application" version "8.2.2" apply false' \
-            '    id "org.jetbrains.kotlin.android" version "2.2.10" apply false' \
-            '}' \
-            'include ":app"' \
-            > android/settings.gradle
+          python3 - << 'PY'
+          from pathlib import Path
+          import re
 
-          if [ -f android/build.gradle ]; then
-            sed -i 's/ext.kotlin_version.*/ext.kotlin_version = "2.2.10"/g' android/build.gradle
-            grep -q "ext.kotlin_version" android/build.gradle || echo 'ext.kotlin_version = "2.2.10"' >> android/build.gradle
-          fi
+          settings = '''pluginManagement {
+              def flutterSdkPath = {
+                  def properties = new Properties()
+                  file("local.properties").withInputStream { properties.load(it) }
+                  def flutterSdkPath = properties.getProperty("flutter.sdk")
+                  assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
+                  return flutterSdkPath
+              }()
+              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
 
-          sed -i 's|android:label="[^"]*"|android:label="FS VPN"|g' android/app/src/main/AndroidManifest.xml || true
+          plugins {
+              id "dev.flutter.flutter-plugin-loader" version "1.0.0"
+              id "com.android.application" version "8.2.2" apply false
+              id "org.jetbrains.kotlin.android" version "2.2.10" apply false
+          }
 
-          echo "=== settings.gradle ==="
-          cat android/settings.gradle
-          echo "=== build.gradle ==="
-          cat android/build.gradle || true
+          include ":app"
+          '''
+
+          Path("android/settings.gradle").write_text(settings)
+          kts = Path("android/settings.gradle.kts")
+          if kts.exists():
+              kts.unlink()
+
+          build = Path("android/build.gradle")
+          if build.exists():
+              text = build.read_text()
+              lines = []
+              has_kotlin = False
+              for line in text.splitlines():
+                  if "ext.kotlin_version" in line:
+                      lines.append('    ext.kotlin_version = "2.2.10"')
+                      has_kotlin = True
+                  else:
+                      lines.append(line)
+              if not has_kotlin:
+                  lines.insert(0, 'ext.kotlin_version = "2.2.10"')
+              build.write_text("\n".join(lines) + "\n")
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              t = manifest.read_text()
+              t = re.sub(r'android:label="[^"]*"', 'android:label="FS VPN"', t)
+              manifest.write_text(t)
+
+          print("=== settings.gradle ===")
+          print(Path("android/settings.gradle").read_text())
+          if build.exists():
+              print("=== build.gradle ===")
+              print(build.read_text())
+          PY
 
       - run: dart run flutter_launcher_icons
 
