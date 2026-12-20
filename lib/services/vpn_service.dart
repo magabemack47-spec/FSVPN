@@ -29,6 +29,7 @@ class VpnService {
   double downloadMB = 0;
   double uploadMB = 0;
   String allowedBypassApps = "";
+  bool autoConnect = false;
 
   List<Announcement> announcements = [];
   final List<String> liveLogs = [];
@@ -37,8 +38,6 @@ class VpnService {
 
   static const String adminWhatsApp = "https://wa.me/27622686991";
   static const String adminTelegram = "https://t.me/FourSeven4d7";
-
-  // Replace with your VPS backend URL once ready
   static const String panelApiUrl = "https://your-panel-domain.com";
 
   void addLog(String message) {
@@ -60,6 +59,7 @@ class VpnService {
     dataLimitGB = prefs.getDouble("fs_data_limit") ?? 0;
     dataUsedGB = prefs.getDouble("fs_data_used") ?? 0;
     allowedBypassApps = prefs.getString("fs_bypass_apps") ?? "";
+    autoConnect = prefs.getBool("fs_auto_connect") ?? false;
     isLinked = linkedSubUrl != null && linkedSubUrl!.isNotEmpty;
   }
 
@@ -97,6 +97,12 @@ class VpnService {
     await prefs.setString("fs_bypass_apps", apps);
   }
 
+  Future<void> setAutoConnect(bool value) async {
+    autoConnect = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool("fs_auto_connect", value);
+  }
+
   Future<void> unlinkDevice() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
@@ -111,6 +117,14 @@ class VpnService {
     isLinked = false;
     if (isConnected) await disconnect();
     addLog("Device unlinked");
+  }
+
+  Future<void> requestVpnPermissionOnly() async {
+    await vless.initializeVless(
+      providerBundleIdentifier: 'com.fourseven.fs_vpn',
+      groupIdentifier: 'group.com.fourseven.fs_vpn',
+    );
+    await vless.requestPermission();
   }
 
   Future<void> connect() async {
