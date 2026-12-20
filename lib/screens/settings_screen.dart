@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:device_apps_ng/device_apps_ng.dart';
 import '../theme/app_colors.dart';
 import '../services/vpn_service.dart';
 import '../services/device_service.dart';
@@ -55,74 +54,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {
       _showDialog(fallbackTitle, fallbackMsg);
     }
-  }
-
-  Future<void> _openBypassScreen() async {
-    List<Application> apps = [];
-    try {
-      apps = await DeviceApps.getInstalledApplications(includeAppIcons: true, includeSystemApps: false);
-    } catch (_) {}
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        String query = "";
-        return StatefulBuilder(
-          builder: (ctx, setSt) {
-            final filtered = apps.where((a) => a.appName.toLowerCase().contains(query.toLowerCase())).toList();
-            return Dialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text("APP BYPASS", style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
-                    const SizedBox(height: 8),
-                    TextField(
-                      onChanged: (v) => setSt(() => query = v),
-                      decoration: const InputDecoration(hintText: "Search by name or package"),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 380,
-                      child: filtered.isEmpty
-                          ? const Center(child: Text("No apps found", style: TextStyle(color: AppColors.textMuted)))
-                          : ListView.builder(
-                              itemCount: filtered.length,
-                              itemBuilder: (_, i) {
-                                final app = filtered[i];
-                                return ListTile(
-                                  leading: app is ApplicationWithIcon
-                                      ? Image.memory(app.icon, width: 36, height: 36)
-                                      : const Icon(Icons.android),
-                                  title: Text(app.appName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                  subtitle: Text(app.packageName, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
-                                  trailing: const Icon(Icons.chevron_right),
-                                  onTap: () {
-                                    Navigator.pop(ctx);
-                                    _showDialog("APP BYPASS", "${app.appName} selected for bypass. Open Android VPN settings for FS VPN to apply per-app bypass.");
-                                  },
-                                );
-                              },
-                            ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text("DONE"),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
   }
 
   void _openHotspotDialog() {
@@ -211,7 +142,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           InkWell(
-            onTap: _openBypassScreen,
+            onTap: () => _openAndroidSetting(
+              "android.settings.VPN_SETTINGS",
+              "APP BYPASS",
+              "Open Android VPN settings -> FS VPN -> enable bypass for apps you do not want using the VPN.",
+            ),
             child: _tile(Icons.grid_view_outlined, "APP BYPASS", "Choose apps that connect without the VPN"),
           ),
           InkWell(
