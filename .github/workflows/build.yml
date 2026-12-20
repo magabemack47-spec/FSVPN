@@ -33,8 +33,13 @@ jobs:
       - name: Setup flutter_vless Android
         run: dart run flutter_vless:setup --platform android --vpn
 
-      - name: Force AGP 8.2.2 and Kotlin 1.9.22 by overwriting settings.gradle
+      - name: Force AGP 8.2.2 and Kotlin 1.9.22 everywhere
         run: |
+          # 1. Force Kotlin version in all gradle files
+          find android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) -exec sed -i -E 's|ext\.kotlin_version[[:space:]]*=[[:space:]]*["'\''][^"'\'']*["'\'']|ext.kotlin_version = "1.9.22"|g' {} +
+          find android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) -exec sed -i -E 's|org\.jetbrains\.kotlin\.android[^"'\'']*version[^"'\'']*["'\''][^"'\'']*["'\'']|org.jetbrains.kotlin.android" version "1.9.22|g' {} +
+
+          # 2. Overwrite settings.gradle with clean Kotlin 1.9.22 + AGP 8.2.2
           rm -f android/settings.gradle.kts
           cat > android/settings.gradle << 'EOF'
           pluginManagement {
@@ -62,9 +67,8 @@ jobs:
           include ":app"
           EOF
 
-          if [ -f android/build.gradle ]; then
-            sed -i -E "s|ext\.kotlin_version[[:space:]]*=[[:space:]]*['\"][^'\"]*['\"]|ext.kotlin_version = '1.9.22'|g" android/build.gradle
-          fi
+          echo "=== VERIFY SETTINGS ==="
+          cat android/settings.gradle
 
       - name: Build Release APK
         run: flutter build apk --release
