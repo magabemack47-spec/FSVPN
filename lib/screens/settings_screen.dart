@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:device_apps/device_apps.dart';
+import 'package:device_apps_ng/device_apps_ng.dart';
 import '../theme/app_colors.dart';
 import '../services/vpn_service.dart';
 import '../services/device_service.dart';
