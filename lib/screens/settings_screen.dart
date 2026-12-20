@@ -39,13 +39,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: Colors.white,
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
         content: Text(body, style: const TextStyle(color: AppColors.textDark)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Close")),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text("CLOSE")),
         ],
       ),
     );
+  }
+
+  Future<void> _openAndroidSetting(String action, String fallbackTitle, String fallbackMsg) async {
+    try {
+      await launchUrl(Uri.parse(action));
+    } catch (_) {
+      _showDialog(fallbackTitle, fallbackMsg);
+    }
   }
 
   @override
@@ -55,62 +63,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text("Settings", style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.textDark)),
+          const Text("SETTINGS", style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: AppColors.textDark)),
           const SizedBox(height: 18),
           InkWell(
             onTap: _copyDeviceId,
-            child: _settingTile(
-              icon: Icons.vpn_key_outlined,
-              title: "Device ID",
-              sub: "Tap to copy · Send to reseller to activate phone\n$_deviceId",
+            child: _tile(
+              Icons.vpn_key_outlined,
+              "DEVICE ID",
+              "Tap to copy\n$_deviceId",
               highlight: true,
             ),
           ),
           InkWell(
-            onTap: () => _showDialog(
-              "App Bypass",
-              "Choose apps that connect without the VPN. (Per-app bypass selector available on supported Android versions.)",
+            onTap: () => _openAndroidSetting(
+              "android.settings.VPN_SETTINGS",
+              "APP BYPASS",
+              "Open Android VPN settings -> FS VPN -> enable bypass for apps you do not want using the VPN.",
             ),
-            child: _settingTile(icon: Icons.grid_view_outlined, title: "App bypass", sub: "Choose apps that connect without the VPN"),
+            child: _tile(Icons.grid_view_outlined, "APP BYPASS", "Choose apps that connect without the VPN"),
           ),
           InkWell(
             onTap: () => _showDialog(
-              "Privacy Policy",
-              "FS VPN does not log browsing history. Traffic is encrypted inside the tunnel. Device ID is used only to link your phone to your plug.",
+              "PRIVACY POLICY",
+              "FS VPN does not record browsing history. All traffic is encrypted inside the active tunnel. Device ID is used only to activate your device.",
             ),
-            child: _settingTile(icon: Icons.lock_outline, title: "Privacy policy", sub: "How VpnService and data are handled"),
+            child: _tile(Icons.lock_outline, "PRIVACY POLICY", "How VpnService and data are handled"),
           ),
           InkWell(
-            onTap: () async {
-              final uri = Uri.parse("android.settings.VPN_SETTINGS");
-              try {
-                await launchUrl(uri);
-              } catch (_) {
-                _showDialog("Always-on VPN", "Open Android Settings → Network & Internet → VPN → FS VPN → Enable Always-on.");
-              }
-            },
-            child: _settingTile(icon: Icons.shield_outlined, title: "Always-on VPN", sub: "Open Android VPN settings to keep the VPN on automatically"),
+            onTap: () => _openAndroidSetting(
+              "android.settings.VPN_SETTINGS",
+              "ALWAYS-ON VPN",
+              "Open Android Settings -> Network & Internet -> VPN -> FS VPN -> Enable Always-on VPN.",
+            ),
+            child: _tile(Icons.shield_outlined, "ALWAYS-ON VPN", "Open Android VPN settings to keep VPN on automatically"),
+          ),
+          InkWell(
+            onTap: () => _openAndroidSetting(
+              "android.settings.TETHER_SETTINGS",
+              "HOTSPOT & TETHERING",
+              "Enable Android Hotspot and turn on 'Allow clients to use VPN' on Android 10+.",
+            ),
+            child: _tile(Icons.device_hub_outlined, "HOTSPOT & TETHERING", "Share VPN via Hotspot Proxy"),
           ),
           InkWell(
             onTap: () => _showDialog(
-              "Hotspot & Tethering",
-              "Enable Android Hotspot, then enable 'Allow clients to use VPN' on Android 10+ to share your FS VPN connection.",
+              "ABOUT FS VPN",
+              "FOUR SEVEN FS VPN\nVersion: 1.0.0\nDeveloper: FourSeven",
             ),
-            child: _settingTile(icon: Icons.device_hub_outlined, title: "Hotspot & tethering", sub: "Share VPN via Hotspot Proxy or Root Hotspot"),
-          ),
-          InkWell(
-            onTap: () => _showDialog(
-              "About FS VPN",
-              "Four Seven FS VPN · v1.0.0 · Official\nMulti-protocol VPN client linked to your reseller panel.",
-            ),
-            child: _settingTile(icon: Icons.info_outline, title: "About", sub: "FS VPN · v1.0.0 · Official"),
+            child: _tile(Icons.info_outline, "ABOUT", "FS VPN - v1.0.0 - FourSeven"),
           ),
         ],
       ),
     );
   }
 
-  Widget _settingTile({required IconData icon, required String title, required String sub, bool highlight = false}) {
+  Widget _tile(IconData icon, String title, String sub, {bool highlight = false}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
@@ -127,7 +134,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.textDark, fontSize: 15)),
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.textDark, fontSize: 15)),
                 const SizedBox(height: 2),
                 Text(sub, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
               ],
