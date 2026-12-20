@@ -5,69 +5,101 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FS VPN Panel</title>
 <style>
-  body { margin:0; font-family: Arial, sans-serif; background:#0A192F; color:#E6F1FF; }
-  header { background:#112240; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; }
-  header h1 { margin:0; color:#00E676; font-size:20px; }
-  .container { padding:18px; max-width:1100px; margin:auto; }
-  .card { background:#112240; border-radius:14px; padding:16px; margin-bottom:14px; border:1px solid #1D2D50; }
-  input, select, button { padding:10px; border-radius:10px; border:none; margin:4px 0; font-size:13px; }
-  input, select { background:#1D2D50; color:#fff; width:100%; box-sizing:border-box; }
-  button { background:#00E676; color:#0A192F; font-weight:bold; cursor:pointer; width:100%; }
-  button.danger { background:#EF4444; color:#fff; }
-  button.secondary { background:#2563EB; color:#fff; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
-  .stat { background:#1D2D50; padding:12px; border-radius:12px; }
-  .stat small { color:#8892B0; }
-  .stat b { display:block; font-size:20px; margin-top:4px; }
-  table { width:100%; border-collapse:collapse; margin-top:10px; }
-  th, td { padding:8px; border-bottom:1px solid #1D2D50; text-align:left; font-size:12px; }
-  th { color:#00E676; }
-  .tabs { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
-  .tabs button { width:auto; padding:8px 14px; background:#1D2D50; color:#E6F1FF; }
-  .tabs button.active { background:#00E676; color:#0A192F; }
-  .login-box { max-width:380px; margin:80px auto; }
+  :root {
+    --bg: #071326;
+    --panel: #0d1f3c;
+    --panel2: #12294d;
+    --line: #1d3a63;
+    --text: #e6f1ff;
+    --muted: #8397b3;
+    --blue: #2563eb;
+    --cyan: #22d3ee;
+    --green: #00e676;
+    --red: #ef4444;
+    --yellow: #facc15;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Inter, Arial, sans-serif; background:var(--bg); color:var(--text); }
+  header { background:#091a33; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  header h1 { margin:0; font-size:18px; color:var(--cyan); letter-spacing:1px; }
+  .wrap { padding:14px; max-width:1100px; margin:auto; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .stat { background:var(--panel2); border-radius:14px; padding:12px; display:flex; justify-content:space-between; align-items:flex-start; }
+  .stat .label { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+  .stat .val { font-size:22px; font-weight:800; margin-top:4px; }
+  .stat .sub { font-size:11px; color:var(--muted); margin-top:2px; }
+  .stat .ico { width:34px; height:34px; border-radius:10px; background:#15345e; display:flex; align-items:center; justify-content:center; font-size:16px; }
+  input, select, button { width:100%; padding:11px 12px; border-radius:12px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font-size:13px; margin-bottom:8px; }
+  input:focus, select:focus { outline:none; border-color:var(--blue); }
+  button { background:linear-gradient(90deg,#2563eb,#22d3ee); color:#02101f; font-weight:800; cursor:pointer; border:none; }
+  button.secondary { background:#17335a; color:var(--text); }
+  button.danger { background:var(--red); color:#fff; }
+  button.small { width:auto; padding:6px 10px; font-size:11px; margin:0 4px 4px 0; }
+  .tabs { display:flex; gap:6px; background:#091a33; padding:6px; border-radius:14px; margin-bottom:12px; overflow-x:auto; }
+  .tabs button { margin:0; width:auto; flex:1; padding:9px 10px; background:transparent; color:var(--muted); border-radius:10px; font-weight:700; font-size:12px; white-space:nowrap; }
+  .tabs button.active { background:var(--blue); color:#fff; }
+  .user-item { border-bottom:1px solid var(--line); padding:12px 0; }
+  .user-item:last-child { border-bottom:none; }
+  .user-top { display:flex; justify-content:space-between; align-items:center; }
+  .user-name { font-weight:800; font-size:14px; }
+  .user-nick { color:var(--muted); font-size:12px; margin-left:5px; }
+  .pill { display:inline-block; background:#123d72; color:var(--cyan); border-radius:8px; padding:3px 8px; font-size:11px; font-family:monospace; margin-top:6px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .plan { font-size:11px; color:var(--muted); margin-top:6px; }
+  .bar-bg { height:8px; background:#10284a; border-radius:6px; overflow:hidden; margin-top:8px; }
+  .bar-fill { height:100%; background:linear-gradient(90deg,#22c55e,#38bdf8); }
+  .row-between { display:flex; justify-content:space-between; align-items:center; }
   .hidden { display:none; }
+  .login-box { max-width:360px; margin:60px auto; }
+  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:20px; background:#0f2c52; border:1px solid var(--cyan); padding:10px 16px; border-radius:12px; font-size:12px; color:var(--cyan); display:none; z-index:99; }
 </style>
 </head>
 <body>
 <header>
   <h1>FS VPN PANEL</h1>
-  <span id="who"></span>
+  <span id="who" style="font-size:12px;color:var(--muted)"></span>
 </header>
-<div class="container">
+<div class="toast" id="toast"></div>
 
+<div class="wrap">
+  <!-- LOGIN -->
   <div id="loginView" class="card login-box">
-    <h2>Login</h2>
+    <h2 style="margin-top:0;font-size:20px">Sign in</h2>
     <select id="role">
       <option value="admin">Administrator</option>
       <option value="reseller">Reseller</option>
     </select>
-    <input id="username" placeholder="Username">
+    <input id="username" placeholder="Username" autocomplete="off">
     <input id="password" type="password" placeholder="Password">
     <button onclick="doLogin()">Sign in</button>
-    <p id="loginErr" style="color:#EF4444"></p>
+    <p id="loginErr" style="color:var(--red);font-size:12px"></p>
   </div>
 
+  <!-- ADMIN -->
   <div id="adminView" class="hidden">
     <div class="tabs">
-      <button class="tab active" onclick="showAdminTab('resellers')">Resellers</button>
-      <button class="tab" onclick="showAdminTab('plugs')">Plugs</button>
-      <button class="tab" onclick="showAdminTab('clients')">People Plugged</button>
-      <button class="tab" onclick="showAdminTab('history')">History</button>
-      <button class="tab" onclick="showAdminTab('announce')">Announce</button>
-      <button class="tab" onclick="logout()">Logout</button>
+      <button id="tabRes" class="active" onclick="adminTab('res')">Resellers</button>
+      <button id="tabPlugs" onclick="adminTab('plugs')">Plugs</button>
+      <button id="tabUsers" onclick="adminTab('users')">Users</button>
+      <button id="tabHist" onclick="adminTab('hist')">History</button>
+      <button id="tabMsg" onclick="adminTab('msg')">Messages</button>
+      <button id="tabPass" onclick="adminTab('pass')">Password</button>
+      <button onclick="logout()">Exit</button>
     </div>
 
-    <div id="adminResellers">
+    <div id="adminRes">
       <div class="card">
-        <h3>Create Reseller</h3>
-        <div class="grid">
+        <div class="stat">
+          <div><div class="label">Create Reseller</div><div class="sub">Accounts can log in and plug their own users</div></div>
+          <div class="ico">+</div>
+        </div>
+        <div class="grid2" style="margin-top:10px">
           <input id="r_user" placeholder="Username">
           <input id="r_pass" placeholder="Password">
-          <input id="r_comm" placeholder="Commission % (60)" value="60">
-          <input id="r_rate" placeholder="Rate ZAR (175)" value="175">
-          <input id="r_daily" placeholder="Daily Target (50)" value="50">
-          <input id="r_month" placeholder="Monthly Target (600)" value="600">
+          <input id="r_comm" placeholder="Commission %" value="60">
+          <input id="r_rate" placeholder="Rate ZAR" value="175">
+          <input id="r_daily" placeholder="Daily Target" value="50">
+          <input id="r_month" placeholder="Monthly Target" value="600">
         </div>
         <button onclick="createReseller()">Create Reseller</button>
       </div>
@@ -76,70 +108,95 @@
 
     <div id="adminPlugs" class="hidden">
       <div class="card">
-        <h3>Create Plug</h3>
-        <div class="grid">
+        <div class="stat">
+          <div><div class="label">Create Plug</div><div class="sub">Plans resellers can sell</div></div>
+          <div class="ico">★</div>
+        </div>
+        <div class="grid2" style="margin-top:10px">
           <input id="p_name" placeholder="Plug Name">
-          <input id="p_days" placeholder="Days (7)" value="7">
-          <input id="p_limit" placeholder="Data GB (7)" value="7">
-          <input id="p_price" placeholder="Price ZAR (175)" value="175">
+          <input id="p_days" placeholder="Days" value="7">
+          <input id="p_limit" placeholder="Data GB" value="7">
+          <input id="p_price" placeholder="Price ZAR" value="175">
         </div>
         <button onclick="createPlug()">Create Plug</button>
       </div>
       <div class="card" id="plugList"></div>
     </div>
 
-    <div id="adminClients" class="hidden">
+    <div id="adminUsers" class="hidden">
+      <div class="card">
+        <input id="userSearch" placeholder="Search by Device ID or nickname..." oninput="loadClients()">
+      </div>
       <div class="card" id="clientsList"></div>
     </div>
 
-    <div id="adminHistory" class="hidden">
+    <div id="adminHist" class="hidden">
       <div class="card" id="historyList"></div>
     </div>
 
-    <div id="adminAnnounce" class="hidden">
+    <div id="adminMsg" class="hidden">
       <div class="card">
-        <h3>Send Announcement to App</h3>
+        <div class="label" style="color:var(--muted);font-size:11px">Send Announcement to App</div>
         <input id="a_title" placeholder="Title">
         <input id="a_body" placeholder="Message body">
         <button onclick="sendAnnouncement()">Send Announcement</button>
       </div>
     </div>
+
+    <div id="adminPass" class="hidden">
+      <div class="card">
+        <div class="label" style="color:var(--muted);font-size:11px">Change Admin Password</div>
+        <input id="ap_new" type="password" placeholder="New Admin Password" style="margin-top:10px">
+        <button onclick="changeAdminPassword()">Save New Password</button>
+      </div>
+    </div>
   </div>
 
+  <!-- RESELLER -->
   <div id="resellerView" class="hidden">
     <div class="tabs">
-      <button class="tab active" onclick="showResellerTab('home')">Home</button>
-      <button class="tab" onclick="showResellerTab('users')">Users</button>
-      <button class="tab" onclick="showResellerTab('history')">History</button>
-      <button class="tab" onclick="logout()">Logout</button>
+      <button id="rTabHome" class="active" onclick="resTab('home')">Home</button>
+      <button id="rTabUsers" onclick="resTab('users')">Users</button>
+      <button id="rTabHist" onclick="resTab('hist')">History</button>
+      <button onclick="logout()">Exit</button>
     </div>
-    <div id="rHome" class="card"></div>
+    <div id="rHome"></div>
     <div id="rUsers" class="hidden">
       <div class="card">
-        <h3>Plug a Device</h3>
-        <input id="u_device" placeholder="Customer Device ID">
+        <div class="stat">
+          <div><div class="label">Plug a Device</div><div class="sub">Enter customer Device ID and choose plug</div></div>
+          <div class="ico">+</div>
+        </div>
+        <input id="u_device" placeholder="Customer Device ID" style="margin-top:10px">
         <input id="u_nick" placeholder="Nickname (optional)">
         <select id="u_plug"></select>
         <input id="u_sub" placeholder="Subscription URL">
-        <button onclick="activateDevice()">Activate / Plug Device</button>
+        <button onclick="activateDevice()">Activate Device</button>
       </div>
       <div class="card" id="rUsersList"></div>
     </div>
-    <div id="rHistory" class="card hidden"></div>
+    <div id="rHistory" class="hidden"></div>
   </div>
-
-</div>
-
-<script>
+</div><script>
 const API = "https://fsvpn.vercel.app";
 let token = localStorage.getItem("fs_token") || "";
 let role = localStorage.getItem("fs_role") || "";
 
-function authHeaders() { return { "Content-Type":"application/json", "Authorization":"Bearer " + token }; }
+function toast(msg, color="#22d3ee") {
+  const t = document.getElementById("toast");
+  t.innerText = msg;
+  t.style.color = color;
+  t.style.display = "block";
+  setTimeout(() => { t.style.display = "none"; }, 2200);
+}
+
+function headers() {
+  return { "Content-Type":"application/json", "Authorization":"Bearer " + token };
+}
 
 async function doLogin() {
-  const u = document.getElementById("username").value;
-  const p = document.getElementById("password").value;
+  const u = username.value.trim();
+  const p = password.value;
   const r = document.getElementById("role").value;
   const res = await fetch(`${API}/api/${r}/login`, {
     method:"POST", headers:{"Content-Type":"application/json"},
@@ -147,9 +204,9 @@ async function doLogin() {
   });
   const data = await res.json();
   if (!res.ok) { document.getElementById("loginErr").innerText = data.error || "Login failed"; return; }
-  token = data.token; role = r;
+  token = data.token;
   localStorage.setItem("fs_token", token);
-  localStorage.setItem("fs_role", role);
+  localStorage.setItem("fs_role", r);
   showView();
 }
 
@@ -161,214 +218,240 @@ function logout() {
 
 function showView() {
   document.getElementById("loginView").classList.add("hidden");
-  if (role === "admin") {
-    document.getElementById("who").innerText = "Admin";
+  const r = localStorage.getItem("fs_role");
+  if (r === "admin") {
+    document.getElementById("who").innerText = "Administrator";
     document.getElementById("adminView").classList.remove("hidden");
-    loadAdminResellers();
-  } else if (role === "reseller") {
+    loadResellers();
+  } else if (r === "reseller") {
     document.getElementById("who").innerText = "Reseller";
     document.getElementById("resellerView").classList.remove("hidden");
     loadResellerHome();
   }
 }
 
-function showAdminTab(tab) {
-  ["adminResellers","adminPlugs","adminClients","adminHistory","adminAnnounce"].forEach(id => {
-    document.getElementById(id).classList.add("hidden");
-  });
-  if (tab === "resellers") { document.getElementById("adminResellers").classList.remove("hidden"); loadAdminResellers(); }
-  if (tab === "plugs") { document.getElementById("adminPlugs").classList.remove("hidden"); loadAdminPlugs(); }
-  if (tab === "clients") { document.getElementById("adminClients").classList.remove("hidden"); loadAdminClients(); }
-  if (tab === "history") { document.getElementById("adminHistory").classList.remove("hidden"); loadAdminHistory(); }
-  if (tab === "announce") { document.getElementById("adminAnnounce").classList.remove("hidden"); }
+function adminTab(t) {
+  ["adminRes","adminPlugs","adminUsers","adminHist","adminMsg","adminPass"].forEach(id => document.getElementById(id).classList.add("hidden"));
+  if (t === "res") { adminRes.classList.remove("hidden"); loadResellers(); }
+  if (t === "plugs") { adminPlugs.classList.remove("hidden"); loadPlugs(); }
+  if (t === "users") { adminUsers.classList.remove("hidden"); loadClients(); }
+  if (t === "hist") { adminHist.classList.remove("hidden"); loadHistory(); }
+  if (t === "msg") { adminMsg.classList.remove("hidden"); }
+  if (t === "pass") { adminPass.classList.remove("hidden"); }
 }
 
-function showResellerTab(tab) {
+function resTab(t) {
   ["rHome","rUsers","rHistory"].forEach(id => document.getElementById(id).classList.add("hidden"));
-  if (tab === "home") { document.getElementById("rHome").classList.remove("hidden"); loadResellerHome(); }
-  if (tab === "users") { document.getElementById("rUsers").classList.remove("hidden"); loadResellerUsers(); }
-  if (tab === "history") { document.getElementById("rHistory").classList.remove("hidden"); loadResellerHistory(); }
+  if (t === "home") { rHome.classList.remove("hidden"); loadResellerHome(); }
+  if (t === "users") { rUsers.classList.remove("hidden"); loadResellerUsers(); }
+  if (t === "hist") { rHistory.classList.remove("hidden"); loadResellerHistory(); }
 }
 
 async function createReseller() {
   await fetch(`${API}/api/admin/resellers`, {
-    method:"POST", headers: authHeaders(),
+    method:"POST", headers: headers(),
     body: JSON.stringify({
-      username: r_user.value, password: r_pass.value,
+      username: r_user.value.trim(), password: r_pass.value,
       commission_percent: +r_comm.value, rate_zar: +r_rate.value,
       daily_target: +r_daily.value, monthly_target: +r_month.value
     })
   });
-  loadAdminResellers();
+  toast("Reseller created");
+  loadResellers();
 }
 
-async function loadAdminResellers() {
-  const res = await fetch(`${API}/api/admin/resellers`, { headers: authHeaders() });
+async function loadResellers() {
+  const res = await fetch(`${API}/api/admin/resellers`, { headers: headers() });
   const list = await res.json();
-  document.getElementById("resellerList").innerHTML = `
-    <h3>All Resellers</h3>
-    <table><tr><th>ID</th><th>User</th><th>Status</th><th>Clients</th><th>Data Used</th><th>Sales</th><th>Commission</th><th>Rate</th><th>Actions</th></tr>
-    ${list.map(r => `<tr>
-      <td>${r.id}</td><td>${r.username}</td><td>${r.status}</td>
-      <td>${r.clients_count}</td><td>${(r.total_data_used||0).toFixed(2)} GB</td>
-      <td>R${(r.total_sales||0).toFixed(0)}</td><td>${r.commission_percent}%</td><td>R${r.rate_zar}</td>
-      <td>
-        <button class="secondary" onclick="toggleReseller(${r.id},'${r.status==='active'?'blocked':'active'}')">${r.status==='active'?'Block':'Unblock'}</button>
-        <button class="danger" onclick="deleteReseller(${r.id})">Delete</button>
-      </td>
-    </tr>`).join("")}
-    </table>`;
+  resellerList.innerHTML = `<div class="label" style="color:var(--muted);margin-bottom:8px">RESELLERS (${list.length})</div>` + list.map(r => `
+    <div class="user-item">
+      <div class="row-between">
+        <div><span class="user-name">${r.username}</span><span class="user-nick">${r.status}</span></div>
+        <div>
+          <button class="small secondary" onclick="toggleReseller(${r.id},'${r.status==='active'?'blocked':'active'}')">${r.status==='active'?'Block':'Unblock'}</button>
+          <button class="small secondary" onclick="promptResellerPass(${r.id})">Pass</button>
+          <button class="small danger" onclick="deleteReseller(${r.id})">Delete</button>
+        </div>
+      </div>
+      <div class="plan">Clients: ${r.clients_count} · Data: ${(r.total_data_used||0).toFixed(2)} GB · Sales: R${(r.total_sales||0).toFixed(0)} · Comm: ${r.commission_percent}% · Rate: R${r.rate_zar}</div>
+    </div>`).join("");
 }
 
 async function toggleReseller(id, status) {
+  await fetch(`${API}/api/admin/resellers/${id}`, { method:"PUT", headers: headers(), body: JSON.stringify({ status }) });
+  loadResellers();
+}
+
+async function promptResellerPass(id) {
+  const np = prompt("New password for reseller:");
+  if (!np || np.length < 4) return;
   await fetch(`${API}/api/admin/resellers/${id}`, {
-    method:"PUT", headers: authHeaders(), body: JSON.stringify({ status })
+    method:"PUT", headers: headers(),
+    body: JSON.stringify({ password: np })
   });
-  loadAdminResellers();
+  toast("Reseller password changed");
 }
 
 async function deleteReseller(id) {
-  await fetch(`${API}/api/admin/resellers/${id}`, { method:"DELETE", headers: authHeaders() });
-  loadAdminResellers();
+  await fetch(`${API}/api/admin/resellers/${id}`, { method:"DELETE", headers: headers() });
+  loadResellers();
 }
 
 async function createPlug() {
   await fetch(`${API}/api/admin/plugs`, {
-    method:"POST", headers: authHeaders(),
-    body: JSON.stringify({
-      name: p_name.value, days: +p_days.value,
-      data_limit_gb: +p_limit.value, price_zar: +p_price.value
-    })
+    method:"POST", headers: headers(),
+    body: JSON.stringify({ name: p_name.value.trim(), days: +p_days.value, data_limit_gb: +p_limit.value, price_zar: +p_price.value })
   });
-  loadAdminPlugs();
+  toast("Plug created");
+  loadPlugs();
 }
 
-async function loadAdminPlugs() {
-  const res = await fetch(`${API}/api/admin/plugs`, { headers: authHeaders() });
+async function loadPlugs() {
+  const res = await fetch(`${API}/api/admin/plugs`, { headers: headers() });
   const list = await res.json();
-  document.getElementById("plugList").innerHTML = `
-    <h3>Plugs</h3>
-    <table><tr><th>ID</th><th>Name</th><th>Days</th><th>Data</th><th>Price</th><th>Active</th><th>Action</th></tr>
-    ${list.map(p => `<tr>
-      <td>${p.id}</td><td>${p.name}</td><td>${p.days}</td><td>${p.data_limit_gb} GB</td>
-      <td>R${p.price_zar}</td><td>${p.active?'Yes':'No'}</td>
-      <td><button class="danger" onclick="deletePlug(${p.id})">Delete</button></td>
-    </tr>`).join("")}
-    </table>`;
+  plugList.innerHTML = `<div class="label" style="color:var(--muted);margin-bottom:8px">PLUGS (${list.length})</div>` + list.map(p => `
+    <div class="user-item">
+      <div class="row-between">
+        <div><span class="user-name">${p.name}</span><span class="user-nick">${p.days} days · ${p.data_limit_gb} GB</span></div>
+        <button class="small danger" onclick="deletePlug(${p.id})">Delete</button>
+      </div>
+      <div class="plan">Price: R${p.price_zar} · Active: ${p.active?'Yes':'No'}</div>
+    </div>`).join("");
 }
 
 async function deletePlug(id) {
-  await fetch(`${API}/api/admin/plugs/${id}`, { method:"DELETE", headers: authHeaders() });
-  loadAdminPlugs();
+  await fetch(`${API}/api/admin/plugs/${id}`, { method:"DELETE", headers: headers() });
+  loadPlugs();
 }
 
-async function loadAdminClients() {
-  const res = await fetch(`${API}/api/admin/clients`, { headers: authHeaders() });
-  const list = await res.json();
-  document.getElementById("clientsList").innerHTML = `
-    <h3>People Plugged</h3>
-    <table><tr><th>ID</th><th>Device ID</th><th>Nick</th><th>Reseller</th><th>Plug</th><th>Data</th><th>Status</th><th>Action</th></tr>
-    ${list.map(c => `<tr>
-      <td>${c.id}</td><td>${c.device_id}</td><td>${c.nickname||''}</td>
-      <td>${c.reseller_username||''}</td><td>${c.plan_name||''}</td>
-      <td>${(c.data_used_gb||0).toFixed(2)} / ${c.data_limit_gb} GB</td>
-      <td>${c.status}</td>
-      <td><button class="danger" onclick="deleteClient(${c.id})">Remove</button></td>
-    </tr>`).join("")}
-    </table>`;
+async function loadClients() {
+  const res = await fetch(`${API}/api/admin/clients`, { headers: headers() });
+  let list = await res.json();
+  const q = (document.getElementById("userSearch")?.value || "").toLowerCase();
+  if (q) list = list.filter(c => (c.device_id||"").toLowerCase().includes(q) || (c.nickname||"").toLowerCase().includes(q));
+  clientsList.innerHTML = `<div class="label" style="color:var(--muted);margin-bottom:8px">PEOPLE PLUGGED (${list.length})</div>` + list.map(c => `
+    <div class="user-item">
+      <div class="row-between">
+        <div class="user-name">${c.nickname || "Client"} <span class="user-nick">@${c.device_id.slice(0,6)}</span></div>
+        <div>
+          <button class="small secondary" onclick="toggleClient(${c.id},'${c.status==='active'?'blocked':'active'}')">${c.status==='active'?'Block':'Unblock'}</button>
+          <button class="small danger" onclick="deleteClient(${c.id})">Remove</button>
+        </div>
+      </div>
+      <div class="pill">ID ${c.device_id}</div>
+      <div class="plan">${c.plan_name || ''} · ${c.days_left || 0}d · ${(c.data_used_gb||0).toFixed(2)} GB · ${c.reseller_username || 'admin'}</div>
+    </div>`).join("");
+}
+
+async function toggleClient(id, status) {
+  await fetch(`${API}/api/admin/clients/${id}`, { method:"PUT", headers: headers(), body: JSON.stringify({ status }) });
+  loadClients();
 }
 
 async function deleteClient(id) {
-  await fetch(`${API}/api/admin/clients/${id}`, { method:"DELETE", headers: authHeaders() });
-  loadAdminClients();
+  await fetch(`${API}/api/admin/clients/${id}`, { method:"DELETE", headers: headers() });
+  loadClients();
 }
 
-async function loadAdminHistory() {
-  const res = await fetch(`${API}/api/admin/history`, { headers: authHeaders() });
+async function loadHistory() {
+  const res = await fetch(`${API}/api/admin/history`, { headers: headers() });
   const list = await res.json();
-  document.getElementById("historyList").innerHTML = `
-    <h3>History</h3>
-    <table><tr><th>Date</th><th>Reseller</th><th>Device</th><th>Plug</th><th>Price</th><th>Commission</th></tr>
-    ${list.map(h => `<tr>
-      <td>${h.created_at}</td><td>${h.reseller_username||''}</td><td>${h.device_id}</td>
-      <td>${h.plug_name}</td><td>R${h.price_zar}</td><td>R${h.commission_zar}</td>
-    </tr>`).join("")}
-    </table>`;
+  historyList.innerHTML = `<div class="label" style="color:var(--muted);margin-bottom:8px">HISTORY (${list.length})</div>` + list.map(h => `
+    <div class="user-item">
+      <div class="row-between"><span class="user-name">${h.plug_name}</span><span style="color:var(--green)">R${h.price_zar}</span></div>
+      <div class="plan">${h.reseller_username || ''} · Device ${h.device_id.slice(0,10)}... · Commission R${h.commission_zar}</div>
+    </div>`).join("");
 }
 
 async function sendAnnouncement() {
   await fetch(`${API}/api/admin/announcements`, {
-    method:"POST", headers: authHeaders(),
-    body: JSON.stringify({ title: a_title.value, body: a_body.value })
+    method:"POST", headers: headers(),
+    body: JSON.stringify({ title: a_title.value.trim(), body: a_body.value.trim() })
   });
   a_title.value=""; a_body.value="";
-  alert("Announcement sent");
+  toast("Announcement sent to app");
+}
+
+async function changeAdminPassword() {
+  const np = ap_new.value.trim();
+  if (np.length < 4) { toast("Password too short", "#ef4444"); return; }
+  const res = await fetch(`${API}/api/admin/change-password`, {
+    method:"POST", headers: headers(),
+    body: JSON.stringify({ new_password: np })
+  });
+  if (res.ok) { ap_new.value=""; toast("Admin password changed"); }
+  else { toast("Failed to change password", "#ef4444"); }
 }
 
 async function loadResellerHome() {
-  const res = await fetch(`${API}/api/reseller/stats`, { headers: authHeaders() });
+  const res = await fetch(`${API}/api/reseller/stats`, { headers: headers() });
   const s = await res.json();
-  document.getElementById("rHome").innerHTML = `
-    <h3>Reseller Home</h3>
-    <div class="grid">
-      <div class="stat"><small>Today</small><b>R${s.today_sold}</b>${s.today_count} sold</div>
-      <div class="stat"><small>This Month</small><b>R${s.month_generated}</b>generated</div>
-      <div class="stat"><small>Total Sold</small><b>${s.total_count}</b>R${s.total_sold}</div>
-      <div class="stat"><small>People Plugged</small><b>${s.people_plugged}</b></div>
-      <div class="stat"><small>Commission</small><b>R${s.commission_month.toFixed(0)}</b>${s.commission_percent}%</div>
-      <div class="stat"><small>Data Used</small><b>${(s.total_data_used||0).toFixed(2)} GB</b></div>
-      <div class="stat"><small>Waiting</small><b>${s.waiting_requests}</b></div>
-      <div class="stat"><small>Rate</small><b>R${s.rate_zar}</b></div>
+  rHome.innerHTML = `
+    <div class="grid2">
+      <div class="stat"><div><div class="label">Today</div><div class="val">R${s.today_sold}</div><div class="sub">${s.today_count} sold</div></div><div class="ico">R</div></div>
+      <div class="stat"><div><div class="label">This Month</div><div class="val">R${s.month_generated}</div><div class="sub">generated</div></div><div class="ico">R</div></div>
+      <div class="stat"><div><div class="label">Total Sold</div><div class="val">${s.total_count}</div><div class="sub">R${s.total_sold} earned</div></div><div class="ico">★</div></div>
+      <div class="stat"><div><div class="label">People Plugged</div><div class="val">${s.people_plugged}</div><div class="sub">your users</div></div><div class="ico">👥</div></div>
+      <div class="stat"><div><div class="label">Commission</div><div class="val">R${s.commission_month.toFixed(0)}</div><div class="sub">${s.commission_percent}% month</div></div><div class="ico">⚡</div></div>
+      <div class="stat"><div><div class="label">Data Used</div><div class="val">${(s.total_data_used||0).toFixed(2)} GB</div><div class="sub">all clients</div></div><div class="ico">↓</div></div>
+    </div>
+    <div class="card">
+      <div class="row-between"><span class="user-name">Daily target</span><span class="user-nick">R${s.today_sold} / R${s.daily_target}</span></div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100,(s.today_sold/s.daily_target)*100)}%"></div></div>
+    </div>
+    <div class="card">
+      <div class="row-between"><span class="user-name">Monthly target</span><span class="user-nick">R${s.month_generated} / R${s.monthly_target}</span></div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100,(s.month_generated/s.monthly_target)*100)}%"></div></div>
     </div>`;
 }
 
 async function loadResellerUsers() {
   const [cRes, pRes] = await Promise.all([
-    fetch(`${API}/api/reseller/clients`, { headers: authHeaders() }),
-    fetch(`${API}/api/reseller/plugs`, { headers: authHeaders() })
+    fetch(`${API}/api/reseller/clients`, { headers: headers() }),
+    fetch(`${API}/api/reseller/plugs`, { headers: headers() })
   ]);
   const clients = await cRes.json();
   const plugs = await pRes.json();
-  document.getElementById("u_plug").innerHTML = plugs.map(p => `<option value="${p.id}">${p.name} - R${p.price_zar}</option>`).join("");
-  document.getElementById("rUsersList").innerHTML = `
-    <h3>My Users</h3>
-    <table><tr><th>Device</th><th>Nick</th><th>Plug</th><th>Data</th><th>Status</th><th>Action</th></tr>
-    ${clients.map(c => `<tr>
-      <td>${c.device_id}</td><td>${c.nickname||''}</td><td>${c.plan_name}</td>
-      <td>${(c.data_used_gb||0).toFixed(2)} / ${c.data_limit_gb} GB</td><td>${c.status}</td>
-      <td><button class="danger" onclick="deleteRClient(${c.id})">Remove</button></td>
-    </tr>`).join("")}
-    </table>`;
+  u_plug.innerHTML = plugs.map(p => `<option value="${p.id}">${p.name} - R${p.price_zar}</option>`).join("");
+  rUsersList.innerHTML = `<div class="label" style="color:var(--muted);margin-bottom:8px">MY USERS (${clients.length})</div>` + clients.map(c => `
+    <div class="user-item">
+      <div class="row-between">
+        <div class="user-name">${c.nickname || "Client"} <span class="user-nick">@${c.device_id.slice(0,6)}</span></div>
+        <button class="small danger" onclick="deleteRClient(${c.id})">Remove</button>
+      </div>
+      <div class="pill">ID ${c.device_id}</div>
+      <div class="plan">${c.plan_name} · ${c.days_left}d · ${(c.data_used_gb||0).toFixed(2)} GB</div>
+    </div>`).join("");
 }
 
 async function activateDevice() {
   await fetch(`${API}/api/reseller/activate`, {
-    method:"POST", headers: authHeaders(),
+    method:"POST", headers: headers(),
     body: JSON.stringify({
-      device_id: u_device.value, nickname: u_nick.value,
-      plug_id: +u_plug.value, subscription_url: u_sub.value
+      device_id: u_device.value.trim(),
+      nickname: u_nick.value.trim(),
+      plug_id: +u_plug.value,
+      subscription_url: u_sub.value.trim()
     })
   });
   u_device.value=""; u_nick.value=""; u_sub.value="";
+  toast("Device plugged");
   loadResellerUsers();
 }
 
 async function deleteRClient(id) {
-  await fetch(`${API}/api/reseller/clients/${id}`, { method:"DELETE", headers: authHeaders() });
+  await fetch(`${API}/api/reseller/clients/${id}`, { method:"DELETE", headers: headers() });
   loadResellerUsers();
 }
 
 async function loadResellerHistory() {
-  const res = await fetch(`${API}/api/reseller/history`, { headers: authHeaders() });
+  const res = await fetch(`${API}/api/reseller/history`, { headers: headers() });
   const list = await res.json();
-  document.getElementById("rHistory").innerHTML = `
-    <h3>History</h3>
-    <table><tr><th>Date</th><th>Device</th><th>Plug</th><th>Price</th><th>Commission</th></tr>
-    ${list.map(h => `<tr>
-      <td>${h.created_at}</td><td>${h.device_id}</td><td>${h.plug_name}</td>
-      <td>R${h.price_zar}</td><td>R${h.commission_zar}</td>
-    </tr>`).join("")}
-    </table>`;
+  rHistory.innerHTML = `<div class="card"><div class="label" style="color:var(--muted);margin-bottom:8px">HISTORY (${list.length})</div>` + list.map(h => `
+    <div class="user-item">
+      <div class="row-between"><span class="user-name">${h.plug_name}</span><span style="color:var(--green)">R${h.price_zar}</span></div>
+      <div class="plan">Device ${h.device_id.slice(0,10)}... · Commission R${h.commission_zar}</div>
+    </div>`).join("") + `</div>`;
 }
 
 if (token) showView();
