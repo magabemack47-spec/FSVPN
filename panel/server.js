@@ -518,4 +518,22 @@ app.post('/api/client/heartbeat', async (req, res) => {
     if (c.rows.length > 0) {
       const usedGB = ((down_mb || 0) + (up_mb || 0)) / 1024;
       await db.execute({
-        sql: "UPDATE clients SET data_used_gb = data_used_gb + ?, last_see
+        sql: "UPDATE clients SET data_used_gb = data_used_gb + ?, last_seen=CURRENT_TIMESTAMP WHERE id=?",
+        args: [usedGB, c.rows[0].id]
+      });
+    }
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/client/message', async (req, res) => {
+  const { device_id, text } = req.body;
+  if (!device_id || !text) return res.status(400).json({ error: 'device_id and text required' });
+  await db.execute({
+    sql: "INSERT INTO messages (device_id, sender, text) VALUES (?, 'client', ?)",
+    args: [device_id, text]
+  });
+  res.json({ ok: true });
+});
+
+module.exports = app;
