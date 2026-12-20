@@ -20,6 +20,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _init();
+    widget.vpnService.startRealTime(onChanged: () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.vpnService.stopRealTime();
+    super.dispose();
   }
 
   Future<void> _init() async {
@@ -48,6 +57,15 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _toggle() async {
     if (widget.vpnService.isConnecting) return;
     if (!widget.vpnService.isLinked) {
+      if (widget.vpnService.isBlocked || widget.vpnService.isExpired) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(widget.vpnService.statusMessage),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+        return;
+      }
       _showDeviceIdDialog();
       return;
     }
@@ -81,7 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              "Send your Device ID to your seller on WhatsApp or Telegram. Once they plug you in the panel, tap Refresh on Home and your server will appear automatically.",
+              "Send your Device ID to your seller on WhatsApp or Telegram. Once they plug you in, tap Refresh on Home and your server will appear automatically.",
               style: TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
             const SizedBox(height: 10),
@@ -120,6 +138,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final vpn = widget.vpnService;
+    final bool showBlocked = vpn.isBlocked;
+    final bool showExpired = vpn.isExpired;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       child: Column(
@@ -130,10 +151,29 @@ class _HomeScreenState extends State<HomeScreen> {
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(color: const Color(0xFFE8ECFB), borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(
+                  color: showBlocked
+                      ? AppColors.danger.withOpacity(0.15)
+                      : showExpired
+                          ? Colors.orange.withOpacity(0.15)
+                          : const Color(0xFFE8ECFB),
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Text(
-                  vpn.isLinked ? "ACTIVE" : "NOT LINKED",
-                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.brandBlue, fontSize: 11),
+                  showBlocked
+                      ? "BLOCKED"
+                      : showExpired
+                          ? "RENEW UR PLUG"
+                          : (vpn.isLinked ? "ACTIVE" : "NOT LINKED"),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: showBlocked
+                        ? AppColors.danger
+                        : showExpired
+                            ? Colors.deepOrange
+                            : AppColors.brandBlue,
+                    fontSize: 11,
+                  ),
                 ),
               ),
               IconButton(
@@ -228,7 +268,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Colors.white,
                 boxShadow: [
                   BoxShadow(
-                    color: (vpn.isConnected ? AppColors.neonGreen : AppColors.brandBlue).withOpacity(0.28),
+                    color: (showBlocked
+                            ? AppColors.danger
+                            : showExpired
+                                ? Colors.orange
+                                : (vpn.isConnected ? AppColors.neonGreen : AppColors.brandBlue))
+                        .withOpacity(0.28),
                     blurRadius: 32,
                     spreadRadius: 4,
                   ),
@@ -240,7 +285,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   shape: BoxShape.circle,
                   gradient: vpn.isConnected ? AppColors.ringGradient : null,
                   border: Border.all(
-                    color: vpn.isConnected ? Colors.transparent : AppColors.brandBlue.withOpacity(0.45),
+                    color: showBlocked
+                        ? AppColors.danger
+                        : showExpired
+                            ? Colors.orange
+                            : (vpn.isConnected ? Colors.transparent : AppColors.brandBlue.withOpacity(0.45)),
                     width: 10,
                   ),
                 ),
@@ -248,9 +297,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: vpn.isConnecting
                       ? const CircularProgressIndicator(color: AppColors.neonGreen)
                       : Icon(
-                          Icons.power_settings_new,
+                          showBlocked ? Icons.block : Icons.power_settings_new,
                           size: 74,
-                          color: vpn.isConnected ? Colors.white : AppColors.softGreen,
+                          color: showBlocked
+                              ? AppColors.danger
+                              : showExpired
+                                  ? Colors.orange
+                                  : (vpn.isConnected ? Colors.white : AppColors.softGreen),
                         ),
                 ),
               ),
@@ -258,16 +311,30 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 18),
           Text(
-            vpn.isConnected ? "CONNECTED" : "DISCONNECTED",
+            showBlocked
+                ? "BLOCKED"
+                : showExpired
+                    ? "RENEW UR PLUG"
+                    : (vpn.isConnected ? "CONNECTED" : "DISCONNECTED"),
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w900,
-              color: vpn.isConnected ? AppColors.neonGreen : AppColors.textMuted,
+              color: showBlocked
+                  ? AppColors.danger
+                  : showExpired
+                      ? Colors.deepOrange
+                      : (vpn.isConnected ? AppColors.neonGreen : AppColors.textMuted),
             ),
           ),
           const SizedBox(height: 6),
           Text(
-            vpn.isConnected ? "${vpn.pingMs} ms" : (vpn.isLinked ? "Tap power to connect" : "Send Device ID to seller to activate"),
+            vpn.isConnected
+                ? "${vpn.pingMs} ms"
+                : (showBlocked
+                    ? "Contact seller on WhatsApp"
+                    : showExpired
+                        ? "Renew your plug to continue"
+                        : (vpn.isLinked ? "Tap power to connect" : "Send Device ID to seller to activate")),
             style: TextStyle(
               color: vpn.isConnected ? AppColors.neonGreen : AppColors.textMuted,
               fontWeight: FontWeight.w700,
@@ -293,7 +360,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(vpn.serverName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textDark)),
-                        Text(vpn.planName, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                        Text("${vpn.planName} (${vpn.network})", style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
                         Text("Valid: ${vpn.validUntil} (${vpn.daysLeft})", style: const TextStyle(color: AppColors.softGreen, fontSize: 12, fontWeight: FontWeight.w700)),
                       ],
                     ),
@@ -303,48 +370,78 @@ class _HomeScreenState extends State<HomeScreen> {
             )
           else
             GestureDetector(
-              onTap: _showDeviceIdDialog,
+              onTap: showBlocked || showExpired ? null : _showDeviceIdDialog,
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.brandBlue.withOpacity(0.4), width: 1.5),
+                  border: Border.all(
+                    color: showBlocked
+                        ? AppColors.danger
+                        : showExpired
+                            ? Colors.orange
+                            : AppColors.brandBlue.withOpacity(0.4),
+                    width: 1.5,
+                  ),
                 ),
                 child: Column(
                   children: [
-                    const Icon(Icons.link, color: AppColors.brandBlue, size: 32),
-                    const SizedBox(height: 8),
-                    const Text("NO ACTIVE PLUG", style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: AppColors.textDark)),
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      "DEVICE ID: $_deviceId",
-                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace', fontWeight: FontWeight.w700, color: AppColors.brandBlue),
+                    Icon(
+                      showBlocked
+                          ? Icons.block
+                          : showExpired
+                              ? Icons.timer_off
+                              : Icons.link,
+                      color: showBlocked
+                          ? AppColors.danger
+                          : showExpired
+                              ? Colors.orange
+                              : AppColors.brandBlue,
+                      size: 32,
                     ),
-                    const SizedBox(height: 10),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.softGreen,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    const SizedBox(height: 8),
+                    Text(
+                      showBlocked
+                          ? "BLOCKED"
+                          : showExpired
+                              ? "RENEW UR PLUG"
+                              : "NO ACTIVE PLUG",
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                        color: showBlocked
+                            ? AppColors.danger
+                            : showExpired
+                                ? Colors.deepOrange
+                                : AppColors.textDark,
                       ),
-                      onPressed: () async {
-                        await widget.vpnService.requestVpnPermissionOnly();
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text("VPN permission requested"), backgroundColor: AppColors.neonGreen),
-                          );
-                        }
-                      },
-                      child: const Text("ALLOW VPN PERMISSION"),
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      "Copy your Device ID and send it to your seller. Once plugged, tap Refresh.",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                    ),
+                    if (showBlocked || showExpired)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          showBlocked
+                              ? "Your plug is blocked. Contact support on WhatsApp or Telegram."
+                              : "Your plug has expired or data limit reached. Renew to continue.",
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                        ),
+                      )
+                    else ...[
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        "DEVICE ID: $_deviceId",
+                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace', fontWeight: FontWeight.w700, color: AppColors.brandBlue),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        "Copy your Device ID and send it to your seller. Once plugged, tap Refresh.",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                      ),
+                    ],
                   ],
                 ),
               ),
