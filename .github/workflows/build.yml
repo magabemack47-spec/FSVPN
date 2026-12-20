@@ -1,88 +1,35 @@
 name: Build FS VPN APK
-
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
-
+on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
+          distribution: zulu
           java-version: '17'
-
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.24.0'
-          channel: 'stable'
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Create clean Android files
-        run: |
-          rm -rf android
+          channel: stable
+      - run: flutter pub get
+      - run: |
+          rm -rf android/app/src/main/res
           flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
-          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
-
-      - name: Setup flutter_vless Android
-        run: dart run flutter_vless:setup --platform android --vpn
-
-      - name: Inspect flutter_vless setup changes
-        run: |
-          echo "=== git status android ==="
-          git status --short android/ || true
-          echo "=== kotlin version occurrences ==="
-          grep -rn "kotlin" android/ || true
-
-      - name: Force AGP 8.2.2 and Kotlin 2.2.10
-        run: |
-          rm -f android/settings.gradle.kts
-          cat > android/settings.gradle << 'EOF'
-pluginManagement {
-    def flutterSdkPath = {
-        def properties = new Properties()
-        file("local.properties").withInputStream { properties.load(it) }
-        def flutterSdkPath = properties.getProperty("flutter.sdk")
-        assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
-        return flutterSdkPath
-    }()
-    includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
-}
-
-plugins {
-    id "dev.flutter.flutter-plugin-loader" version "1.0.0"
-    id "com.android.application" version "8.2.2" apply false
-    id "org.jetbrains.kotlin.android" version "2.2.10" apply false
-}
-
-include ":app"
-EOF
-
-          if [ -f android/build.gradle ]; then
-            sed -i 's/ext.kotlin_version.*/ext.kotlin_version = "2.2.10"/g' android/build.gradle
+          cp /dev/null /tmp/keep || true
+          if [ ! -f android/settings.gradle ]; then
+            printf '%s\n' "include ':app'" > android/settings.gradle
           fi
-
-          echo "=== FINAL settings.gradle ==="
-          cat android/settings.gradle
-          echo "=== FINAL build.gradle ==="
-          cat android/build.gradle || true
-
-      - name: Build Release APK
-        run: flutter build apk --release
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
+      - run: dart run flutter_vless:setup --platform android --vpn
+      - run: |
+          sed -i 's/ext.kotlin_version.*/ext.kotlin_version = "2.2.10"/g' android/build.gradle 2>/dev/null || true
+          sed -i 's/org.jetbrains.kotlin.android.*/org.jetbrains.kotlin.android" version "2.2.10" apply false/g' android/settings.gradle 2>/dev/null || true
+          sed -i 's/com.android.application.*/com.android.application" version "8.2.2" apply false/g' android/settings.gradle 2>/dev/null || true
+          echo "SETTINGS:" && cat android/settings.gradle
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
         with:
           name: FS-VPN-APK
           path: build/app/outputs/flutter-apk/app-release.apk
