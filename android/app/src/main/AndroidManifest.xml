@@ -1,89 +1,12 @@
+cat >> android/build.gradle << 'EOF'
 
-name: Build FS VPN APK
-on: [push, workflow_dispatch]
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: zulu
-          java-version: '17'
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.24.0'
-          channel: stable
-      - run: flutter pub get
-
-      - name: Fix icon.png format
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
-          mkdir -p assets
-          SRC=""
-          if [ -s icon.png ]; then SRC="icon.png"
-          elif [ -s assets/icon.png ]; then SRC="assets/icon.png"
-          elif [ -s assets/icon.jpg ]; then SRC="assets/icon.jpg"
-          elif [ -s assets/icon.webp ]; then SRC="assets/icon.webp"
-          fi
-          if [ -n "$SRC" ]; then
-            convert "$SRC" -resize 1024x1024 assets/icon.png || cp "$SRC" assets/icon.png
-          else
-            convert -size 1024x1024 xc:"#071936" -fill "#00E676" -gravity center -pointsize 180 -annotate +0+0 "FS VPN" assets/icon.png
-          fi
-          file assets/icon.png
-
-      - run: |
-          rm -rf android
-          flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
-          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.5-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
-
-      - run: dart run flutter_vless:setup --platform android --vpn
-
-      - run: |
-          rm -f android/settings.gradle.kts
-          cat << 'EOF' > android/settings.gradle
-          pluginManagement {
-              def flutterSdkPath = {
-                  def properties = new Properties()
-                  file("local.properties").withInputStream { properties.load(it) }
-                  def flutterSdkPath = properties.getProperty("flutter.sdk")
-                  assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
-                  return flutterSdkPath
-              }()
-              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          plugins {
-              id "dev.flutter.flutter-plugin-loader" version "1.0.0"
-              id "com.android.application" version "8.2.2" apply false
-              id "org.jetbrains.kotlin.android" version "2.2.10" apply false
-          }
-          include ":app"
-          EOF
-          sed -i 's/ext.kotlin_version.*/ext.kotlin_version = "2.2.10"/g' android/build.gradle 2>/dev/null || true
-          sed -i 's|android:label="[^"]*"|android:label="FS VPN"|g' android/app/src/main/AndroidManifest.xml || true
-          cat >> android/build.gradle << 'EOF'
-
-          subprojects { project ->
-              if (project.hasProperty('android')) {
-                  project.android {
-                      if (namespace == null) {
-                          namespace project.group
-                      }
-                  }
-              }
-          }
-          EOF
-
-      - run: dart run flutter_launcher_icons
-      - run: flutter build apk --release
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: FS-VPN-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+subprojects { project ->
+    if (project.hasProperty('android')) {
+        project.android {
+            if (namespace == null) {
+                namespace project.group
+            }
+        }
+    }
+}
+EOF
