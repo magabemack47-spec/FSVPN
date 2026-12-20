@@ -28,6 +28,7 @@ class VpnService {
   int pingMs = 0;
   double downloadMB = 0;
   double uploadMB = 0;
+  String allowedBypassApps = "";
 
   List<Announcement> announcements = [];
   final List<String> liveLogs = [];
@@ -36,6 +37,8 @@ class VpnService {
 
   static const String adminWhatsApp = "https://wa.me/27622686991";
   static const String adminTelegram = "https://t.me/FourSeven4d7";
+
+  // Replace with your VPS backend URL once ready
   static const String panelApiUrl = "https://your-panel-domain.com";
 
   void addLog(String message) {
@@ -56,6 +59,7 @@ class VpnService {
     daysLeft = prefs.getString("fs_days_left") ?? "";
     dataLimitGB = prefs.getDouble("fs_data_limit") ?? 0;
     dataUsedGB = prefs.getDouble("fs_data_used") ?? 0;
+    allowedBypassApps = prefs.getString("fs_bypass_apps") ?? "";
     isLinked = linkedSubUrl != null && linkedSubUrl!.isNotEmpty;
   }
 
@@ -84,7 +88,13 @@ class VpnService {
     dataLimitGB = limitGB;
     dataUsedGB = usedGB;
     isLinked = true;
-    addLog("Device linked. Plug: $plan");
+    addLog("Device activated. Plug: $plan");
+  }
+
+  Future<void> setBypassApps(String apps) async {
+    allowedBypassApps = apps;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString("fs_bypass_apps", apps);
   }
 
   Future<void> unlinkDevice() async {
@@ -105,7 +115,7 @@ class VpnService {
 
   Future<void> connect() async {
     if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
-      throw Exception("No active plug. Please activate your Device ID first.");
+      throw Exception("No active plug. Send your Device ID to the seller first.");
     }
     if (isConnecting || isConnected) return;
 
@@ -167,9 +177,12 @@ class VpnService {
   Future<Map<String, dynamic>> refreshFromPanel() async {
     try {
       final deviceId = await DeviceService.getDeviceId();
-      final res = await http.get(Uri.parse("$panelApiUrl/api/client/profile?device_id=$deviceId"));
+      final res = await http.get(
+        Uri.parse("$panelApiUrl/api/client/profile?device_id=$deviceId"),
+      );
       if (res.statusCode != 200) return {"status": "unlinked"};
       final data = jsonDecode(res.body);
+
       if (data["status"] == "active" && data["subscription_url"] != null) {
         await saveLocalLink(
           subUrl: data["subscription_url"],
@@ -202,20 +215,6 @@ class VpnService {
             .toList();
       }
     } catch (_) {}
-  }
-
-  Future<bool> requestActivationByResellerCode(String resellerCode) async {
-    try {
-      final deviceId = await DeviceService.getDeviceId();
-      final res = await http.post(
-        Uri.parse("$panelApiUrl/api/client/request"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"device_id": deviceId, "reseller_code": resellerCode.trim()}),
-      );
-      return res.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
   }
 
   Future<bool> sendClientMessage(String text) async {
