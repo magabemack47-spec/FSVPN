@@ -48,12 +48,22 @@ jobs:
           from pathlib import Path
           import re
 
-          p = Path("android/settings.gradle")
-          t = p.read_text()
-          t = re.sub(r'id "com\.android\.application" version "[^"]+"', 'id "com.android.application" version "8.7.3"', t)
-          t = re.sub(r'id "org\.jetbrains\.kotlin\.android" version "[^"]+"', 'id "org.jetbrains.kotlin.android" version "2.1.0"', t)
-          p.write_text(t)
+          # settings file can be .gradle or .gradle.kts
+          settings = Path("android/settings.gradle")
+          if not settings.exists():
+              settings = Path("android/settings.gradle.kts")
 
+          if settings.exists():
+              t = settings.read_text()
+              if settings.suffix == ".kts":
+                  t = re.sub(r'id\("com\.android\.application"\)\s+version\s+"[^"]+"', 'id("com.android.application") version "8.7.3"', t)
+                  t = re.sub(r'id\("org\.jetbrains\.kotlin\.android"\)\s+version\s+"[^"]+"', 'id("org.jetbrains.kotlin.android") version "2.1.0"', t)
+              else:
+                  t = re.sub(r'id\s+"com\.android\.application"\s+version\s+"[^"]+"', 'id "com.android.application" version "8.7.3"', t)
+                  t = re.sub(r'id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+"[^"]+"', 'id "org.jetbrains.kotlin.android" version "2.1.0"', t)
+              settings.write_text(t)
+
+          # root build.gradle
           b = Path("android/build.gradle")
           if b.exists():
               bt = b.read_text()
@@ -62,16 +72,42 @@ jobs:
                   bt = 'buildscript {\n    ext.kotlin_version = "2.1.0"\n}\n' + bt
               b.write_text(bt)
 
+          # manifest label
           m = Path("android/app/src/main/AndroidManifest.xml")
           if m.exists():
               mt = m.read_text()
               mt = re.sub(r'android:label="[^"]*"', 'android:label="FS VPN"', mt)
               m.write_text(mt)
 
+          # app build.gradle or .kts
           app = Path("android/app/build.gradle")
-          at = app.read_text()
-          if "fsvpn-release.jks" not in at:
-              at = at.replace("buildTypes {", """signingConfigs {
+          kts = False
+          if not app.exists():
+              app = Path("android/app/build.gradle.kts")
+              kts = True
+
+          if app.exists():
+              at = app.read_text()
+              if "fsvpn-release.jks" not in at:
+                  if kts:
+                      signing_block = '''android {
+              signingConfigs {
+                  create("release") {
+                      storeFile = file("fsvpn-release.jks")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("release")
+                  }
+              }
+          '''
+                      at = at.replace("android {", signing_block, 1)
+                  else:
+                      at = at.replace("buildTypes {", """signingConfigs {
                   release {
                       storeFile file("fsvpn-release.jks")
                       storePassword System.getenv("KEYSTORE_PASSWORD")
@@ -80,13 +116,13 @@ jobs:
                   }
               }
               buildTypes {""", 1)
-              at = re.sub(r"buildTypes\s*\{\s*release\s*\{", "buildTypes {\n        release {\n            signingConfig signingConfigs.release", at, count=1)
-              app.write_text(at)
+                      at = re.sub(r"buildTypes\s*\{\s*release\s*\{", "buildTypes {\n        release {\n            signingConfig signingConfigs.release", at, count=1)
+                  app.write_text(at)
 
-          print("=== settings.gradle ===")
-          print(p.read_text())
-          print("=== app/build.gradle tail ===")
-          print(app.read_text()[-1500:])
+          print("=== settings ===")
+          print(settings.read_text() if settings.exists() else "MISSING")
+          print("=== app build tail ===")
+          print(app.read_text()[-1500:] if app.exists() else "MISSING")
           PY
 
       - run: dart run flutter_launcher_icons
