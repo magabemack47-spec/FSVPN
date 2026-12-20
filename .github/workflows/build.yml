@@ -14,20 +14,39 @@ jobs:
           flutter-version: '3.24.0'
           channel: stable
       - run: flutter pub get
+      - run: dart run flutter_launcher_icons
       - run: |
-          rm -rf android/app/src/main/res
+          rm -rf android
           flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
-          cp /dev/null /tmp/keep || true
-          if [ ! -f android/settings.gradle ]; then
-            printf '%s\n' "include ':app'" > android/settings.gradle
-          fi
           sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
       - run: dart run flutter_vless:setup --platform android --vpn
       - run: |
+          rm -f android/settings.gradle.kts
+          cat << 'EOF' > android/settings.gradle
+          pluginManagement {
+              def flutterSdkPath = {
+                  def properties = new Properties()
+                  file("local.properties").withInputStream { properties.load(it) }
+                  def flutterSdkPath = properties.getProperty("flutter.sdk")
+                  assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
+                  return flutterSdkPath
+              }()
+              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          plugins {
+              id "dev.flutter.flutter-plugin-loader" version "1.0.0"
+              id "com.android.application" version "8.2.2" apply false
+              id "org.jetbrains.kotlin.android" version "2.2.10" apply false
+          }
+          include ":app"
+          EOF
           sed -i 's/ext.kotlin_version.*/ext.kotlin_version = "2.2.10"/g' android/build.gradle 2>/dev/null || true
-          sed -i 's/org.jetbrains.kotlin.android.*/org.jetbrains.kotlin.android" version "2.2.10" apply false/g' android/settings.gradle 2>/dev/null || true
-          sed -i 's/com.android.application.*/com.android.application" version "8.2.2" apply false/g' android/settings.gradle 2>/dev/null || true
-          echo "SETTINGS:" && cat android/settings.gradle
+          sed -i 's|android:icon="@mipmap/ic_launcher"|android:icon="@mipmap/launcher_icon"|g' android/app/src/main/AndroidManifest.xml || true
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
