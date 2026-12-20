@@ -38,17 +38,16 @@ jobs:
       - run: |
           rm -rf android
           flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
-          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.10.2-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
 
       - run: dart run flutter_vless:setup --platform android --vpn
 
-      - name: Fix Kotlin 2.1.0, AGP 8.7.3 and label + signing
+      - name: Patch AGP 8.9.1, Kotlin 2.1.0, label and signing
         run: |
           python3 - << 'PY'
           from pathlib import Path
           import re
 
-          # settings file can be .gradle or .gradle.kts
           settings = Path("android/settings.gradle")
           if not settings.exists():
               settings = Path("android/settings.gradle.kts")
@@ -56,30 +55,19 @@ jobs:
           if settings.exists():
               t = settings.read_text()
               if settings.suffix == ".kts":
-                  t = re.sub(r'id\("com\.android\.application"\)\s+version\s+"[^"]+"', 'id("com.android.application") version "8.7.3"', t)
+                  t = re.sub(r'id\("com\.android\.application"\)\s+version\s+"[^"]+"', 'id("com.android.application") version "8.9.1"', t)
                   t = re.sub(r'id\("org\.jetbrains\.kotlin\.android"\)\s+version\s+"[^"]+"', 'id("org.jetbrains.kotlin.android") version "2.1.0"', t)
               else:
-                  t = re.sub(r'id\s+"com\.android\.application"\s+version\s+"[^"]+"', 'id "com.android.application" version "8.7.3"', t)
+                  t = re.sub(r'id\s+"com\.android\.application"\s+version\s+"[^"]+"', 'id "com.android.application" version "8.9.1"', t)
                   t = re.sub(r'id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+"[^"]+"', 'id "org.jetbrains.kotlin.android" version "2.1.0"', t)
               settings.write_text(t)
 
-          # root build.gradle
-          b = Path("android/build.gradle")
-          if b.exists():
-              bt = b.read_text()
-              bt = re.sub(r'ext\.kotlin_version\s*=\s*["\'][^"\']+["\']', 'ext.kotlin_version = "2.1.0"', bt)
-              if 'ext.kotlin_version' not in bt:
-                  bt = 'buildscript {\n    ext.kotlin_version = "2.1.0"\n}\n' + bt
-              b.write_text(bt)
-
-          # manifest label
           m = Path("android/app/src/main/AndroidManifest.xml")
           if m.exists():
               mt = m.read_text()
               mt = re.sub(r'android:label="[^"]*"', 'android:label="FS VPN"', mt)
               m.write_text(mt)
 
-          # app build.gradle or .kts
           app = Path("android/app/build.gradle")
           kts = False
           if not app.exists():
