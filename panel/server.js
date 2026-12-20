@@ -324,9 +324,7 @@ app.post('/api/admin/announcements', adminAuth, async (req, res) => {
     args: [reseller_id ?? null, title, body ?? '']
   });
   res.json({ ok: true });
-});
-
-app.get('/api/reseller/plugs', resellerAuth, async (req, res) => {
+});app.get('/api/reseller/plugs', resellerAuth, async (req, res) => {
   const rows = await db.execute("SELECT * FROM plugs WHERE active=1 ORDER BY id DESC");
   res.json(rows.rows);
 });
