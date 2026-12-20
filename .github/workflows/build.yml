@@ -79,11 +79,12 @@ jobs:
           cat >> android/build.gradle << 'EOF'
 
           subprojects {
-              afterEvaluate { project ->
-                  if (project.plugins.hasPlugin('com.android.library') || project.plugins.hasPlugin('com.android.application')) {
-                      def androidExt = project.extensions.findByName("android")
-                      if (androidExt != null && androidExt.namespace == null) {
-                          androidExt.namespace = project.group
+              afterEvaluate {
+                  if (plugins.hasPlugin('com.android.library') || plugins.hasPlugin('com.android.application')) {
+                      android {
+                          if (namespace == null) {
+                              namespace = group
+                          }
                       }
                   }
               }
