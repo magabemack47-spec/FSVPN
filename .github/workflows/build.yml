@@ -33,28 +33,38 @@ jobs:
       - name: Setup flutter_vless Android
         run: dart run flutter_vless:setup --platform android --vpn
 
-      - name: Force AGP 8.2.2 and Kotlin 1.9.22
+      - name: Force AGP 8.2.2 and Kotlin 1.9.22 by overwriting settings.gradle
         run: |
-          # Handle settings.gradle (both Groovy and Kotlin DSL styles)
-          if [ -f android/settings.gradle ]; then
-            sed -i -E 's|id[[:space:]]*\(?["'\'']org\.jetbrains\.kotlin\.android["'\'']\)?[[:space:]]*version[[:space:]]*["'\''][^"'\'']*["'\'']|id "org.jetbrains.kotlin.android" version "1.9.22"|g' android/settings.gradle
-            sed -i -E 's|id[[:space:]]*\(?["'\'']com\.android\.application["'\'']\)?[[:space:]]*version[[:space:]]*["'\''][^"'\'']*["'\'']|id "com.android.application" version "8.2.2"|g' android/settings.gradle
-          fi
-          if [ -f android/settings.gradle.kts ]; then
-            sed -i -E 's|id[[:space:]]*\(?["'\'']org\.jetbrains\.kotlin\.android["'\'']\)?[[:space:]]*version[[:space:]]*["'\''][^"'\'']*["'\'']|id("org.jetbrains.kotlin.android") version "1.9.22"|g' android/settings.gradle.kts
-            sed -i -E 's|id[[:space:]]*\(?["'\'']com\.android\.application["'\'']\)?[[:space:]]*version[[:space:]]*["'\''][^"'\'']*["'\'']|id("com.android.application") version "8.2.2"|g' android/settings.gradle.kts
-          fi
-          # Handle old-style build.gradle
+          rm -f android/settings.gradle.kts
+          cat > android/settings.gradle << 'EOF'
+          pluginManagement {
+              def flutterSdkPath = {
+                  def properties = new Properties()
+                  file("local.properties").withInputStream { properties.load(it) }
+                  def flutterSdkPath = properties.getProperty("flutter.sdk")
+                  assert flutterSdkPath != null, "flutter.sdk not set in local.properties"
+                  return flutterSdkPath
+              }()
+              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          plugins {
+              id "dev.flutter.flutter-plugin-loader" version "1.0.0"
+              id "com.android.application" version "8.2.2" apply false
+              id "org.jetbrains.kotlin.android" version "1.9.22" apply false
+          }
+
+          include ":app"
+          EOF
+
           if [ -f android/build.gradle ]; then
             sed -i -E "s|ext\.kotlin_version[[:space:]]*=[[:space:]]*['\"][^'\"]*['\"]|ext.kotlin_version = '1.9.22'|g" android/build.gradle
           fi
-          # Verify what was actually written
-          echo "=== settings.gradle ==="
-          cat android/settings.gradle 2>/dev/null || true
-          echo "=== settings.gradle.kts ==="
-          cat android/settings.gradle.kts 2>/dev/null || true
-          echo "=== build.gradle ==="
-          cat android/build.gradle 2>/dev/null || true
 
       - name: Build Release APK
         run: flutter build apk --release
