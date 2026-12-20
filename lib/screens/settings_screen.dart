@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_colors.dart';
 import '../services/vpn_service.dart';
 import '../services/device_service.dart';
@@ -33,9 +34,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  void _showDialog(String title, String body) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        content: Text(body, style: const TextStyle(color: AppColors.textDark)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text("Close")),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -47,15 +62,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: _settingTile(
               icon: Icons.vpn_key_outlined,
               title: "Device ID",
-              sub: "Your seller needs it to allow this phone\n$_deviceId",
+              sub: "Tap to copy · Send to reseller to activate phone\n$_deviceId",
               highlight: true,
             ),
           ),
-          _settingTile(icon: Icons.grid_view_outlined, title: "App bypass", sub: "Choose apps that connect without the VPN"),
-          _settingTile(icon: Icons.lock_outline, title: "Privacy policy", sub: "How VpnService and data are handled"),
-          _settingTile(icon: Icons.shield_outlined, title: "Always-on VPN", sub: "Open Android VPN settings to keep the VPN on automatically"),
-          _settingTile(icon: Icons.device_hub_outlined, title: "Hotspot & tethering", sub: "Share VPN via Hotspot Proxy or Root Hotspot"),
-          _settingTile(icon: Icons.info_outline, title: "About", sub: "FS VPN · v1.0.0 · Official"),
+          InkWell(
+            onTap: () => _showDialog(
+              "App Bypass",
+              "Choose apps that connect without the VPN. (Per-app bypass selector available on supported Android versions.)",
+            ),
+            child: _settingTile(icon: Icons.grid_view_outlined, title: "App bypass", sub: "Choose apps that connect without the VPN"),
+          ),
+          InkWell(
+            onTap: () => _showDialog(
+              "Privacy Policy",
+              "FS VPN does not log browsing history. Traffic is encrypted inside the tunnel. Device ID is used only to link your phone to your plug.",
+            ),
+            child: _settingTile(icon: Icons.lock_outline, title: "Privacy policy", sub: "How VpnService and data are handled"),
+          ),
+          InkWell(
+            onTap: () async {
+              final uri = Uri.parse("android.settings.VPN_SETTINGS");
+              try {
+                await launchUrl(uri);
+              } catch (_) {
+                _showDialog("Always-on VPN", "Open Android Settings → Network & Internet → VPN → FS VPN → Enable Always-on.");
+              }
+            },
+            child: _settingTile(icon: Icons.shield_outlined, title: "Always-on VPN", sub: "Open Android VPN settings to keep the VPN on automatically"),
+          ),
+          InkWell(
+            onTap: () => _showDialog(
+              "Hotspot & Tethering",
+              "Enable Android Hotspot, then enable 'Allow clients to use VPN' on Android 10+ to share your FS VPN connection.",
+            ),
+            child: _settingTile(icon: Icons.device_hub_outlined, title: "Hotspot & tethering", sub: "Share VPN via Hotspot Proxy or Root Hotspot"),
+          ),
+          InkWell(
+            onTap: () => _showDialog(
+              "About FS VPN",
+              "Four Seven FS VPN · v1.0.0 · Official\nMulti-protocol VPN client linked to your reseller panel.",
+            ),
+            child: _settingTile(icon: Icons.info_outline, title: "About", sub: "FS VPN · v1.0.0 · Official"),
+          ),
         ],
       ),
     );
