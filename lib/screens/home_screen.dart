@@ -26,6 +26,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _deviceId = await DeviceService.getDeviceId();
     await widget.vpnService.loadSavedLink();
     await widget.vpnService.refreshFromPanel();
+    if (widget.vpnService.autoConnect && widget.vpnService.isLinked && !widget.vpnService.isConnected) {
+      try {
+        await widget.vpnService.connect();
+      } catch (_) {}
+    }
     if (mounted) setState(() {});
   }
 
@@ -316,6 +321,23 @@ class _HomeScreenState extends State<HomeScreen> {
                     SelectableText(
                       "DEVICE ID: $_deviceId",
                       style: const TextStyle(fontSize: 11, fontFamily: 'monospace', fontWeight: FontWeight.w700, color: AppColors.brandBlue),
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.softGreen,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                      ),
+                      onPressed: () async {
+                        await widget.vpnService.requestVpnPermissionOnly();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text("VPN permission requested"), backgroundColor: AppColors.neonGreen),
+                          );
+                        }
+                      },
+                      child: const Text("ALLOW VPN PERMISSION"),
                     ),
                     const SizedBox(height: 8),
                     const Text(
