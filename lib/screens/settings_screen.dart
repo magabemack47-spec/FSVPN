@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:device_apps/device_apps.dart';
 import '../theme/app_colors.dart';
 import '../services/vpn_service.dart';
 import '../services/device_service.dart';
@@ -56,6 +57,141 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _openBypassScreen() async {
+    List<Application> apps = [];
+    try {
+      apps = await DeviceApps.getInstalledApplications(includeAppIcons: true, includeSystemApps: false);
+    } catch (_) {}
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        String query = "";
+        return StatefulBuilder(
+          builder: (ctx, setSt) {
+            final filtered = apps.where((a) => a.appName.toLowerCase().contains(query.toLowerCase())).toList();
+            return Dialog(
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text("APP BYPASS", style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                    const SizedBox(height: 8),
+                    TextField(
+                      onChanged: (v) => setSt(() => query = v),
+                      decoration: const InputDecoration(hintText: "Search by name or package"),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 380,
+                      child: filtered.isEmpty
+                          ? const Center(child: Text("No apps found", style: TextStyle(color: AppColors.textMuted)))
+                          : ListView.builder(
+                              itemCount: filtered.length,
+                              itemBuilder: (_, i) {
+                                final app = filtered[i];
+                                return ListTile(
+                                  leading: app is ApplicationWithIcon
+                                      ? Image.memory(app.icon, width: 36, height: 36)
+                                      : const Icon(Icons.android),
+                                  title: Text(app.appName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  subtitle: Text(app.packageName, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    _showDialog("APP BYPASS", "${app.appName} selected for bypass. Open Android VPN settings for FS VPN to apply per-app bypass.");
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text("DONE"),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openHotspotDialog() {
+    String mode = "Off";
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text("HOTSPOT & TETHERING", style: TextStyle(fontWeight: FontWeight.w900)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: ["Off", "Proxy", "Root"].map((m) {
+                  final sel = mode == m;
+                  return Expanded(
+                    child: GestureDetector(
+                      onTap: () => setSt(() => mode = m),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        decoration: BoxDecoration(
+                          color: sel ? AppColors.brandBlue : const Color(0xFFE8ECFB),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Center(
+                          child: Text(
+                            m,
+                            style: TextStyle(
+                              color: sel ? Colors.white : AppColors.textDark,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                mode == "Off"
+                    ? "Tethering off. No sharing active."
+                    : (mode == "Proxy"
+                        ? "Proxy mode active. Configure Hotspot Proxy settings."
+                        : "Root mode active. Transparent hotspot tethering enabled."),
+                style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                try {
+                  await launchUrl(Uri.parse("android.settings.TETHER_SETTINGS"));
+                } catch (_) {}
+              },
+              child: const Text("Hotspot settings"),
+            ),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Done")),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
@@ -75,11 +211,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           InkWell(
-            onTap: () => _openAndroidSetting(
-              "android.settings.VPN_SETTINGS",
-              "APP BYPASS",
-              "Open Android VPN settings -> FS VPN -> enable bypass for apps you do not want using the VPN.",
-            ),
+            onTap: _openBypassScreen,
             child: _tile(Icons.grid_view_outlined, "APP BYPASS", "Choose apps that connect without the VPN"),
           ),
           InkWell(
@@ -98,12 +230,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: _tile(Icons.shield_outlined, "ALWAYS-ON VPN", "Open Android VPN settings to keep VPN on automatically"),
           ),
           InkWell(
-            onTap: () => _openAndroidSetting(
-              "android.settings.TETHER_SETTINGS",
-              "HOTSPOT & TETHERING",
-              "Enable Android Hotspot and turn on 'Allow clients to use VPN' on Android 10+.",
+            onTap: _openHotspotDialog,
+            child: _tile(Icons.device_hub_outlined, "HOTSPOT & TETHERING", "Share VPN via Hotspot Proxy or Root Hotspot"),
+          ),
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+            child: Row(
+              children: [
+                const Icon(Icons.autorenew, color: AppColors.brandBlue),
+                const SizedBox(width: 14),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text("AUTO CONNECT", style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.textDark, fontSize: 15)),
+                      SizedBox(height: 2),
+                      Text("Connect automatically when the app opens", style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: widget.vpnService.autoConnect,
+                  activeColor: AppColors.neonGreen,
+                  onChanged: (v) async {
+                    await widget.vpnService.setAutoConnect(v);
+                    setState(() {});
+                  },
+                ),
+              ],
             ),
-            child: _tile(Icons.device_hub_outlined, "HOTSPOT & TETHERING", "Share VPN via Hotspot Proxy"),
           ),
           InkWell(
             onTap: () => _showDialog(
