@@ -128,7 +128,8 @@ class VpnService {
           .toList();
       if (links.isEmpty) throw Exception("No valid VPN servers in subscription.");
 
-      final parsed = FlutterVless.parse(links.first.trim());
+      final rawLink = links.first.trim();
+      final parsed = FlutterVless.parse(rawLink);
       final config = parsed.getFullConfiguration();
 
       addLog("Requesting VPN permission...");
@@ -146,7 +147,7 @@ class VpnService {
       isConnected = true;
       serverName = parsed.remark;
       pingMs = 32;
-      addLog("Tunnel established (${parsed.config.protocol.toUpperCase()})");
+      addLog("Tunnel established (${parsed.remark})");
     } catch (e) {
       addLog("Connection error: $e");
       rethrow;
