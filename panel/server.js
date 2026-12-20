@@ -40,6 +40,7 @@ async function initDb() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT,
       network TEXT DEFAULT 'Telkom',
+      host_network TEXT DEFAULT 'Telkom',
       days INTEGER DEFAULT 7,
       data_limit_gb REAL DEFAULT 7,
       price_zar REAL DEFAULT 0,
@@ -53,6 +54,7 @@ async function initDb() {
       reseller_id INTEGER,
       plug_id INTEGER,
       network TEXT DEFAULT 'Telkom',
+      host_network TEXT DEFAULT 'Telkom',
       plan_name TEXT,
       days_left INTEGER DEFAULT 0,
       data_limit_gb REAL DEFAULT 0,
@@ -101,7 +103,9 @@ async function initDb() {
 
   for (const migration of [
     "ALTER TABLE plugs ADD COLUMN network TEXT DEFAULT 'Telkom'",
+    "ALTER TABLE plugs ADD COLUMN host_network TEXT DEFAULT 'Telkom'",
     "ALTER TABLE clients ADD COLUMN network TEXT DEFAULT 'Telkom'",
+    "ALTER TABLE clients ADD COLUMN host_network TEXT DEFAULT 'Telkom'",
     "ALTER TABLE history ADD COLUMN network TEXT DEFAULT 'Telkom'"
   ]) {
     try { await db.execute(migration); } catch (_) {}
@@ -119,16 +123,12 @@ async function initDb() {
   const plugs = await db.execute("SELECT COUNT(*) as c FROM plugs");
   if (Number(plugs.rows[0].c) === 0) {
     await db.execute({
-      sql: "INSERT INTO plugs (name, network, days, data_limit_gb, price_zar) VALUES (?,?,?,?,?)",
-      args: ['TELKOM UNLIMITED 7 DAYS', 'Telkom', 7, 7, 0]
+      sql: "INSERT INTO plugs (name, network, host_network, days, data_limit_gb, price_zar) VALUES (?,?,?,?,?,0)",
+      args: ['TELKOM UNLIMITED 7 DAYS', 'Telkom', 'Telkom', 7, 7]
     });
     await db.execute({
-      sql: "INSERT INTO plugs (name, network, days, data_limit_gb, price_zar) VALUES (?,?,?,?,?)",
-      args: ['MTN UNLIMITED 14 DAYS', 'MTN', 14, 15, 0]
-    });
-    await db.execute({
-      sql: "INSERT INTO plugs (name, network, days, data_limit_gb, price_zar) VALUES (?,?,?,?,?)",
-      args: ['CELL C 7 DAYS', 'Cell C', 7, 5, 0]
+      sql: "INSERT INTO plugs (name, network, host_network, days, data_limit_gb, price_zar) VALUES (?,?,?,?,?,0)",
+      args: ['MTN UNLIMITED 14 DAYS', 'MTN', 'MTN', 14, 15]
     });
   }
 
@@ -184,12 +184,10 @@ async function getResellerActive(id) {
 
 async function getServerForNetwork(network) {
   const r = await db.execute({
-    sql: "SELECT * FROM servers WHERE network=? AND status='up' ORDER BY id DESC LIMIT 1",
+    sql: "SELECT * FROM servers WHERE network=? AND status='up' AND subscription_url IS NOT NULL AND subscription_url != '' ORDER BY id DESC LIMIT 1",
     args: [network || 'Telkom']
   });
-  if (r.rows.length > 0) return r.rows[0];
-  const r2 = await db.execute("SELECT * FROM servers WHERE status='up' ORDER BY id DESC LIMIT 1");
-  return r2.rows[0] || null;
+  return r.rows[0] || null;
 }
 
 app.get('/', (req, res) => res.send('FS VPN Panel API is running'));
@@ -301,12 +299,7 @@ app.put('/api/admin/resellers/:id', adminAuth, async (req, res) => {
   }
   await db.execute({
     sql: `UPDATE resellers SET daily_target=?, monthly_target=?, status=? WHERE id=?`,
-    args: [
-      daily_target ?? row.daily_target,
-      monthly_target ?? row.monthly_target,
-      status ?? row.status,
-      row.id
-    ]
+    args: [daily_target ?? row.daily_target, monthly_target ?? row.monthly_target, status ?? row.status, row.id]
   });
   res.json({ ok: true });
 });
@@ -323,11 +316,17 @@ app.get('/api/admin/plugs', adminAuth, async (req, res) => {
 });
 
 app.post('/api/admin/plugs', adminAuth, async (req, res) => {
-  const { name, network, days, data_limit_gb } = req.body;
+  const { name, network, host_network, days, data_limit_gb } = req.body;
   if (!name) return res.status(400).json({ error: 'name required' });
   const r = await db.execute({
-    sql: "INSERT INTO plugs (name, network, days, data_limit_gb, price_zar) VALUES (?,?,?,?,0)",
-    args: [name, network || 'Telkom', days ?? 7, data_limit_gb ?? 7]
+    sql: "INSERT INTO plugs (name, network, host_network, days, data_limit_gb, price_zar) VALUES (?,?,?,?,?,0)",
+    args: [
+      name,
+      network || 'Telkom',
+      host_network || network || 'Telkom',
+      days ?? 7,
+      data_limit_gb ?? 7
+    ]
   });
   res.json({ id: Number(r.lastInsertRowid) });
 });
@@ -336,10 +335,18 @@ app.put('/api/admin/plugs/:id', adminAuth, async (req, res) => {
   const p = await db.execute({ sql: "SELECT * FROM plugs WHERE id=?", args: [req.params.id] });
   if (p.rows.length === 0) return res.status(404).json({ error: 'Not found' });
   const row = p.rows[0];
-  const { name, network, days, data_limit_gb, active } = req.body;
+  const { name, network, host_network, days, data_limit_gb, active } = req.body;
   await db.execute({
-    sql: "UPDATE plugs SET name=?, network=?, days=?, data_limit_gb=?, active=? WHERE id=?",
-    args: [name ?? row.name, network ?? row.network, days ?? row.days, data_limit_gb ?? row.data_limit_gb, active ?? row.active, row.id]
+    sql: "UPDATE plugs SET name=?, network=?, host_network=?, days=?, data_limit_gb=?, active=? WHERE id=?",
+    args: [
+      name ?? row.name,
+      network ?? row.network,
+      host_network ?? row.host_network,
+      days ?? row.days,
+      data_limit_gb ?? row.data_limit_gb,
+      active ?? row.active,
+      row.id
+    ]
   });
   res.json({ ok: true });
 });
@@ -372,19 +379,20 @@ app.post('/api/admin/plug-device', adminAuth, async (req, res) => {
   const expiresStr = expires.toISOString();
 
   await db.execute({
-    sql: `INSERT INTO clients (device_id, nickname, reseller_id, plug_id, network, plan_name, days_left, data_limit_gb, data_used_gb, subscription_url, expires_at, status)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?, 'active')
+    sql: `INSERT INTO clients (device_id, nickname, reseller_id, plug_id, network, host_network, plan_name, days_left, data_limit_gb, data_used_gb, subscription_url, expires_at, status)
+          VALUES (?,?,?,?,?,?,?,?,?,0,'',?, 'active')
           ON CONFLICT(device_id) DO UPDATE SET
             nickname=excluded.nickname,
             reseller_id=excluded.reseller_id,
             plug_id=excluded.plug_id,
             network=excluded.network,
+            host_network=excluded.host_network,
             plan_name=excluded.plan_name,
             days_left=excluded.days_left,
             data_limit_gb=excluded.data_limit_gb,
             expires_at=excluded.expires_at,
             status='active'`,
-    args: [device_id, nickname || '', reseller_id ?? null, plug.id, plug.network || 'Telkom', plug.name, plug.days, limitGB, 0, '', expiresStr]
+    args: [device_id, nickname || '', reseller_id ?? null, plug.id, plug.network || 'Telkom', plug.host_network || plug.network || 'Telkom', plug.name, plug.days, limitGB, expiresStr]
   });
   res.json({ ok: true });
 });
@@ -397,12 +405,7 @@ app.post('/api/admin/fix-client', adminAuth, async (req, res) => {
   const row = c.rows[0];
   await db.execute({
     sql: "UPDATE clients SET data_limit_gb=?, status=?, days_left=? WHERE id=?",
-    args: [
-      data_limit_gb ?? row.data_limit_gb,
-      status ?? row.status,
-      days_left ?? row.days_left,
-      row.id
-    ]
+    args: [data_limit_gb ?? row.data_limit_gb, status ?? row.status, days_left ?? row.days_left, row.id]
   });
   res.json({ ok: true });
 });
@@ -411,9 +414,9 @@ app.put('/api/admin/clients/:id', adminAuth, async (req, res) => {
   const c = await db.execute({ sql: "SELECT * FROM clients WHERE id=?", args: [req.params.id] });
   if (c.rows.length === 0) return res.status(404).json({ error: 'Not found' });
   const row = c.rows[0];
-  const { status, days_left, data_limit_gb, data_used_gb, plan_name, network } = req.body;
+  const { status, days_left, data_limit_gb, data_used_gb, plan_name, network, host_network } = req.body;
   await db.execute({
-    sql: `UPDATE clients SET status=?, days_left=?, data_limit_gb=?, data_used_gb=?, plan_name=?, network=? WHERE id=?`,
+    sql: `UPDATE clients SET status=?, days_left=?, data_limit_gb=?, data_used_gb=?, plan_name=?, network=?, host_network=? WHERE id=?`,
     args: [
       status ?? row.status,
       days_left ?? row.days_left,
@@ -421,6 +424,7 @@ app.put('/api/admin/clients/:id', adminAuth, async (req, res) => {
       data_used_gb ?? row.data_used_gb,
       plan_name ?? row.plan_name,
       network ?? row.network,
+      host_network ?? row.host_network,
       row.id
     ]
   });
@@ -463,7 +467,7 @@ app.post('/api/admin/announcements', adminAuth, async (req, res) => {
 
 app.get('/api/admin/dashboard', adminAuth, async (req, res) => {
   const devices = await db.execute("SELECT COUNT(*) AS c, COALESCE(SUM(data_used_gb),0) AS data FROM clients");
-  const online = await db.execute("SELECT COUNT(*) AS c FROM clients WHERE last_seen > datetime('now','-10 minutes') AND status='active'");
+  const online = await db.execute("SELECT COUNT(*) AS c FROM clients WHERE last_seen > datetime('now','-5 minutes') AND status='active'");
   const servers = await db.execute("SELECT COUNT(*) AS c FROM servers WHERE status='up'");
   const requests = await db.execute("SELECT COUNT(*) AS c FROM requests WHERE status='waiting'");
   const expired = await db.execute("SELECT COUNT(*) AS c FROM clients WHERE status='expired'");
@@ -549,19 +553,20 @@ app.post('/api/reseller/activate', resellerAuth, async (req, res) => {
   const expiresStr = expires.toISOString();
 
   await db.execute({
-    sql: `INSERT INTO clients (device_id, nickname, reseller_id, plug_id, network, plan_name, days_left, data_limit_gb, data_used_gb, subscription_url, expires_at, status)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?, 'active')
+    sql: `INSERT INTO clients (device_id, nickname, reseller_id, plug_id, network, host_network, plan_name, days_left, data_limit_gb, data_used_gb, subscription_url, expires_at, status)
+          VALUES (?,?,?,?,?,?,?,?,?,0,'',?, 'active')
           ON CONFLICT(device_id) DO UPDATE SET
             nickname=excluded.nickname,
             reseller_id=excluded.reseller_id,
             plug_id=excluded.plug_id,
             network=excluded.network,
+            host_network=excluded.host_network,
             plan_name=excluded.plan_name,
             days_left=excluded.days_left,
             data_limit_gb=excluded.data_limit_gb,
             expires_at=excluded.expires_at,
             status='active'`,
-    args: [device_id, nickname || '', r.id, plug.id, plug.network || 'Telkom', plug.name, plug.days, plug.data_limit_gb, 0, '', expiresStr]
+    args: [device_id, nickname || '', r.id, plug.id, plug.network || 'Telkom', plug.host_network || plug.network || 'Telkom', plug.name, plug.days, plug.data_limit_gb, expiresStr]
   });
 
   await db.execute({
@@ -631,6 +636,7 @@ app.post('/api/client/request', async (req, res) => {
 app.get('/api/client/profile', async (req, res) => {
   const device_id = req.query.device_id;
   if (!device_id) return res.status(400).json({ error: 'device_id required' });
+
   const c = await db.execute({
     sql: `SELECT c.*, r.status AS reseller_status
           FROM clients c
@@ -638,28 +644,40 @@ app.get('/api/client/profile', async (req, res) => {
           WHERE c.device_id=?`,
     args: [device_id]
   });
-  if (c.rows.length === 0) return res.json({ status: 'unlinked' });
+  if (c.rows.length === 0) {
+    return res.json({ status: 'unlinked', message: 'NO ACTIVE PLUG' });
+  }
   const row = c.rows[0];
 
-  if (row.status !== 'active') return res.json({ status: 'unlinked' });
-  if (row.reseller_id && row.reseller_status !== 'active') return res.json({ status: 'unlinked' });
-
+  if (row.status === 'blocked') {
+    return res.json({ status: 'blocked', message: 'BLOCKED' });
+  }
+  if (row.status === 'expired') {
+    return res.json({ status: 'expired', message: 'RENEW UR PLUG' });
+  }
+  if (row.status !== 'active') {
+    return res.json({ status: 'blocked', message: 'BLOCKED' });
+  }
+  if (row.reseller_id && row.reseller_status !== 'active') {
+    return res.json({ status: 'blocked', message: 'BLOCKED' });
+  }
   if (row.data_limit_gb > 0 && row.data_used_gb >= row.data_limit_gb) {
     await db.execute({ sql: "UPDATE clients SET status='expired' WHERE id=?", args: [row.id] });
-    return res.json({ status: 'unlinked' });
+    return res.json({ status: 'expired', message: 'RENEW UR PLUG' });
   }
 
   const exp = new Date(row.expires_at);
-  const diffDays = Math.ceil((exp - new Date()) / (1000 * 60 * 60 * 24));
-  if (diffDays <= 0) {
+  const diffMs = exp.getTime() - Date.now();
+  const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  if (diffMs <= 0) {
     await db.execute({ sql: "UPDATE clients SET status='expired' WHERE id=?", args: [row.id] });
-    return res.json({ status: 'unlinked' });
+    return res.json({ status: 'expired', message: 'RENEW UR PLUG' });
   }
 
-  const server = await getServerForNetwork(row.network);
-  const subUrl = (server && server.subscription_url) ? server.subscription_url : '';
-  if (!subUrl) {
-    return res.json({ status: 'server_down' });
+  const hostNet = row.host_network || row.network || 'Telkom';
+  const server = await getServerForNetwork(hostNet);
+  if (!server || !server.subscription_url) {
+    return res.json({ status: 'blocked', message: 'BLOCKED' });
   }
 
   await db.execute({
@@ -669,9 +687,11 @@ app.get('/api/client/profile', async (req, res) => {
 
   res.json({
     status: 'active',
-    subscription_url: subUrl,
-    server_name: `${row.network || 'FS'} Reality Node`,
+    subscription_url: server.subscription_url,
+    server_name: `${hostNet} Reality Node`,
     plan_name: row.plan_name,
+    network: row.network,
+    host_network: hostNet,
     valid_until: exp.toISOString().slice(0, 10),
     days_left: `${diffDays} days left`,
     data_limit_gb: row.data_limit_gb,
@@ -686,21 +706,21 @@ app.get('/api/client/announcements', async (req, res) => {
 
 app.post('/api/client/heartbeat', async (req, res) => {
   const { device_id, down_mb, up_mb } = req.body;
-  if (device_id) {
-    const c = await db.execute({ sql: "SELECT * FROM clients WHERE device_id=?", args: [device_id] });
-    if (c.rows.length > 0) {
-      const row = c.rows[0];
-      const usedGB = ((down_mb || 0) + (up_mb || 0)) / 1024;
-      let newStatus = row.status;
-      if (row.data_limit_gb > 0 && (row.data_used_gb + usedGB) >= row.data_limit_gb) {
-        newStatus = 'expired';
-      }
-      await db.execute({
-        sql: "UPDATE clients SET data_used_gb = data_used_gb + ?, last_seen=CURRENT_TIMESTAMP, status=? WHERE id=?",
-        args: [usedGB, newStatus, row.id]
-      });
-    }
+  if (!device_id) return res.json({ ok: true });
+
+  const c = await db.execute({ sql: "SELECT * FROM clients WHERE device_id=?", args: [device_id] });
+  if (c.rows.length === 0) return res.json({ ok: true });
+
+  const row = c.rows[0];
+  const usedGB = ((down_mb || 0) + (up_mb || 0)) / 1024;
+  let newStatus = row.status;
+  if (row.data_limit_gb > 0 && (row.data_used_gb + usedGB) >= row.data_limit_gb) {
+    newStatus = 'expired';
   }
+  await db.execute({
+    sql: "UPDATE clients SET data_used_gb = data_used_gb + ?, last_seen=CURRENT_TIMESTAMP, status=? WHERE id=?",
+    args: [usedGB, newStatus, row.id]
+  });
   res.json({ ok: true });
 });
 
