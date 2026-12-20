@@ -32,12 +32,13 @@ jobs:
           fi
           file assets/icon.png
 
-      - run: dart run flutter_launcher_icons
       - run: |
           rm -rf android
           flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
           sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.4-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
+
       - run: dart run flutter_vless:setup --platform android --vpn
+
       - run: |
           rm -f android/settings.gradle.kts
           cat << 'EOF' > android/settings.gradle
@@ -64,8 +65,11 @@ jobs:
           include ":app"
           EOF
           sed -i 's/ext.kotlin_version.*/ext.kotlin_version = "2.2.10"/g' android/build.gradle 2>/dev/null || true
-          sed -i 's|android:icon="@mipmap/ic_launcher"|android:icon="@mipmap/launcher_icon"|g' android/app/src/main/AndroidManifest.xml || true
+
+      - run: dart run flutter_launcher_icons
+
       - run: flutter build apk --release
+
       - uses: actions/upload-artifact@v4
         with:
           name: FS-VPN-APK
