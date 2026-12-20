@@ -78,14 +78,15 @@ jobs:
           sed -i 's|android:label="[^"]*"|android:label="FS VPN"|g' android/app/src/main/AndroidManifest.xml || true
           cat >> android/build.gradle << 'EOF'
 
-          subprojects {
-              afterEvaluate {
-                  if (plugins.hasPlugin('com.android.library') || plugins.hasPlugin('com.android.application')) {
-                      android {
-                          if (namespace == null) {
-                              namespace = group
-                          }
-                      }
+          subprojects { project ->
+              project.plugins.withId('com.android.library') {
+                  if (project.extensions.findByName('android') != null && project.extensions.findByName('android').namespace == null) {
+                      project.extensions.findByName('android').namespace = project.group
+                  }
+              }
+              project.plugins.withId('com.android.application') {
+                  if (project.extensions.findByName('android') != null && project.extensions.findByName('android').namespace == null) {
+                      project.extensions.findByName('android').namespace = project.group
                   }
               }
           }
