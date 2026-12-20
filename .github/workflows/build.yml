@@ -14,6 +14,24 @@ jobs:
           flutter-version: '3.24.0'
           channel: stable
       - run: flutter pub get
+
+      - name: Fix icon.png format
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          mkdir -p assets
+          SRC=""
+          if [ -s icon.png ]; then SRC="icon.png"
+          elif [ -s assets/icon.png ]; then SRC="assets/icon.png"
+          elif [ -s assets/icon.jpg ]; then SRC="assets/icon.jpg"
+          elif [ -s assets/icon.webp ]; then SRC="assets/icon.webp"
+          fi
+          if [ -n "$SRC" ]; then
+            convert "$SRC" -resize 1024x1024 assets/icon.png || cp "$SRC" assets/icon.png
+          else
+            convert -size 1024x1024 xc:"#071936" -fill "#00E676" -gravity center -pointsize 180 -annotate +0+0 "FS VPN" assets/icon.png
+          fi
+          file assets/icon.png
+
       - run: dart run flutter_launcher_icons
       - run: |
           rm -rf android
