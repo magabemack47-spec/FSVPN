@@ -43,7 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _toggle() async {
     if (widget.vpnService.isConnecting) return;
     if (!widget.vpnService.isLinked) {
-      _showActivateDialog();
+      _showDeviceIdDialog();
       return;
     }
     setState(() {});
@@ -64,74 +64,49 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _showActivateDialog() {
-    final codeController = TextEditingController();
+  void _showDeviceIdDialog() {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text("ACTIVATE FS VPN", style: TextStyle(fontWeight: FontWeight.w900)),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                "1. Copy your Device ID below.\n2. Send it to your seller.\n3. Enter your Plug code to activate.",
-                style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: const Color(0xFFEBEEF7), borderRadius: BorderRadius.circular(10)),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SelectableText(
-                        _deviceId,
-                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace', fontWeight: FontWeight.w800),
-                      ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              "Send your Device ID to your seller on WhatsApp or Telegram. Once they plug you in the panel, tap Refresh on Home and your server will appear automatically.",
+              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: const Color(0xFFEBEEF7), borderRadius: BorderRadius.circular(10)),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      _deviceId,
+                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace', fontWeight: FontWeight.w800),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.copy, size: 18, color: AppColors.brandBlue),
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: _deviceId));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text("Device ID copied"), backgroundColor: AppColors.neonGreen),
-                        );
-                      },
-                    ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.copy, size: 18, color: AppColors.brandBlue),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: _deviceId));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text("Device ID copied"), backgroundColor: AppColors.neonGreen),
+                      );
+                    },
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: codeController,
-                decoration: const InputDecoration(labelText: "Plug Code"),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("CANCEL")),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.brandBlue, foregroundColor: Colors.white),
-            onPressed: () async {
-              if (codeController.text.trim().isEmpty) return;
-              final ok = await widget.vpnService.requestActivationByResellerCode(codeController.text.trim());
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(ok ? "Request sent. Wait for activation then refresh." : "Server unreachable. Try again."),
-                    backgroundColor: ok ? AppColors.neonGreen : AppColors.danger,
-                  ),
-                );
-              }
-            },
-            child: const Text("SEND"),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("CLOSE")),
         ],
       ),
     );
@@ -170,6 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           const SizedBox(height: 10),
+
           if (vpn.announcements.isNotEmpty)
             Container(
               width: double.infinity,
@@ -195,6 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
+
           if (vpn.isLinked)
             Container(
               width: double.infinity,
@@ -285,13 +262,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            vpn.isConnected ? "${vpn.pingMs} ms" : (vpn.isLinked ? "Tap power to connect" : "Activate device to start"),
+            vpn.isConnected ? "${vpn.pingMs} ms" : (vpn.isLinked ? "Tap power to connect" : "Send Device ID to seller to activate"),
             style: TextStyle(
               color: vpn.isConnected ? AppColors.neonGreen : AppColors.textMuted,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 22),
+
           if (vpn.isLinked)
             Container(
               padding: const EdgeInsets.all(16),
@@ -320,7 +298,7 @@ class _HomeScreenState extends State<HomeScreen> {
             )
           else
             GestureDetector(
-              onTap: _showActivateDialog,
+              onTap: _showDeviceIdDialog,
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(18),
@@ -339,15 +317,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       "DEVICE ID: $_deviceId",
                       style: const TextStyle(fontSize: 11, fontFamily: 'monospace', fontWeight: FontWeight.w700, color: AppColors.brandBlue),
                     ),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.brandBlue,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                      ),
-                      onPressed: _showActivateDialog,
-                      child: const Text("ACTIVATE DEVICE"),
+                    const SizedBox(height: 8),
+                    const Text(
+                      "Copy your Device ID and send it to your seller. Once plugged, tap Refresh.",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                     ),
                   ],
                 ),
