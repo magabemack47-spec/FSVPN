@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -287,9 +286,7 @@ class VpnService {
     }
 
     return links;
-  }
-
-  Future<void> connect() async {
+  }  Future<void> connect() async {
     if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
       throw Exception(
         'No active plug. Send your Device ID to your seller first.',
@@ -536,9 +533,7 @@ class VpnService {
     } catch (error) {
       addLog('Announcements unavailable: $error');
     }
-  }
-
-  Future<void> sendHeartbeat() async {
+  }  Future<void> sendHeartbeat() async {
     try {
       final deviceId = await DeviceService.getDeviceId();
 
@@ -585,16 +580,78 @@ class VpnService {
   Future<Map<String, dynamic>?> checkForUpdate() async {
     try {
       final info = await PackageInfo.fromPlatform();
+      final installedBuild = int.tryParse(info.buildNumber) ?? 0;
 
       addLog(
         'Installed version: ${info.version} '
         '(build ${info.buildNumber})',
       );
 
-      // The current panel does not yet expose a verified
-      // update manifest. Do not advertise a hardcoded APK
-      // as a real available update.
-      return null;
+      final response = await http
+          .get(
+            Uri.parse(
+              'https://raw.githubusercontent.com/magabemack47-spec/FSVPN/main/update.json',
+            ),
+            headers: {'Accept': 'application/json'},
+          )
+          .timeout(requestTimeout);
+
+      if (response.statusCode != 200) {
+        addLog('Update manifest returned HTTP ${response.statusCode}.');
+        return null;
+      }
+
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is! Map<String, dynamic>) {
+        addLog('Update manifest format is invalid.');
+        return null;
+      }
+
+      final latestBuild = int.tryParse(
+            decoded['latest_build']?.toString() ?? '',
+          ) ??
+          0;
+
+      final minimumBuild = int.tryParse(
+            decoded['minimum_supported_build']?.toString() ?? '',
+          ) ??
+          0;
+
+      final apkUrl = (decoded['apk_url'] ?? '').toString();
+      final releasePage = (decoded['release_page'] ?? '').toString();
+
+      final apkUri = Uri.tryParse(apkUrl);
+      final releaseUri = Uri.tryParse(releasePage);
+
+      if (latestBuild <= 0 ||
+          minimumBuild < 0 ||
+          minimumBuild > latestBuild ||
+          apkUri == null ||
+          apkUri.scheme != 'https' ||
+          releaseUri == null ||
+          releaseUri.scheme != 'https') {
+        addLog('Update manifest contains invalid release information.');
+        return null;
+      }
+
+      if (latestBuild <= installedBuild) {
+        addLog('FS VPN is up to date.');
+        return null;
+      }
+
+      addLog('A new FS VPN version is available.');
+
+      return {
+        'app_name': (decoded['app_name'] ?? 'FS VPN').toString(),
+        'latest_version': (decoded['latest_version'] ?? '').toString(),
+        'latest_build': latestBuild,
+        'minimum_supported_build': minimumBuild,
+        'apk_url': apkUrl,
+        'release_page': releasePage,
+        'release_notes': (decoded['release_notes'] ?? '').toString(),
+        'update_required': installedBuild < minimumBuild,
+      };
     } catch (error) {
       addLog('Update check unavailable: $error');
       return null;
