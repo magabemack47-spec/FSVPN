@@ -581,7 +581,9 @@ app.get('/api/admin/servers/health', adminAuth, async (req, res) => {
   }
 });
 
-// RESELLER MANAGEMENTapp.get('/api/admin/resellers', adminAuth, async (req, res) => {
+// RESELLER MANAGEMENT
+
+app.get('/api/admin/resellers', adminAuth, async (req, res) => {
   try {
     const result = await db.execute(`
       SELECT r.*,
