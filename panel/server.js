@@ -498,12 +498,7 @@ function isPublicIP(ip) {
       value.startsWith('fc') || value.startsWith('fd') ||
       value.startsWith('fe80:')
     );
-  }
-
-  return false;
-}  }
-
-  return false;
+  }  return false;
 }
 
 async function checkServerLatency(server) {
@@ -937,7 +932,9 @@ async function activateClient({
       message: existing ? 'Customer renewed' : 'Device activated'
     }
   };
-}// CLIENTS - ADMIN
+}
+
+// CLIENTS - ADMIN
 
 app.get('/api/admin/clients', adminAuth, async (req, res) => {
   try {
@@ -1000,10 +997,11 @@ app.put('/api/admin/clients/:id', adminAuth, async (req, res) => {
 
     const used = data_used_gb === undefined
       ? Number(row.data_used_gb)
-      : Number(data_used_gb);    if (
+      : Number(data_used_gb);
+
+    if (
       !Number.isInteger(days) || days < 0 || days > 3650 ||
-      !Number.isFinite(limit) || limit < 0 ||
-      !Number.isFinite(used) || used < 0
+      !Number.isFinite(limit) || limit < 0 ||      !Number.isFinite(used) || used < 0
     ) {
       return res.status(400).json({ error: 'Invalid subscription values' });
     }
