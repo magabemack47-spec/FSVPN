@@ -604,4 +604,45 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     if (showBlocked || showExpired)
                       Padding(
- 
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          showBlocked
+                              ? "Your plug is blocked. Contact support on WhatsApp or Telegram."
+                              : "Your plug has expired or data limit reached. Renew to continue.",
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      )
+                    else ...[
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        "DEVICE ID: $_deviceId",
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.brandBlue,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        "Copy your Device ID and send it to your seller. Once plugged, tap Refresh.",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
