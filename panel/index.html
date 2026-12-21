@@ -2,541 +2,427 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FS VPN Panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071326">
+<title>FS VPN PANEL</title>
 <style>
-  :root { --bg:#071326; --panel:#0d1f3c; --panel2:#12294d; --line:#1d3a63; --text:#e6f1ff; --muted:#8397b3; --blue:#2563eb; --cyan:#22d3ee; --green:#00e676; --red:#ef4444; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:Inter,Arial,sans-serif; background:var(--bg); color:var(--text); padding-bottom:70px; }
-  header { background:#091a33; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
-  header h1 { margin:0; font-size:18px; color:var(--cyan); letter-spacing:1px; }
-  .wrap { padding:14px; max-width:1100px; margin:auto; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; }
-  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .stat { background:var(--panel2); border-radius:14px; padding:12px; display:flex; justify-content:space-between; align-items:flex-start; }
-  .stat .label { font-size:11px; color:var(--muted); text-transform:uppercase; }
-  .stat .val { font-size:22px; font-weight:800; margin-top:4px; }
-  .stat .sub { font-size:11px; color:var(--muted); margin-top:2px; }
-  input, select, button { width:100%; padding:11px 12px; border-radius:12px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font-size:13px; margin-bottom:8px; }
-  input:focus, select:focus { outline:none; border-color:var(--blue); }
-  button { background:linear-gradient(90deg,#2563eb,#22d3ee); color:#02101f; font-weight:800; cursor:pointer; border:none; }
-  button.secondary { background:#17335a; color:var(--text); }
-  button.danger { background:var(--red); color:#fff; }
-  button.small { width:auto; padding:6px 10px; font-size:11px; margin:0 4px 4px 0; }
-  .user-item { border-bottom:1px solid var(--line); padding:12px 0; }
-  .user-item:last-child { border-bottom:none; }
-  .user-name { font-weight:800; font-size:14px; }
-  .user-nick { color:var(--muted); font-size:12px; margin-left:5px; }
-  .pill { display:inline-block; background:#123d72; color:var(--cyan); border-radius:8px; padding:3px 8px; font-size:11px; font-family:monospace; margin-top:6px; }
-  .net { display:inline-block; padding:2px 8px; border-radius:8px; font-size:10px; font-weight:800; margin-left:6px; }
-  .net-telkom { background:#1e3a5f; color:#38bdf8; }
-  .net-mtn { background:#3a2b00; color:#facc15; }
-  .net-cellc { background:#3b0a0a; color:#f87171; }
-  .net-voda { background:#3b0a1a; color:#f472b6; }
-  .plan { font-size:11px; color:var(--muted); margin-top:6px; }
-  .bar-bg { height:8px; background:#10284a; border-radius:6px; overflow:hidden; margin-top:8px; }
-  .bar-fill { height:100%; background:linear-gradient(90deg,#22c55e,#38bdf8); }
-  .row-between { display:flex; justify-content:space-between; align-items:center; }
-  .hidden { display:none; }
-  .login-box { max-width:360px; margin:60px auto; }
-  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:80px; background:#0f2c52; border:1px solid var(--cyan); padding:10px 16px; border-radius:12px; font-size:12px; color:var(--cyan); display:none; z-index:99; }
-  .bottom-nav { position:fixed; bottom:0; left:0; right:0; background:#091a33; border-top:1px solid var(--line); display:flex; justify-content:space-around; padding:6px 4px; z-index:10; }
-  .bottom-nav button { background:transparent; color:var(--muted); width:auto; margin:0; padding:8px 10px; font-size:11px; border-radius:10px; }
-  .bottom-nav button.active { background:var(--blue); color:#fff; }
+:root{
+ --bg:#061225;--surface:#0b1b34;--surface2:#102544;--surface3:#16345d;
+ --line:#1d3d66;--text:#e8f2ff;--muted:#91a7c4;--blue:#2875f0;
+ --cyan:#28d8ee;--green:#20d98a;--red:#f05262;--yellow:#f6c453;
+ --shadow:0 16px 40px rgba(0,0,0,.24);--radius:17px
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(ellipse at top right,#10284a 0,transparent 42%),var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Arial,sans-serif;min-height:100vh;padding-bottom:86px}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.topbar{height:64px;position:sticky;top:0;z-index:30;background:rgba(7,22,43,.94);backdrop-filter:blur(16px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 15px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-mark{height:36px;width:36px;border-radius:12px;background:linear-gradient(145deg,var(--blue),var(--cyan));display:grid;place-items:center;color:#031326;font-weight:1000;font-size:17px;box-shadow:0 5px 20px #1675d755}
+.brand-name{font-weight:900;letter-spacing:1.2px;font-size:15px;white-space:nowrap}
+.brand-name span{color:var(--cyan)}
+.icon-btn{height:40px;width:40px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--text);display:grid;place-items:center;font-size:20px;flex-shrink:0}
+.top-spacer{flex:1}
+.top-user{font-size:12px;color:var(--muted);max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px;box-shadow:0 0 10px #20d98a}
+.wrap{width:min(1120px,100%);margin:auto;padding:17px 14px 30px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:5px 0 16px}
+.page-head h2{font-size:22px;margin:0 0 5px;letter-spacing:.2px}
+.page-head p{margin:0;color:var(--muted);font-size:12px}
+.card{background:linear-gradient(145deg,rgba(13,32,59,.98),rgba(9,26,49,.98));border:1px solid var(--line);border-radius:var(--radius);padding:15px;margin-bottom:13px;box-shadow:var(--shadow)}
+.card-title{font-size:14px;font-weight:800;margin:0 0 13px}
+.eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:1.3px;color:var(--cyan);font-weight:800;margin-bottom:10px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{background:linear-gradient(145deg,var(--surface2),#0d203b);border:1px solid #1b3b64;border-radius:15px;padding:13px;min-width:0}
+.stat-label{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}
+.stat-value{font-size:clamp(20px,5vw,27px);font-weight:900;margin-top:7px;overflow-wrap:anywhere}
+.stat-sub{font-size:11px;color:var(--muted);margin-top:3px}
+.field-label{display:block;color:var(--muted);font-size:11px;font-weight:700;margin:9px 0 6px}
+input,select{width:100%;padding:12px 13px;border-radius:12px;border:1px solid var(--line);background:#091a31;color:var(--text);font-size:13px;outline:none;margin:0 0 9px;min-width:0}
+input::placeholder{color:#7188a8}
+input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #22d3ee18}
+.btn{border:0;border-radius:12px;padding:11px 14px;font-size:12px;font-weight:850;background:linear-gradient(100deg,#2875f0,#24cce8);color:#041326;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.block{width:100%}
+.btn.secondary{background:#17365f;color:var(--text);border:1px solid #285080}
+.btn.ghost{background:transparent;color:var(--cyan);border:1px solid var(--line)}
+.btn.danger{background:#a92d43;color:#fff}
+.btn.success{background:#126b52;color:#fff}
+.btn.small{min-height:30px;padding:6px 9px;font-size:10px;border-radius:9px;margin:2px}
+.actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.row-between{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.muted{color:var(--muted)}
+.small-text{font-size:11px}
+.pill{display:inline-flex;align-items:center;background:#123d72;color:var(--cyan);border-radius:8px;padding:4px 8px;font-size:10px;font-family:ui-monospace,monospace;margin-top:6px;overflow-wrap:anywhere}
+.net{display:inline-block;padding:3px 8px;border-radius:8px;font-size:9px;font-weight:900;margin-left:5px}
+.net-telkom{background:#1e3a5f;color:#7dd3fc}.net-mtn{background:#473600;color:#ffe16a}
+.net-cellc{background:#4b151b;color:#ff9ca5}.net-voda{background:#4b1531;color:#ff9bc7}
+.status{display:inline-flex;align-items:center;border-radius:99px;padding:4px 9px;font-size:10px;font-weight:800}
+.status.active,.status.up{background:#0e493c;color:#6ef0bb}.status.blocked,.status.down,.status.expired{background:#4b1b29;color:#ff9ba7}
+.item{padding:13px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0;padding-bottom:0}
+.item:first-child{padding-top:0}
+.item-name{font-size:13px;font-weight:850;overflow-wrap:anywhere}
+.item-meta{font-size:11px;color:var(--muted);margin-top:7px;line-height:1.6;overflow-wrap:anywhere}
+.progress{height:8px;border-radius:99px;background:#07172c;overflow:hidden;margin-top:9px;border:1px solid #19385e}
+.progress>span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--green),var(--cyan));width:0}
+.section{display:none;animation:fade .18s ease}.section.active{display:block}
+@keyframes fade{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:none}}
+.hidden{display:none!important}
+.drawer-backdrop{position:fixed;inset:0;background:#0009;z-index:39;opacity:0;pointer-events:none;transition:.2s}
+.drawer-backdrop.open{opacity:1;pointer-events:auto}
+.drawer{position:fixed;z-index:40;inset:0 auto 0 0;width:min(290px,84vw);background:#081a32;border-right:1px solid var(--line);padding:17px 13px;transform:translateX(-105%);transition:transform .23s ease;overflow-y:auto;box-shadow:var(--shadow)}
+.drawer.open{transform:translateX(0)}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;padding:4px 3px 17px;border-bottom:1px solid var(--line);margin-bottom:15px}
+.menu-label{font-size:9px;color:#6f8cac;letter-spacing:1.5px;font-weight:900;padding:12px 10px 7px}
+.menu-link{width:100%;border:0;background:transparent;color:#a9bdd7;display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;text-align:left;font-size:12px;font-weight:750;margin:2px 0}
+.menu-link .mi{width:20px;text-align:center;font-size:16px}
+.menu-link.active{background:linear-gradient(100deg,#174a8b,#12365e);color:#fff;box-shadow:inset 3px 0 var(--cyan)}
+.menu-link.logout{color:#ff9ca5}
+.bottom-nav{position:fixed;z-index:25;bottom:0;left:0;right:0;display:flex;justify-content:space-around;gap:3px;padding:7px 5px calc(7px + env(safe-area-inset-bottom));background:rgba(7,22,43,.97);border-top:1px solid var(--line);backdrop-filter:blur(15px)}
+.bottom-nav button{flex:1;min-width:0;border:0;background:transparent;color:#8098b8;border-radius:11px;padding:7px 2px;font-size:9px;font-weight:750;display:flex;flex-direction:column;align-items:center;gap:3px}
+.bottom-nav button span{font-size:17px;line-height:18px}
+.bottom-nav button.active{background:#153b69;color:var(--cyan)}
+.toast{position:fixed;z-index:80;bottom:96px;left:50%;transform:translateX(-50%);background:#102e50;border:1px solid var(--cyan);color:var(--cyan);padding:11px 16px;border-radius:12px;font-size:12px;max-width:90vw;box-shadow:var(--shadow);display:none}
+.login-wrap{max-width:390px;margin:8vh auto}
+.login-logo{text-align:center;margin:8px 0 22px}
+.login-logo .brand-mark{margin:auto;width:55px;height:55px;font-size:23px}
+.login-logo h1{font-size:19px;letter-spacing:1.5px;margin:12px 0 4px}
+.login-logo p{font-size:11px;color:var(--muted);margin:0}
+.empty{padding:24px 12px;text-align:center;color:var(--muted);font-size:12px}
+.notice{padding:11px 12px;border-radius:12px;background:#102e50;border:1px solid #1d527e;color:#a9d8f4;font-size:11px;line-height:1.5;margin-bottom:12px}
+.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.toolbar input{margin:0;flex:1}
+@media(min-width:760px){body{padding-bottom:0}.wrap{padding:25px 22px 45px}.grid2{grid-template-columns:repeat(3,minmax(0,1fr))}.grid3{grid-template-columns:repeat(4,minmax(0,1fr))}.bottom-nav{display:none}.topbar{padding:0 max(20px,calc((100vw - 1120px)/2))}.page-head h2{font-size:26px}}
+@media(max-width:370px){.brand-name{font-size:13px}.top-user{max-width:75px}.grid2{gap:7px}.stat{padding:10px}.stat-value{font-size:20px}}
 </style>
 </head>
 <body>
-<header>
-  <h1>FS VPN PANEL</h1>
-  <span id="who" style="font-size:12px;color:var(--muted)"></span>
+<header class="topbar">
+ <button class="icon-btn" id="menuOpen" aria-label="Open menu">☰</button>
+ <div class="brand"><div class="brand-mark">FS</div><div class="brand-name">FS <span>VPN</span> PANEL</div></div>
+ <div class="top-spacer"></div><div class="top-user" id="who"></div>
+ <button class="icon-btn" id="topLogout" aria-label="Logout" title="Logout">↪</button>
 </header>
-<div class="toast" id="toast"></div>
 
-<div class="wrap">
-  <div id="loginView" class="card login-box">
-    <h2 style="margin-top:0;font-size:20px">Sign in</h2>
-    <select id="role">
-      <option value="admin">Administrator</option>
-      <option value="reseller">Reseller</option>
-    </select>
-    <input id="username" placeholder="Username" autocomplete="off">
-    <input id="password" type="password" placeholder="Password">
-    <button onclick="doLogin()">Sign in</button>
-    <p id="loginErr" style="color:var(--red);font-size:12px"></p>
+<div class="drawer-backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="Main menu">
+ <div class="drawer-head"><div class="brand"><div class="brand-mark">FS</div><div class="brand-name">FS <span>MENU</span></div></div><button class="icon-btn" id="menuClose" aria-label="Close menu">×</button></div>
+ <div class="menu-label">MAIN MENU</div>
+ <nav id="drawerLinks"></nav>
+ <div class="menu-label">ACCOUNT</div>
+ <button class="menu-link" data-page="password"><span class="mi">⚙</span>Change Password</button>
+ <button class="menu-link logout" id="drawerLogout"><span class="mi">↪</span>Logout</button>
+</aside>
+<div class="toast" id="toast" role="status"></div>
+
+<main class="wrap">
+ <section id="loginView" class="login-wrap">
+  <div class="login-logo"><div class="brand-mark">FS</div><h1>FS VPN PANEL</h1><p>Secure management portal</p></div>
+  <div class="card">
+   <div class="eyebrow">Welcome back</div><h2 style="font-size:20px;margin:0 0 15px">Sign in to continue</h2>
+   <label class="field-label" for="role">Account type</label>
+   <select id="role"><option value="admin">Administrator</option><option value="reseller">Reseller</option></select>
+   <label class="field-label" for="username">Username</label><input id="username" placeholder="Enter username" autocomplete="username">
+   <label class="field-label" for="password">Password</label><input id="password" type="password" placeholder="Enter password" autocomplete="current-password">
+   <button class="btn block" id="loginBtn">Sign in securely</button><p id="loginErr" class="small-text" style="color:#ff9ba7;margin:10px 0 0"></p>
   </div>
+  <p class="muted small-text" style="text-align:center">FS VPN PANEL · Management dashboard</p>
+ </section>
 
-  <div id="adminView" class="hidden">
-    <div id="adminDash">
-      <div class="grid2" id="dashStats"></div>
-      <div class="card" id="dashServer"></div>
-    </div>
+ <section id="appView" class="hidden">
+  <div class="page-head"><div><h2 id="pageTitle">Dashboard</h2><p id="pageSubtitle">Overview of your VPN panel</p></div><span class="status up"><i class="status-dot"></i>SESSION</span></div>
 
-    <div id="adminServers" class="hidden">
-      <div class="card">
-        <div class="plan">Manage Servers (Admin Only)</div>
-        <input id="s_name" placeholder="Server Name">
-        <select id="s_network">
-          <option value="Telkom">Telkom</option>
-          <option value="MTN">MTN</option>
-          <option value="Cell C">Cell C</option>
-          <option value="Vodacom">Vodacom</option>
-        </select>
-        <input id="s_sub" placeholder="VLESS Reality URL or Subscription URL">
-        <select id="s_status">
-          <option value="up">Server Up</option>
-          <option value="down">Server Down</option>
-        </select>
-        <button onclick="createServer()">Save Server</button>
-      </div>
-      <div class="card" id="serverList"></div>
-    </div>
+  <!-- ADMIN PAGES -->
+  <section class="section" id="page-dash">
+   <div class="grid2" id="dashStats"></div>
+   <div class="card" style="margin-top:13px" id="dashServer"><div class="empty">Loading server overview…</div></div>
+   <div class="card"><div class="row-between"><div class="card-title">Quick actions</div></div><div class="grid2">
+    <button class="btn secondary" data-go="users">＋ Plug a device</button><button class="btn secondary" data-go="servers">▣ Manage servers</button>
+    <button class="btn secondary" data-go="resellers">＋ Create reseller</button><button class="btn secondary" data-go="announcements">♢ Send announcement</button>
+   </div></div>
+  </section>
 
-    <div id="adminRes" class="hidden">
-      <div class="card">
-        <div class="plan">Create Reseller</div>
-        <div class="grid2">
-          <input id="r_user" placeholder="Username">
-          <input id="r_pass" placeholder="Password">
-          <input id="r_daily" placeholder="Daily Target" value="50">
-          <input id="r_month" placeholder="Monthly Target" value="600">
-        </div>
-        <select id="r_networks">
-          <option value="all">All Networks</option>
-          <option value="Telkom">Telkom only</option>
-          <option value="MTN">MTN only</option>
-          <option value="Cell C">Cell C only</option>
-          <option value="Vodacom">Vodacom only</option>
-          <option value="Telkom,MTN">Telkom + MTN</option>
-          <option value="Cell C,Vodacom">Cell C + Vodacom</option>
-        </select>
-        <button onclick="createReseller()">Create Reseller</button>
-      </div>
-      <div class="card" id="resellerList"></div>
-    </div>
+  <section class="section" id="page-servers">
+   <div class="card"><div class="eyebrow">Infrastructure</div><div class="card-title">Add / update server</div>
+    <input id="s_name" placeholder="Server name"><select id="s_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select>
+    <input id="s_sub" placeholder="Subscription URL"><select id="s_status"><option value="up">Server Up</option><option value="down">Server Down</option></select>
+    <button class="btn block" id="createServerBtn">Save server</button>
+   </div><div class="card"><div class="card-title">Registered servers</div><div id="serverList" class="empty">Loading…</div></div>
+  </section>
 
-    <div id="adminPlugs" class="hidden">
-      <div class="card">
-        <div class="plan">Create Plug (days set per user later)</div>
-        <div class="grid2">
-          <input id="p_name" placeholder="Plug Name">
-          <select id="p_network">
-            <option value="Telkom">Telkom</option>
-            <option value="MTN">MTN</option>
-            <option value="Cell C">Cell C</option>
-            <option value="Vodacom">Vodacom</option>
-          </select>
-          <select id="p_host">
-            <option value="Telkom">Host: Telkom</option>
-            <option value="MTN">Host: MTN</option>
-            <option value="Cell C">Host: Cell C</option>
-            <option value="Vodacom">Host: Vodacom</option>
-          </select>
-          <input id="p_limit" placeholder="Default Data GB (optional)">
-        </div>
-        <button onclick="createPlug()">Create Plug</button>
-      </div>
-      <div class="card" id="plugList"></div>
-    </div>
+  <section class="section" id="page-resellers">
+   <div class="card"><div class="eyebrow">Team management</div><div class="card-title">Create reseller</div>
+    <div class="grid2"><input id="r_user" placeholder="Username"><input id="r_pass" type="password" placeholder="Password"><input id="r_daily" type="number" min="0" placeholder="Daily target" value="50"><input id="r_month" type="number" min="0" placeholder="Monthly target" value="600"></div>
+    <select id="r_networks"><option value="all">All Networks</option><option value="Telkom">Telkom only</option><option value="MTN">MTN only</option><option value="Cell C">Cell C only</option><option value="Vodacom">Vodacom only</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
+    <button class="btn block" id="createResellerBtn">Create reseller</button>
+   </div><div class="card"><div class="card-title">Reseller accounts</div><div id="resellerList" class="empty">Loading…</div></div>
+  </section>
 
-    <div id="adminUsers" class="hidden">
-      <div class="card">
-        <div class="plan">Plug Device (Admin)</div>
-        <input id="a_device" placeholder="Customer Device ID">
-        <input id="a_nick" placeholder="Nickname (optional)">
-        <select id="a_plug"></select>
-        <input id="a_days" placeholder="Days (must set)" value="">
-        <input id="a_limit" placeholder="Custom Data Limit GB (optional)">
-        <button onclick="adminPlugDevice()">Activate Device</button>
-      </div>
-      <div class="card"><input id="userSearch" placeholder="Search by Device ID, nickname, network..." oninput="loadClients()"></div>
-      <div class="card" id="clientsList"></div>
-    </div>
+  <section class="section" id="page-plugs">
+   <div class="card"><div class="eyebrow">Plans</div><div class="card-title">Create plug</div>
+    <input id="p_name" placeholder="Plug name"><div class="grid2"><select id="p_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select><select id="p_host"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select></div>
+    <input id="p_limit" type="number" min="0" placeholder="Default data limit GB (optional)"><button class="btn block" id="createPlugBtn">Create plug</button>
+   </div><div class="card"><div class="card-title">Available plugs</div><div id="plugList" class="empty">Loading…</div></div>
+  </section>
 
-    <div id="adminHist" class="hidden"><div class="card" id="historyList"></div></div>
+  <section class="section" id="page-users">
+   <div class="card"><div class="eyebrow">Customer access</div><div class="card-title">Activate a device</div>
+    <input id="a_device" placeholder="Customer device ID"><input id="a_nick" placeholder="Nickname (optional)"><select id="a_plug"></select>
+    <div class="grid2"><input id="a_days" type="number" min="1" placeholder="Days (required)"><input id="a_limit" type="number" min="0" placeholder="Custom data GB (optional)"></div>
+    <button class="btn block" id="adminPlugBtn">Activate device</button>
+   </div>
+   <div class="card"><div class="toolbar"><input id="userSearch" placeholder="Search device, nickname or network…"><button class="btn secondary" id="refreshClients">↻</button></div><div id="clientsList" class="empty">Loading…</div></div>
+  </section>
 
-    <div id="adminMsg" class="hidden">
-      <div class="card">
-        <div class="plan">Send Announcement to App (expires after 5 hours)</div>
-        <input id="a_title" placeholder="Title">
-        <input id="a_body" placeholder="Message body">
-        <button onclick="sendAnnouncement()">Send Announcement</button>
-      </div>
-    </div>
+  <section class="section" id="page-history"><div class="card"><div class="card-title">Admin activity history</div><div id="historyList" class="empty">Loading…</div></div></section>
+  <section class="section" id="page-announcements">
+   <div class="card"><div class="eyebrow">Broadcast</div><div class="card-title">Send announcement</div>
+    <input id="a_title" placeholder="Announcement title"><input id="a_body" placeholder="Message body"><div class="notice">Announcements use your existing API and are expected to expire after five hours, as configured by your backend.</div><button class="btn block" id="sendAnnouncementBtn">Send announcement</button>
+   </div>
+  </section>
+  <section class="section" id="page-password">
+   <div class="card"><div class="eyebrow">Account security</div><div class="card-title">Change admin password</div><input id="ap_new" type="password" autocomplete="new-password" placeholder="New password (minimum 8 characters)"><button class="btn block" id="changePasswordBtn">Save new password</button><p class="muted small-text">Your backend currently enforces its own password rules.</p></div>
+  </section>
 
-    <div id="adminPass" class="hidden">
-      <div class="card">
-        <div class="plan">Change Admin Password</div>
-        <input id="ap_new" type="password" placeholder="New Admin Password">
-        <button onclick="changeAdminPassword()">Save New Password</button>
-      </div>
-    </div>
+  <!-- RESELLER PAGES -->
+  <section class="section" id="page-home">
+   <div id="rHome" class="empty">Loading reseller overview…</div>
+  </section>
+  <section class="section" id="page-myusers">
+   <div class="card"><div class="eyebrow">Customer access</div><div class="card-title">Activate a device</div>
+    <input id="u_device" placeholder="Customer device ID"><input id="u_nick" placeholder="Nickname (optional)"><select id="u_plug"></select>
+    <div class="grid2"><input id="u_days" type="number" min="1" placeholder="Days (required)"><input id="u_limit" type="number" min="0" placeholder="Custom data GB (optional)"></div>
+    <button class="btn block" id="activateDeviceBtn">Activate device</button>
+   </div><div class="card"><div class="card-title">My customers</div><div id="rUsersList" class="empty">Loading…</div></div>
+  </section>
+  <section class="section" id="page-myhistory"><div class="card"><div class="card-title">My activation history</div><div id="rHistory" class="empty">Loading…</div></div></section>
+ </section>
+</main>
 
-    <div class="bottom-nav" id="adminNav">
-      <button class="nav-btn active" data-tab="dash" onclick="adminTab('dash', this)">Dash</button>
-      <button class="nav-btn" data-tab="servers" onclick="adminTab('servers', this)">Servers</button>
-      <button class="nav-btn" data-tab="res" onclick="adminTab('res', this)">Resellers</button>
-      <button class="nav-btn" data-tab="plugs" onclick="adminTab('plugs', this)">Plugs</button>
-      <button class="nav-btn" data-tab="users" onclick="adminTab('users', this)">Users</button>
-      <button class="nav-btn" data-tab="hist" onclick="adminTab('hist', this)">History</button>
-      <button class="nav-btn" data-tab="msg" onclick="adminTab('msg', this)">Announce</button>
-      <button class="nav-btn" data-tab="pass" onclick="adminTab('pass', this)">Pass</button>
-      <button class="nav-btn" onclick="logout()">Exit</button>
-    </div>
-  </div>
+<nav class="bottom-nav hidden" id="bottomNav" aria-label="Quick navigation"></nav>
 
-  <div id="resellerView" class="hidden">
-    <div id="rHome"></div>
-    <div id="rUsers" class="hidden">
-      <div class="card">
-        <div class="plan">Plug a Device (Reseller)</div>
-        <input id="u_device" placeholder="Customer Device ID">
-        <input id="u_nick" placeholder="Nickname (optional)">
-        <select id="u_plug"></select>
-        <input id="u_days" placeholder="Days (must set)" value="">
-        <input id="u_limit" placeholder="Custom Data Limit GB (optional)">
-        <button onclick="activateDevice()">Activate Device</button>
-      </div>
-      <div class="card" id="rUsersList"></div>
-    </div>
-    <div id="rHistory" class="hidden"></div>
-
-    <div class="bottom-nav">
-      <button class="nav-btn active" onclick="resTab('home', this)">Home</button>
-      <button class="nav-btn" onclick="resTab('users', this)">Users</button>
-      <button class="nav-btn" onclick="resTab('hist', this)">History</button>
-      <button class="nav-btn" onclick="logout()">Exit</button>
-    </div>
-  </div>
-</div><script>
-const API = "https://fsvpn.vercel.app";
-let token = localStorage.getItem("fs_token") || "";
-
-function toast(msg, color="#22d3ee") {
-  const t = document.getElementById("toast");
-  t.innerText = msg; t.style.color = color; t.style.display = "block";
-  setTimeout(() => { t.style.display = "none"; }, 2200);
+<script>
+"use strict";
+const API="https://fsvpn.vercel.app";
+const $=id=>document.getElementById(id);
+let token=localStorage.getItem("fs_token")||"";
+let role=localStorage.getItem("fs_role")||"";
+let currentPage="dash";
+const ADMIN=[
+ ["dash","Dashboard","▦"],["servers","Servers","▣"],["resellers","Resellers","♙"],
+ ["plugs","Plugs","⌁"],["users","Users","♧"],["history","History","◷"],["announcements","Announcements","♢"]
+];
+const RESELLER=[["home","Home","▦"],["myusers","My Users","♧"],["myhistory","History","◷"]];
+const TITLES={
+ dash:["Dashboard","Your VPN service overview"],servers:["Server Manager","Manage registered servers"],
+ resellers:["Reseller Management","Create and manage reseller accounts"],plugs:["Plug Manager","Manage available connection plans"],
+ users:["Customer Devices","Activate and manage customer devices"],history:["Activity History","Review recent activations"],
+ announcements:["Announcements","Send a message to app users"],password:["Account Settings","Update your administrator password"],
+ home:["Reseller Dashboard","Your sales and customer overview"],myusers:["My Customers","Activate and manage your customers"],myhistory:["My History","Review your activations"]
+};
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function num(v){const n=Number(v);return Number.isFinite(n)?n:0;}
+function fmt(v){return num(v).toFixed(2);}
+function toast(message,error=false){const t=$("toast");t.textContent=message;t.style.color=error?"#ff9ba7":"#28d8ee";t.style.borderColor=error?"#f05262":"#28d8ee";t.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display="none",2800);}
+function netClass(n){const s=String(n||"").toLowerCase();if(s.includes("mtn"))return"net-mtn";if(s.includes("cell"))return"net-cellc";if(s.includes("voda"))return"net-voda";return"net-telkom";}
+function netTag(n){return `<span class="net ${netClass(n)}">${esc(n||"Telkom")}</span>`;}
+function statusTag(s){const v=String(s||"unknown").toLowerCase();return `<span class="status ${/up|active/.test(v)?"up":"down"}">${esc(v)}</span>`;}
+function headers(){return{"Content-Type":"application/json","Authorization":"Bearer "+token};}
+async function api(path,options={}){
+ const res=await fetch(API+path,{...options,headers:{...headers(),...(options.headers||{})}});
+ let data={};try{data=await res.json();}catch(_){}
+ if(res.status===401||res.status===403){logout("Your session has expired. Please sign in again.");throw new Error(data.error||"Session expired");}
+ if(!res.ok)throw new Error(data.error||data.message||`Request failed (${res.status})`);
+ return data;
 }
-function headers() { return { "Content-Type":"application/json", "Authorization":"Bearer " + token }; }
-function netClass(n) {
-  const s = (n || "").toLowerCase();
-  if (s.includes("mtn")) return "net-mtn";
-  if (s.includes("cell")) return "net-cellc";
-  if (s.includes("voda")) return "net-voda";
-  return "net-telkom";
+function body(data){return{method:"POST",body:JSON.stringify(data)};}
+function put(data){return{method:"PUT",body:JSON.stringify(data)};}
+function empty(el,msg="No records found."){el.innerHTML=`<div class="empty">${esc(msg)}</div>`;}
+function closeDrawer(){$("drawer").classList.remove("open");$("backdrop").classList.remove("open");}
+function openDrawer(){$("drawer").classList.add("open");$("backdrop").classList.add("open");}
+function navItems(){return role==="admin"?ADMIN:RESELLER;}
+function renderNav(){
+ const items=navItems();
+ $("drawerLinks").innerHTML=items.map(([id,label,ico])=>`<button class="menu-link ${currentPage===id?"active":""}" data-page="${id}"><span class="mi">${ico}</span>${label}</button>`).join("");
+ const quick=role==="admin"?[["dash","Dash","▦"],["users","Users","♧"],["servers","Servers","▣"],["history","History","◷"]]:[["home","Home","▦"],["myusers","Users","♧"],["myhistory","History","◷"]];
+ $("bottomNav").innerHTML=quick.map(([id,label,ico])=>`<button data-page="${id}" class="${currentPage===id?"active":""}"><span>${ico}</span>${label}</button>`).join("");
 }
-
-async function doLogin() {
-  const u = username.value.trim(), p = password.value, r = document.getElementById("role").value;
-  const res = await fetch(`${API}/api/${r}/login`, {
-    method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({ username:u, password:p })
-  });
-  const data = await res.json();
-  if (!res.ok) { document.getElementById("loginErr").innerText = data.error || "Login failed"; return; }
-  token = data.token;
-  localStorage.setItem("fs_token", token);
-  localStorage.setItem("fs_role", r);
-  showView();
+function navigate(page){
+ const allowed=navItems().map(x=>x[0]);if(page==="password"&&role==="admin"){}else if(!allowed.includes(page))page=allowed[0];
+ currentPage=page;
+ document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
+ const target=$("page-"+page);if(target)target.classList.add("active");
+ const info=TITLES[page]||["FS VPN PANEL","Management dashboard"];
+ $("pageTitle").textContent=info[0];$("pageSubtitle").textContent=info[1];
+ renderNav();closeDrawer();loadPage(page);
+ window.scrollTo({top:0,behavior:"smooth"});
 }
-function logout() {
-  localStorage.removeItem("fs_token");
-  localStorage.removeItem("fs_role");
-  location.reload();
+async function doLogin(){
+ const username=$("username").value.trim(),password=$("password").value,selected=$("role").value;
+ $("loginErr").textContent="";
+ if(!username||!password){$("loginErr").textContent="Enter your username and password.";return;}
+ $("loginBtn").disabled=true;$("loginBtn").textContent="Signing in…";
+ try{
+  const res=await fetch(`${API}/api/${selected}/login`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password})});
+  let data={};try{data=await res.json()}catch(_){}
+  if(!res.ok)throw new Error(data.error||"Login failed");
+  if(!data.token)throw new Error("The server did not return a session token.");
+  token=data.token;role=selected;localStorage.setItem("fs_token",token);localStorage.setItem("fs_role",role);showApp();
+ }catch(e){$("loginErr").textContent=e.message||"Unable to sign in.";}
+ finally{$("loginBtn").disabled=false;$("loginBtn").textContent="Sign in securely";}
 }
-function showView() {
-  document.getElementById("loginView").classList.add("hidden");
-  const r = localStorage.getItem("fs_role");
-  if (r === "admin") {
-    document.getElementById("who").innerText = "Administrator";
-    document.getElementById("adminView").classList.remove("hidden");
-    loadDashboard();
-  } else {
-    document.getElementById("who").innerText = "Reseller";
-    document.getElementById("resellerView").classList.remove("hidden");
-    loadResellerHome();
-  }
+function logout(message=""){
+ localStorage.removeItem("fs_token");localStorage.removeItem("fs_role");token="";role="";closeDrawer();
+ $("appView").classList.add("hidden");$("bottomNav").classList.add("hidden");$("loginView").classList.remove("hidden");$("who").textContent="";
+ if(message)toast(message,true);
 }
-function adminTab(t, btn) {
-  ["adminDash","adminServers","adminRes","adminPlugs","adminUsers","adminHist","adminMsg","adminPass"].forEach(id => document.getElementById(id).classList.add("hidden"));
-  document.querySelectorAll("#adminNav .nav-btn").forEach(b => b.classList.remove("active"));
-  if (btn) btn.classList.add("active");
-  if (t === "dash") { adminDash.classList.remove("hidden"); loadDashboard(); }
-  if (t === "servers") { adminServers.classList.remove("hidden"); loadServers(); }
-  if (t === "res") { adminRes.classList.remove("hidden"); loadResellers(); }
-  if (t === "plugs") { adminPlugs.classList.remove("hidden"); loadPlugs(); }
-  if (t === "users") { adminUsers.classList.remove("hidden"); loadClients(); loadAdminPlugSelect(); }
-  if (t === "hist") { adminHist.classList.remove("hidden"); loadHistory(); }
-  if (t === "msg") { adminMsg.classList.remove("hidden"); }
-  if (t === "pass") { adminPass.classList.remove("hidden"); }
+function showApp(){
+ if(!token||!["admin","reseller"].includes(role)){logout();return;}
+ $("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("bottomNav").classList.remove("hidden");
+ $("who").innerHTML=`<span class="status-dot"></span>${role==="admin"?"Admin":"Reseller"}`;
+ navigate(role==="admin"?"dash":"home");
 }
-function resTab(t, btn) {
-  ["rHome","rUsers","rHistory"].forEach(id => document.getElementById(id).classList.add("hidden"));
-  if (btn) { document.querySelectorAll("#resellerView .bottom-nav button").forEach(b => b.classList.remove("active")); btn.classList.add("active"); }
-  if (t === "home") { rHome.classList.remove("hidden"); loadResellerHome(); }
-  if (t === "users") { rUsers.classList.remove("hidden"); loadResellerUsers(); }
-  if (t === "hist") { rHistory.classList.remove("hidden"); loadResellerHistory(); }
+function loadPage(page){
+ const jobs={
+ dash:loadDashboard,servers:loadServers,resellers:loadResellers,plugs:loadPlugs,
+ users:async()=>{await Promise.all([loadClients(),loadAdminPlugSelect()]);},
+ history:loadHistory,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
+ };
+ if(jobs[page])jobs[page]().catch(e=>toast(e.message,true));
 }
-
-async function loadDashboard() {
-  const res = await fetch(`${API}/api/admin/dashboard`, { headers: headers() });
-  const d = await res.json();
-  dashStats.innerHTML = `
-    <div class="stat"><div><div class="label">Devices</div><div class="val">${d.devices}</div><div class="sub">${d.online} online now</div></div></div>
-    <div class="stat"><div><div class="label">Data Used</div><div class="val">${d.data_used_gb.toFixed(2)} GB</div><div class="sub">all devices</div></div></div>
-    <div class="stat"><div><div class="label">Expired</div><div class="val">${d.expired}</div><div class="sub">out of time</div></div></div>
-    <div class="stat"><div><div class="label">Blocked</div><div class="val">${d.blocked}</div><div class="sub">devices</div></div></div>
-    <div class="stat"><div><div class="label">Servers</div><div class="val">${d.servers}</div><div class="sub">${d.server_status}</div></div></div>`;
-  dashServer.innerHTML = `<div class="row-between"><span class="user-name">Server Status</span><span class="net ${d.server_status==='up'?'net-telkom':'net-cellc'}">${d.server_status.toUpperCase()}</span></div><div class="plan">If server is down, change URL or mark Up in Servers.</div>`;
+async function loadDashboard(){
+ const d=await api("/api/admin/dashboard");
+ const stats=[["Devices",d.devices,`${num(d.online)} online now`],["Data Used",`${fmt(d.data_used_gb)} GB`,"All devices"],["Expired",d.expired,"Out of time"],["Blocked",d.blocked,"Devices"],["Servers",d.servers,`${d.server_status||"Unknown"} status`]];
+ $("dashStats").innerHTML=stats.map(([a,b,c])=>`<div class="stat"><div class="stat-label">${esc(a)}</div><div class="stat-value">${esc(b??0)}</div><div class="stat-sub">${esc(c)}</div></div>`).join("");
+ $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Infrastructure</div><div class="item-name">Overall server status</div></div>${statusTag(d.server_status)}</div><p class="item-meta">Server count: ${esc(d.servers??0)}. Use Server Manager to update server records and status.</p>`;
 }
-
-async function loadServers() {
-  const res = await fetch(`${API}/api/admin/servers`, { headers: headers() });
-  const list = await res.json();
-  serverList.innerHTML = list.map(s => `
-    <div class="user-item">
-      <div class="row-between">
-        <div><span class="user-name">${s.name}</span><span class="net ${netClass(s.network)}">${s.network}</span></div>
-        <div>
-          <button class="small secondary" onclick="toggleServer(${s.id},'${s.status==='up'?'down':'up'}')">${s.status==='up'?'Down':'Up'}</button>
-          <button class="small danger" onclick="deleteServer(${s.id})">Del</button>
-        </div>
-      </div>
-      <div class="plan">URL: ${s.subscription_url || 'Not set'} · ${s.status}</div>
-    </div>`).join("");
+async function loadServers(){
+ const list=await api("/api/admin/servers");const el=$("serverList");
+ if(!Array.isArray(list)||!list.length)return empty(el);
+ el.innerHTML=list.map(s=>`<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><div class="actions"><button class="btn small secondary" data-action="server-toggle" data-id="${num(s.id)}" data-status="${s.status==="up"?"down":"up"}">${s.status==="up"?"Mark down":"Mark up"}</button><button class="btn small danger" data-action="server-delete" data-id="${num(s.id)}">Delete</button></div></div><div class="item-meta">Status: ${statusTag(s.status)}<br>Subscription: ${esc(s.subscription_url||"Not set")}</div></div>`).join("");
 }
-async function createServer() {
-  await fetch(`${API}/api/admin/servers`, {
-    method:"POST", headers: headers(),
-    body: JSON.stringify({ name: s_name.value.trim(), network: s_network.value, subscription_url: s_sub.value.trim(), status: s_status.value })
-  });
-  s_name.value=""; s_sub.value=""; toast("Server saved"); loadServers();
+async function createServer(){
+ const name=$("s_name").value.trim(),url=$("s_sub").value.trim();if(!name){toast("Enter a server name.",true);return;}
+ await api("/api/admin/servers",body({name,network:$("s_network").value,subscription_url:url,status:$("s_status").value}));
+ $("s_name").value="";$("s_sub").value="";toast("Server saved.");loadServers();
 }
-async function toggleServer(id, status) {
-  await fetch(`${API}/api/admin/servers/${id}`, { method:"PUT", headers: headers(), body: JSON.stringify({ status }) });
-  loadServers();
+async function loadResellers(){
+ const list=await api("/api/admin/resellers");const el=$("resellerList");if(!list.length)return empty(el);
+ el.innerHTML=list.map(r=>`<div class="item"><div class="row-between"><div class="item-name">${esc(r.username)} <span class="status ${r.status==="active"?"active":"blocked"}">${esc(r.status)}</span></div><div class="actions"><button class="btn small secondary" data-action="reseller-toggle" data-id="${num(r.id)}" data-status="${r.status==="active"?"blocked":"active"}">${r.status==="active"?"Block":"Unblock"}</button><button class="btn small secondary" data-action="reseller-pass" data-id="${num(r.id)}">Password</button><button class="btn small danger" data-action="reseller-delete" data-id="${num(r.id)}">Delete</button></div></div><div class="item-meta">Clients: ${num(r.clients_count)} · Data: ${fmt(r.total_data_used)} GB<br>Networks: ${esc(r.allowed_networks||"all")} · Daily target: ${num(r.daily_target)} · Monthly target: ${num(r.monthly_target)}</div></div>`).join("");
 }
-async function deleteServer(id) {
-  await fetch(`${API}/api/admin/servers/${id}`, { method:"DELETE", headers: headers() });
-  loadServers();
+async function createReseller(){
+ const username=$("r_user").value.trim(),password=$("r_pass").value;if(!username||password.length<4){toast("Enter a username and a password of at least 4 characters.",true);return;}
+ await api("/api/admin/resellers",body({username,password,daily_target:num($("r_daily").value),monthly_target:num($("r_month").value),allowed_networks:$("r_networks").value}));
+ $("r_user").value="";$("r_pass").value="";toast("Reseller created.");loadResellers();
 }
-
-async function createReseller() {
-  await fetch(`${API}/api/admin/resellers`, {
-    method:"POST", headers: headers(),
-    body: JSON.stringify({
-      username: r_user.value.trim(), password: r_pass.value,
-      daily_target: +r_daily.value, monthly_target: +r_month.value,
-      allowed_networks: r_networks.value
-    })
-  });
-  toast("Reseller created"); loadResellers();
+async function loadPlugs(){
+ const list=await api("/api/admin/plugs");const el=$("plugList");if(!list.length)return empty(el);
+ el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div><div class="item-meta">Host network: ${esc(p.host_network||p.network||"Telkom")} · Default limit: ${num(p.data_limit_gb)} GB</div></div>`).join("");
 }
-async function loadResellers() {
-  const res = await fetch(`${API}/api/admin/resellers`, { headers: headers() });
-  const list = await res.json();
-  resellerList.innerHTML = `<div class="plan">RESELLERS (${list.length})</div>` + list.map(r => `
-    <div class="user-item">
-      <div class="row-between">
-        <div><span class="user-name">${r.username}</span><span class="user-nick">${r.status}</span></div>
-        <div>
-          <button class="small secondary" onclick="toggleReseller(${r.id},'${r.status==='active'?'blocked':'active'}')">${r.status==='active'?'Block':'Unblock'}</button>
-          <button class="small secondary" onclick="promptResellerPass(${r.id})">Pass</button>
-          <button class="small danger" onclick="deleteReseller(${r.id})">Del</button>
-        </div>
-      </div>
-      <div class="plan">Clients: ${r.clients_count} · Data: ${(r.total_data_used||0).toFixed(2)} GB · Nets: ${r.allowed_networks || 'all'} · Daily: ${r.daily_target} · Monthly: ${r.monthly_target}</div>
-    </div>`).join("");
+async function createPlug(){
+ const name=$("p_name").value.trim();if(!name){toast("Enter a plug name.",true);return;}
+ await api("/api/admin/plugs",body({name,network:$("p_network").value,host_network:$("p_host").value,data_limit_gb:$("p_limit").value.trim()===""?0:num($("p_limit").value)}));
+ $("p_name").value="";$("p_limit").value="";toast("Plug created.");loadPlugs();
 }
-async function toggleReseller(id, status) {
-  await fetch(`${API}/api/admin/resellers/${id}`, { method:"PUT", headers: headers(), body: JSON.stringify({ status }) });
-  loadResellers();
+async function loadAdminPlugSelect(){
+ const plugs=await api("/api/admin/plugs");$("a_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"Telkom")})</option>`).join("");
 }
-async function promptResellerPass(id) {
-  const np = prompt("New password for reseller:");
-  if (!np || np.length < 4) return;
-  await fetch(`${API}/api/admin/resellers/${id}`, { method:"PUT", headers: headers(), body: JSON.stringify({ password: np }) });
-  toast("Password changed");
+async function adminPlugDevice(){
+ const device_id=$("a_device").value.trim(),days=$("a_days").value.trim();if(!device_id||!days||num(days)<1){toast("Enter a device ID and valid number of days.",true);return;}
+ await api("/api/admin/plug-device",body({device_id,nickname:$("a_nick").value.trim(),plug_id:num($("a_plug").value),days:num(days),data_limit_gb:$("a_limit").value.trim()===""?undefined:num($("a_limit").value)}));
+ $("a_device").value="";$("a_nick").value="";$("a_days").value="";$("a_limit").value="";toast("Device activated.");loadClients();
 }
-async function deleteReseller(id) {
-  await fetch(`${API}/api/admin/resellers/${id}`, { method:"DELETE", headers: headers() });
-  loadResellers();
+async function loadClients(){
+ const list=await api("/api/admin/clients");const q=$("userSearch").value.trim().toLowerCase();
+ const filtered=list.filter(c=>[c.device_id,c.nickname,c.network].some(v=>String(v||"").toLowerCase().includes(q)));
+ const el=$("clientsList");if(!filtered.length)return empty(el,"No matching customers.");
+ el.innerHTML=filtered.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div></div>`).join("");
 }
-
-async function createPlug() {
-  await fetch(`${API}/api/admin/plugs`, {
-    method:"POST", headers: headers(),
-    body: JSON.stringify({
-      name: p_name.value.trim(), network: p_network.value,
-      host_network: p_host.value,
-      data_limit_gb: p_limit.value.trim() === "" ? 0 : +p_limit.value
-    })
-  });
-  p_name.value=""; p_limit.value=""; toast("Plug created"); loadPlugs();
+async function loadHistory(){
+ const list=await api("/api/admin/history");const el=$("historyList");if(!list.length)return empty(el);
+ el.innerHTML=list.map(h=>`<div class="item"><div class="item-name">${esc(h.plug_name)} ${netTag(h.network)}</div><div class="item-meta">${esc(h.reseller_username||"")} · Device ${esc(String(h.device_id||"").slice(0,10))}…</div></div>`).join("");
 }
-async function loadPlugs() {
-  const res = await fetch(`${API}/api/admin/plugs`, { headers: headers() });
-  const list = await res.json();
-  plugList.innerHTML = `<div class="plan">PLUGS (${list.length})</div>` + list.map(p => `
-    <div class="user-item">
-      <div class="row-between">
-        <div><span class="user-name">${p.name}</span><span class="net ${netClass(p.network)}">${p.network || 'Telkom'}</span><span class="user-nick">${p.data_limit_gb || 0} GB default</span></div>
-        <button class="small danger" onclick="deletePlug(${p.id})">Del</button>
-      </div>
-      <div class="plan">Host: ${p.host_network || p.network || 'Telkom'}</div>
-    </div>`).join("");
+async function sendAnnouncement(){
+ const title=$("a_title").value.trim(),message=$("a_body").value.trim();if(!title||!message){toast("Enter an announcement title and message.",true);return;}
+ await api("/api/admin/announcements",body({title,body:message}));$("a_title").value="";$("a_body").value="";toast("Announcement sent.");
 }
-async function deletePlug(id) {
-  await fetch(`${API}/api/admin/plugs/${id}`, { method:"DELETE", headers: headers() });
-  loadPlugs();
+async function changeAdminPassword(){
+ const password=$("ap_new").value;if(password.length<8){toast("Use at least 8 characters for the new password.",true);return;}
+ await api("/api/admin/change-password",body({new_password:password}));$("ap_new").value="";toast("Password changed.");
 }
-async function loadAdminPlugSelect() {
-  const res = await fetch(`${API}/api/admin/plugs`, { headers: headers() });
-  const plugs = await res.json();
-  a_plug.innerHTML = plugs.map(p => `<option value="${p.id}">${p.name} (${p.network || 'Telkom'})</option>`).join("");
+async function loadResellerHome(){
+ const s=await api("/api/reseller/stats");const today=num(s.today_count),month=num(s.month_generated);
+ const daily=num(s.daily_target),monthly=num(s.monthly_target);
+ const pct=(v,t)=>t>0?Math.min(100,v/t*100):0;
+ $("rHome").innerHTML=`<div class="grid2">
+ <div class="stat"><div class="stat-label">Today</div><div class="stat-value">${today}</div><div class="stat-sub">Sold today</div></div>
+ <div class="stat"><div class="stat-label">This month</div><div class="stat-value">${month}</div><div class="stat-sub">Sold this month</div></div>
+ <div class="stat"><div class="stat-label">Total sold</div><div class="stat-value">${num(s.total_count)}</div><div class="stat-sub">All time</div></div>
+ <div class="stat"><div class="stat-label">People plugged</div><div class="stat-value">${num(s.people_plugged)}</div><div class="stat-sub">Your customers</div></div>
+ <div class="stat"><div class="stat-label">Data used</div><div class="stat-value">${fmt(s.total_data_used)} GB</div><div class="stat-sub">All clients</div></div></div>
+ <div class="card" style="margin-top:13px"><div class="row-between"><b class="item-name">Daily target</b><span class="muted small-text">${today} / ${daily}</span></div><div class="progress"><span style="width:${pct(today,daily)}%"></span></div></div>
+ <div class="card"><div class="row-between"><b class="item-name">Monthly target</b><span class="muted small-text">${month} / ${monthly}</span></div><div class="progress"><span style="width:${pct(month,monthly)}%"></span></div></div>
+ <div class="notice">Allowed networks: ${esc(s.allowed_networks||"all")}</div>
+ <button class="btn block" data-go="myusers">＋ Activate a customer</button>`;
 }
-async function adminPlugDevice() {
-  if (a_days.value.trim() === "") { toast("Set days first", "#ef4444"); return; }
-  await fetch(`${API}/api/admin/plug-device`, {
-    method:"POST", headers: headers(),
-    body: JSON.stringify({
-      device_id: a_device.value.trim(),
-      nickname: a_nick.value.trim(),
-      plug_id: +a_plug.value,
-      days: +a_days.value,
-      data_limit_gb: a_limit.value.trim() === "" ? undefined : +a_limit.value
-    })
-  });
-  a_device.value=""; a_nick.value=""; a_days.value=""; a_limit.value="";
-  toast("Device activated"); loadClients();
+async function loadResellerUsers(){
+ const [clients,plugs]=await Promise.all([api("/api/reseller/clients"),api("/api/reseller/plugs")]);
+ $("u_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"Telkom")})</option>`).join("");
+ const el=$("rUsersList");if(!clients.length)return empty(el);
+ el.innerHTML=clients.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="rclient-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="rclient-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${esc(c.status)}</div></div>`).join("");
 }
-
-async function loadClients() {
-  const res = await fetch(`${API}/api/admin/clients`, { headers: headers() });
-  let list = await res.json();
-  const q = (document.getElementById("userSearch")?.value || "").toLowerCase();
-  if (q) list = list.filter(c =>
-    (c.device_id||"").toLowerCase().includes(q) ||
-    (c.nickname||"").toLowerCase().includes(q) ||
-    (c.network||"").toLowerCase().includes(q));
-  clientsList.innerHTML = `<div class="plan">PEOPLE PLUGGED (${list.length})</div>` + list.map(c => `
-    <div class="user-item">
-      <div class="row-between">
-        <div class="user-name">${c.nickname || "Client"} <span class="net ${netClass(c.network)}">${c.network || 'Telkom'}</span></div>
-        <div>
-          <button class="small secondary" onclick="toggleClient(${c.id},'${c.status==='active'?'blocked':'active'}')">${c.status==='active'?'Disable':'Enable'}</button>
-          <button class="small danger" onclick="deleteClient(${c.id})">Remove</button>
-        </div>
-      </div>
-      <div class="pill">ID ${c.device_id}</div>
-      <div class="plan">${c.plan_name || ''} · ${c.days_left || 0}d · ${(c.data_used_gb||0).toFixed(2)} / ${c.data_limit_gb||0} GB · ${c.status} · ${c.reseller_username || 'admin'}</div>
-    </div>`).join("");
+async function activateDevice(){
+ const device_id=$("u_device").value.trim(),days=$("u_days").value.trim();if(!device_id||!days||num(days)<1){toast("Enter a device ID and valid number of days.",true);return;}
+ await api("/api/reseller/activate",body({device_id,nickname:$("u_nick").value.trim(),plug_id:num($("u_plug").value),days:num(days),data_limit_gb:$("u_limit").value.trim()===""?undefined:num($("u_limit").value)}));
+ $("u_device").value="";$("u_nick").value="";$("u_days").value="";$("u_limit").value="";toast("Device activated.");loadResellerUsers();
 }
-async function toggleClient(id, status) {
-  await fetch(`${API}/api/admin/clients/${id}`, { method:"PUT", headers: headers(), body: JSON.stringify({ status }) });
-  loadClients();
+async function loadResellerHistory(){
+ const list=await api("/api/reseller/history");const el=$("rHistory");if(!list.length)return empty(el);
+ el.innerHTML=list.map(h=>`<div class="item"><div class="item-name">${esc(h.plug_name)} ${netTag(h.network)}</div><div class="item-meta">Device ${esc(String(h.device_id||"").slice(0,10))}…</div></div>`).join("");
 }
-async function deleteClient(id) {
-  await fetch(`${API}/api/admin/clients/${id}`, { method:"DELETE", headers: headers() });
-  loadClients();
+async function action(actionName,id,extra={}){
+ const routes={
+ "server-toggle":()=>api(`/api/admin/servers/${id}`,put({status:extra.status})),
+ "server-delete":()=>api(`/api/admin/servers/${id}`,{method:"DELETE"}),
+ "reseller-toggle":()=>api(`/api/admin/resellers/${id}`,put({status:extra.status})),
+ "reseller-delete":()=>api(`/api/admin/resellers/${id}`,{method:"DELETE"}),
+ "plug-delete":()=>api(`/api/admin/plugs/${id}`,{method:"DELETE"}),
+ "client-toggle":()=>api(`/api/admin/clients/${id}`,put({status:extra.status})),
+ "client-delete":()=>api(`/api/admin/clients/${id}`,{method:"DELETE"}),
+ "rclient-toggle":()=>api(`/api/reseller/clients/${id}`,put({status:extra.status})),
+ "rclient-delete":()=>api(`/api/reseller/clients/${id}`,{method:"DELETE"})
+ };
+ if(actionName==="reseller-pass"){
+  const np=prompt("Enter a new reseller password (minimum 8 characters):");if(!np)return;if(np.length<8){toast("Password must be at least 8 characters.",true);return;}
+  await api(`/api/admin/resellers/${id}`,put({password:np}));toast("Reseller password updated.");return;
+ }
+ if(!routes[actionName])return;
+ const destructive=/delete/.test(actionName);
+ if(destructive&&!confirm("Are you sure you want to delete this record?"))return;
+ await routes[actionName]();toast(destructive?"Record deleted.":"Record updated.");
+ const reload={"server-toggle":loadServers,"server-delete":loadServers,"reseller-toggle":loadResellers,"reseller-delete":loadResellers,"plug-delete":loadPlugs,"client-toggle":loadClients,"client-delete":loadClients,"rclient-toggle":loadResellerUsers,"rclient-delete":loadResellerUsers};
+ await reload[actionName]();
 }
-
-async function loadHistory() {
-  const res = await fetch(`${API}/api/admin/history`, { headers: headers() });
-  const list = await res.json();
-  historyList.innerHTML = `<div class="plan">HISTORY (${list.length})</div>` + list.map(h => `
-    <div class="user-item">
-      <div class="row-between"><span class="user-name">${h.plug_name} <span class="net ${netClass(h.network)}">${h.network || 'Telkom'}</span></span></div>
-      <div class="plan">${h.reseller_username || ''} · Device ${h.device_id.slice(0,10)}...</div>
-    </div>`).join("");
-}
-async function sendAnnouncement() {
-  await fetch(`${API}/api/admin/announcements`, {
-    method:"POST", headers: headers(),
-    body: JSON.stringify({ title: a_title.value.trim(), body: a_body.value.trim() })
-  });
-  a_title.value=""; a_body.value=""; toast("Announcement sent");
-}
-async function changeAdminPassword() {
-  const np = ap_new.value.trim();
-  if (np.length < 4) { toast("Password too short", "#ef4444"); return; }
-  const res = await fetch(`${API}/api/admin/change-password`, { method:"POST", headers: headers(), body: JSON.stringify({ new_password: np }) });
-  if (res.ok) { ap_new.value=""; toast("Admin password changed"); } else { toast("Failed", "#ef4444"); }
-}
-
-async function loadResellerHome() {
-  const res = await fetch(`${API}/api/reseller/stats`, { headers: headers() });
-  const s = await res.json();
-  rHome.innerHTML = `
-    <div class="grid2">
-      <div class="stat"><div><div class="label">Today</div><div class="val">${s.today_count}</div><div class="sub">sold today</div></div></div>
-      <div class="stat"><div><div class="label">This Month</div><div class="val">${s.month_generated}</div><div class="sub">sold month</div></div></div>
-      <div class="stat"><div><div class="label">Total Sold</div><div class="val">${s.total_count}</div><div class="sub">all time</div></div></div>
-      <div class="stat"><div><div class="label">People Plugged</div><div class="val">${s.people_plugged}</div><div class="sub">your users</div></div></div>
-      <div class="stat"><div><div class="label">Data Used</div><div class="val">${(s.total_data_used||0).toFixed(2)} GB</div><div class="sub">all clients</div></div></div>
-    </div>
-    <div class="card"><div class="row-between"><span class="user-name">Daily target</span><span class="user-nick">${s.today_count} / ${s.daily_target}</span></div>
-      <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100,(s.today_count/s.daily_target)*100)}%"></div></div></div>
-    <div class="card"><div class="row-between"><span class="user-name">Monthly target</span><span class="user-nick">${s.month_generated} / ${s.monthly_target}</span></div>
-      <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100,(s.month_generated/s.monthly_target)*100)}%"></div></div></div>
-    <div class="plan">Allowed networks: ${s.allowed_networks || 'all'}</div>`;
-}
-
-async function loadResellerUsers() {
-  const [cRes, pRes] = await Promise.all([
-    fetch(`${API}/api/reseller/clients`, { headers: headers() }),
-    fetch(`${API}/api/reseller/plugs`, { headers: headers() })
-  ]);
-  const clients = await cRes.json();
-  const plugs = await pRes.json();
-  u_plug.innerHTML = plugs.map(p => `<option value="${p.id}">${p.name} (${p.network || 'Telkom'})</option>`).join("");
-  rUsersList.innerHTML = `<div class="plan">MY USERS (${clients.length})</div>` + clients.map(c => `
-    <div class="user-item">
-      <div class="row-between">
-        <div class="user-name">${c.nickname || "Client"} <span class="net ${netClass(c.network)}">${c.network || 'Telkom'}</span></div>
-        <div>
-          <button class="small secondary" onclick="toggleRClient(${c.id},'${c.status==='active'?'blocked':'active'}')">${c.status==='active'?'Disable':'Enable'}</button>
-          <button class="small danger" onclick="deleteRClient(${c.id})">Remove</button>
-        </div>
-      </div>
-      <div class="pill">ID ${c.device_id}</div>
-      <div class="plan">${c.plan_name} · ${c.days_left}d · ${(c.data_used_gb||0).toFixed(2)} / ${c.data_limit_gb||0} GB · ${c.status}</div>
-    </div>`).join("");
-}
-
-async function activateDevice() {
-  if (u_days.value.trim() === "") { toast("Set days first", "#ef4444"); return; }
-  await fetch(`${API}/api/reseller/activate`, {
-    method:"POST", headers: headers(),
-    body: JSON.stringify({
-      device_id: u_device.value.trim(),
-      nickname: u_nick.value.trim(),
-      plug_id: +u_plug.value,
-      days: +u_days.value,
-      data_limit_gb: u_limit.value.trim() === "" ? undefined : +u_limit.value
-    })
-  });
-  u_device.value=""; u_nick.value=""; u_days.value=""; u_limit.value="";
-  toast("Device plugged"); loadResellerUsers();
-}
-async function toggleRClient(id, status) {
-  await fetch(`${API}/api/reseller/clients/${id}`, { method:"PUT", headers: headers(), body: JSON.stringify({ status }) });
-  loadResellerUsers();
-}
-async function deleteRClient(id) {
-  await fetch(`${API}/api/reseller/clients/${id}`, { method:"DELETE", headers: headers() });
-  loadResellerUsers();
-}
-async function loadResellerHistory() {
-  const res = await fetch(`${API}/api/reseller/history`, { headers: headers() });
-  const list = await res.json();
-  rHistory.innerHTML = `<div class="card"><div class="plan">HISTORY (${list.length})</div>` + list.map(h => `
-    <div class="user-item">
-      <div class="row-between"><span class="user-name">${h.plug_name} <span class="net ${netClass(h.network)}">${h.network || 'Telkom'}</span></span></div>
-      <div class="plan">Device ${h.device_id.slice(0,10)}...</div>
-    </div>`).join("") + `</div>`;
-}
-
-if (token) showView();
+$("menuOpen").addEventListener("click",openDrawer);$("menuClose").addEventListener("click",closeDrawer);$("backdrop").addEventListener("click",closeDrawer);
+$("drawerLogout").addEventListener("click",()=>logout());$("topLogout").addEventListener("click",()=>{if(token&&confirm("Log out of FS VPN PANEL?"))logout();});
+$("loginBtn").addEventListener("click",doLogin);
+$("password").addEventListener("keydown",e=>{if(e.key==="Enter")doLogin();});
+$("username").addEventListener("keydown",e=>{if(e.key==="Enter")$("password").focus();});
+$("createServerBtn").addEventListener("click",()=>run(createServer));$("createResellerBtn").addEventListener("click",()=>run(createReseller));
+$("createPlugBtn").addEventListener("click",()=>run(createPlug));$("adminPlugBtn").addEventListener("click",()=>run(adminPlugDevice));
+$("sendAnnouncementBtn").addEventListener("click",()=>run(sendAnnouncement));$("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
+$("activateDeviceBtn").addEventListener("click",()=>run(activateDevice));$("refreshClients").addEventListener("click",()=>run(loadClients));
+$("userSearch").addEventListener("input",()=>run(loadClients));
+async function run(fn){try{await fn();}catch(e){toast(e.message||"Something went wrong.",true);}}
+document.addEventListener("click",e=>{
+ const page=e.target.closest("[data-page]");if(page){navigate(page.dataset.page);return;}
+ const go=e.target.closest("[data-go]");if(go){navigate(go.dataset.go);return;}
+ const act=e.target.closest("[data-action]");if(act){run(()=>action(act.dataset.action,act.dataset.id,{status:act.dataset.status}));}
+});
+if(token&&role)showApp();else logout();
 </script>
 </body>
 </html>
