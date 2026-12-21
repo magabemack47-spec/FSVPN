@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:apk_sideload/install_apk.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_vless/flutter_vless.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'device_service.dart';
 
@@ -255,9 +257,7 @@ class VpnService {
     }
 
     return body;
-  }
-
-  Future<List<String>> _parseConfigurationLinks(String body) async {
+  }  Future<List<String>> _parseConfigurationLinks(String body) async {
     final links = <String>[];
 
     for (final line in const LineSplitter().convert(body)) {
@@ -286,7 +286,9 @@ class VpnService {
     }
 
     return links;
-  }  Future<void> connect() async {
+  }
+
+  Future<void> connect() async {
     if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
       throw Exception(
         'No active plug. Send your Device ID to your seller first.',
@@ -429,11 +431,8 @@ class VpnService {
         validUntil = (data['valid_until'] ?? '').toString();
         daysLeft = (data['days_left'] ?? '').toString();
 
-        dataLimitGB =
-            _toDouble(data['data_limit_gb']);
-
-        dataUsedGB =
-            _toDouble(data['data_used_gb']);
+        dataLimitGB = _toDouble(data['data_limit_gb']);
+        dataUsedGB = _toDouble(data['data_used_gb']);
 
         isLinked = true;
         isBlocked = false;
@@ -489,9 +488,7 @@ class VpnService {
     isBlocked = false;
     isExpired = true;
     statusMessage = 'RENEW UR PLUG';
-  }
-
-  Future<void> fetchAnnouncements() async {
+  }  Future<void> fetchAnnouncements() async {
     try {
       final response = await http
           .get(
@@ -533,7 +530,9 @@ class VpnService {
     } catch (error) {
       addLog('Announcements unavailable: $error');
     }
-  }  Future<void> sendHeartbeat() async {
+  }
+
+  Future<void> sendHeartbeat() async {
     try {
       final deviceId = await DeviceService.getDeviceId();
 
@@ -656,23 +655,51 @@ class VpnService {
       addLog('Update check unavailable: $error');
       return null;
     }
-  }
-
-  Future<void> openUpdateUrl(String url) async {
+  }  Future<void> openUpdateUrl(String url) async {
     final uri = Uri.tryParse(url);
 
-    if (uri == null ||
-        (uri.scheme != 'https' && uri.scheme != 'http')) {
-      throw Exception('Invalid update URL.');
+    if (uri == null || uri.scheme != 'https') {
+      throw Exception('Invalid update URL. HTTPS is required.');
     }
 
-    final opened = await launchUrl(
-      uri,
-      mode: LaunchMode.externalApplication,
-    );
+    addLog('Downloading FS VPN update...');
 
-    if (!opened) {
-      throw Exception('Could not open the update link.');
+    final response = await http
+        .get(
+          uri,
+          headers: {
+            'Accept': 'application/vnd.android.package-archive, */*',
+            'User-Agent': 'FS-VPN-Android',
+          },
+        )
+        .timeout(const Duration(minutes: 3));
+
+    if (response.statusCode != 200) {
+      throw Exception(
+        'APK download failed. HTTP ${response.statusCode}',
+      );
     }
+
+    final bytes = response.bodyBytes;
+
+    if (bytes.length < 4 ||
+        bytes[0] != 0x50 ||
+        bytes[1] != 0x4B) {
+      throw Exception(
+        'The downloaded file is not a valid APK archive.',
+      );
+    }
+
+    final directory = await getTemporaryDirectory();
+    final apkFile = File('${directory.path}/fs_vpn_update.apk');
+
+    await apkFile.writeAsBytes(bytes, flush: true);
+
+    addLog('APK downloaded successfully.');
+    addLog('Opening Android installation screen...');
+
+    await InstallApk().installApk(apkFile.path);
+
+    addLog('Android installer opened. Approve the update to continue.');
   }
 }
