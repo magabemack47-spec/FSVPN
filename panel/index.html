@@ -17,7 +17,7 @@
   .stat .label { font-size:11px; color:var(--muted); text-transform:uppercase; }
   .stat .val { font-size:22px; font-weight:800; margin-top:4px; }
   .stat .sub { font-size:11px; color:var(--muted); margin-top:2px; }
-  .stat .ico { width:34px; height:34px; border-radius:10px; background:#15345e; display:flex; align-items:center; justify-content:center; font-size:16px; }
+  .stat .ico { width:34px; height:34px; border-radius:10px; background:#15345e; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:800; color:var(--cyan); }
   input, select, button { width:100%; padding:11px 12px; border-radius:12px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font-size:13px; margin-bottom:8px; }
   input:focus, select:focus { outline:none; border-color:var(--blue); }
   button { background:linear-gradient(90deg,#2563eb,#22d3ee); color:#02101f; font-weight:800; cursor:pointer; border:none; }
@@ -74,8 +74,7 @@
       <button id="tabPlugs" onclick="adminTab('plugs')">Plugs</button>
       <button id="tabUsers" onclick="adminTab('users')">Users</button>
       <button id="tabHist" onclick="adminTab('hist')">History</button>
-      <button id="tabTraffic" onclick="adminTab('traffic')">Traffic</button>
-      <button id="tabMsg" onclick="adminTab('msg')">Messages</button>
+      <button id="tabMsg" onclick="adminTab('msg')">Announce</button>
       <button id="tabPass" onclick="adminTab('pass')">Password</button>
       <button onclick="logout()">Exit</button>
     </div>
@@ -87,7 +86,7 @@
 
     <div id="adminServers" class="hidden">
       <div class="card">
-        <div class="stat"><div><div class="label">Manage Servers (Admin Only)</div><div class="sub">Paste 3X-UI VLESS Reality subscription URL. Mark Up/Down if server fails.</div></div><div class="ico">🔌</div></div>
+        <div class="stat"><div><div class="label">Manage Servers (Admin Only)</div><div class="sub">Paste 3X-UI VLESS Reality subscription URL. Mark Up/Down if server fails.</div></div><div class="ico">SRV</div></div>
         <input id="s_name" placeholder="Server Name" style="margin-top:10px">
         <select id="s_network">
           <option value="Telkom">Telkom</option>
@@ -107,13 +106,22 @@
 
     <div id="adminRes" class="hidden">
       <div class="card">
-        <div class="stat"><div><div class="label">Create Reseller</div><div class="sub">Resellers only sell, Admin manages servers</div></div><div class="ico">+</div></div>
+        <div class="stat"><div><div class="label">Create Reseller</div><div class="sub">Choose which networks this reseller can sell</div></div><div class="ico">+</div></div>
         <div class="grid2" style="margin-top:10px">
           <input id="r_user" placeholder="Username">
           <input id="r_pass" placeholder="Password">
           <input id="r_daily" placeholder="Daily Target" value="50">
           <input id="r_month" placeholder="Monthly Target" value="600">
         </div>
+        <select id="r_networks" style="margin-top:6px">
+          <option value="all">All Networks</option>
+          <option value="Telkom">Telkom only</option>
+          <option value="MTN">MTN only</option>
+          <option value="Cell C">Cell C only</option>
+          <option value="Vodacom">Vodacom only</option>
+          <option value="Telkom,MTN">Telkom + MTN</option>
+          <option value="Cell C,Vodacom">Cell C + Vodacom</option>
+        </select>
         <button onclick="createReseller()">Create Reseller</button>
       </div>
       <div class="card" id="resellerList"></div>
@@ -121,17 +129,23 @@
 
     <div id="adminPlugs" class="hidden">
       <div class="card">
-        <div class="stat"><div><div class="label">Create Plug</div><div class="sub">Plans resellers can sell</div></div><div class="ico">★</div></div>
+        <div class="stat"><div><div class="label">Create Plug</div><div class="sub">Set your own days and data limit. No price needed.</div></div><div class="ico">+</div></div>
         <div class="grid2" style="margin-top:10px">
           <input id="p_name" placeholder="Plug Name">
           <select id="p_network">
-            <option value="Telkom">Telkom</option>
-            <option value="MTN">MTN</option>
-            <option value="Cell C">Cell C</option>
-            <option value="Vodacom">Vodacom</option>
+            <option value="Telkom">Plug Network: Telkom</option>
+            <option value="MTN">Plug Network: MTN</option>
+            <option value="Cell C">Plug Network: Cell C</option>
+            <option value="Vodacom">Plug Network: Vodacom</option>
           </select>
-          <input id="p_days" placeholder="Days" value="7">
-          <input id="p_limit" placeholder="Data GB" value="7">
+          <select id="p_host">
+            <option value="Telkom">Host Network: Telkom</option>
+            <option value="MTN">Host Network: MTN</option>
+            <option value="Cell C">Host Network: Cell C</option>
+            <option value="Vodacom">Host Network: Vodacom</option>
+          </select>
+          <input id="p_days" placeholder="Days (custom, e.g. 3)" value="">
+          <input id="p_limit" placeholder="Data GB (e.g. 10)" value="">
         </div>
         <button onclick="createPlug()">Create Plug</button>
       </div>
@@ -140,7 +154,7 @@
 
     <div id="adminUsers" class="hidden">
       <div class="card">
-        <div class="stat"><div><div class="label">Plug Device (Admin)</div><div class="sub">Paste Device ID, choose plug, set data limit. Subscription is delivered from Server automatically.</div></div><div class="ico">+</div></div>
+        <div class="stat"><div><div class="label">Plug Device (Admin)</div><div class="sub">Paste Device ID, choose plug, set data limit.</div></div><div class="ico">+</div></div>
         <input id="a_device" placeholder="Customer Device ID" style="margin-top:10px">
         <input id="a_nick" placeholder="Nickname (optional)">
         <select id="a_plug"></select>
@@ -152,8 +166,6 @@
     </div>
 
     <div id="adminHist" class="hidden"><div class="card" id="historyList"></div></div>
-
-    <div id="adminTraffic" class="hidden"><div class="card" id="trafficBox"></div></div>
 
     <div id="adminMsg" class="hidden">
       <div class="card">
@@ -183,7 +195,7 @@
     <div id="rHome"></div>
     <div id="rUsers" class="hidden">
       <div class="card">
-        <div class="stat"><div><div class="label">Plug a Device (Reseller)</div><div class="sub">Paste customer Device ID and choose plug. Subscription is handled by Admin Server.</div></div><div class="ico">+</div></div>
+        <div class="stat"><div><div class="label">Plug a Device (Reseller)</div><div class="sub">Only plugs allowed for your account are shown.</div></div><div class="ico">+</div></div>
         <input id="u_device" placeholder="Customer Device ID" style="margin-top:10px">
         <input id="u_nick" placeholder="Nickname (optional)">
         <select id="u_plug"></select>
@@ -252,14 +264,13 @@ function showView() {
 }
 
 function adminTab(t) {
-  ["adminDash","adminServers","adminRes","adminPlugs","adminUsers","adminHist","adminTraffic","adminMsg","adminPass"].forEach(id => document.getElementById(id).classList.add("hidden"));
+  ["adminDash","adminServers","adminRes","adminPlugs","adminUsers","adminHist","adminMsg","adminPass"].forEach(id => document.getElementById(id).classList.add("hidden"));
   if (t === "dash") { adminDash.classList.remove("hidden"); loadDashboard(); }
   if (t === "servers") { adminServers.classList.remove("hidden"); loadServers(); }
   if (t === "res") { adminRes.classList.remove("hidden"); loadResellers(); }
   if (t === "plugs") { adminPlugs.classList.remove("hidden"); loadPlugs(); }
   if (t === "users") { adminUsers.classList.remove("hidden"); loadClients(); loadAdminPlugSelect(); }
   if (t === "hist") { adminHist.classList.remove("hidden"); loadHistory(); }
-  if (t === "traffic") { adminTraffic.classList.remove("hidden"); loadTraffic(); }
   if (t === "msg") { adminMsg.classList.remove("hidden"); }
   if (t === "pass") { adminPass.classList.remove("hidden"); }
 }
@@ -275,13 +286,12 @@ async function loadDashboard() {
   const res = await fetch(`${API}/api/admin/dashboard`, { headers: headers() });
   const d = await res.json();
   dashStats.innerHTML = `
-    <div class="stat"><div><div class="label">Devices</div><div class="val">${d.devices}</div><div class="sub">${d.online} online now</div></div><div class="ico">👥</div></div>
-    <div class="stat"><div><div class="label">Data Used</div><div class="val">${d.data_used_gb.toFixed(2)} GB</div><div class="sub">all devices</div></div><div class="ico">↓</div></div>
-    <div class="stat"><div><div class="label">Requests</div><div class="val">${d.requests}</div><div class="sub">waiting</div></div><div class="ico">✉</div></div>
-    <div class="stat"><div><div class="label">Expired</div><div class="val">${d.expired}</div><div class="sub">out of time</div></div><div class="ico">⚡</div></div>
-    <div class="stat"><div><div class="label">Blocked</div><div class="val">${d.blocked}</div><div class="sub">devices</div></div><div class="ico">⛔</div></div>
-    <div class="stat"><div><div class="label">Servers</div><div class="val">${d.servers}</div><div class="sub">${d.server_status}</div></div><div class="ico">🔌</div></div>`;
-  dashServer.innerHTML = `<div class="row-between"><span class="user-name">Server Status</span><span class="net ${d.server_status === 'up' ? 'net-telkom' : 'net-cellc'}">${d.server_status.toUpperCase()}</span></div><div class="plan">When server is down, change URL or mark Up in Servers tab.</div>`;
+    <div class="stat"><div><div class="label">Devices</div><div class="val">${d.devices}</div><div class="sub">${d.online} online now</div></div><div class="ico">D</div></div>
+    <div class="stat"><div><div class="label">Data Used</div><div class="val">${d.data_used_gb.toFixed(2)} GB</div><div class="sub">all devices</div></div><div class="ico">GB</div></div>
+    <div class="stat"><div><div class="label">Expired</div><div class="val">${d.expired}</div><div class="sub">out of time</div></div><div class="ico">T</div></div>
+    <div class="stat"><div><div class="label">Blocked</div><div class="val">${d.blocked}</div><div class="sub">devices</div></div><div class="ico">X</div></div>
+    <div class="stat"><div><div class="label">Servers</div><div class="val">${d.servers}</div><div class="sub">${d.server_status}</div></div><div class="ico">S</div></div>`;
+  dashServer.innerHTML = `<div class="row-between"><span class="user-name">Server Status</span><span class="net ${d.server_status === 'up' ? 'net-telkom' : 'net-cellc'}">${d.server_status.toUpperCase()}</span></div><div class="plan">If server is down, change URL or mark Up in Servers tab.</div>`;
 }
 
 async function loadServers() {
@@ -323,22 +333,13 @@ async function deleteServer(id) {
   loadServers();
 }
 
-async function loadTraffic() {
-  const res = await fetch(`${API}/api/admin/clients`, { headers: headers() });
-  const list = await res.json();
-  const total = list.reduce((s,c)=>s+(c.data_used_gb||0),0);
-  const online = list.filter(c => new Date(c.last_seen).getTime() > Date.now() - 10*60*1000).length;
-  trafficBox.innerHTML = `
-    <div class="stat"><div><div class="label">Total Traffic</div><div class="val">${total.toFixed(2)} GB</div><div class="sub">all clients</div></div><div class="ico">↓</div></div>
-    <div class="stat" style="margin-top:10px"><div><div class="label">Online Last 10 Min</div><div class="val">${online}</div><div class="sub">active devices</div></div><div class="ico">●</div></div>`;
-}
-
 async function createReseller() {
   await fetch(`${API}/api/admin/resellers`, {
     method:"POST", headers: headers(),
     body: JSON.stringify({
       username: r_user.value.trim(), password: r_pass.value,
-      daily_target: +r_daily.value, monthly_target: +r_month.value
+      daily_target: +r_daily.value, monthly_target: +r_month.value,
+      allowed_networks: r_networks.value
     })
   });
   toast("Reseller created");
@@ -358,7 +359,7 @@ async function loadResellers() {
           <button class="small danger" onclick="deleteReseller(${r.id})">Delete</button>
         </div>
       </div>
-      <div class="plan">Clients: ${r.clients_count} · Data: ${(r.total_data_used||0).toFixed(2)} GB · Daily: R${r.daily_target} · Monthly: R${r.monthly_target}</div>
+      <div class="plan">Clients: ${r.clients_count} · Data: ${(r.total_data_used||0).toFixed(2)} GB · Networks: ${r.allowed_networks || 'all'} · Daily: ${r.daily_target} · Monthly: ${r.monthly_target}</div>
     </div>`).join("");
 }
 
@@ -383,8 +384,11 @@ async function createPlug() {
   await fetch(`${API}/api/admin/plugs`, {
     method:"POST", headers: headers(),
     body: JSON.stringify({
-      name: p_name.value.trim(), network: p_network.value,
-      days: +p_days.value, data_limit_gb: +p_limit.value
+      name: p_name.value.trim(),
+      network: p_network.value,
+      host_network: p_host.value,
+      days: +p_days.value,
+      data_limit_gb: +p_limit.value
     })
   });
   toast("Plug created");
@@ -400,7 +404,7 @@ async function loadPlugs() {
         <div><span class="user-name">${p.name}</span><span class="net ${netClass(p.network)}">${p.network || 'Telkom'}</span><span class="user-nick">${p.days}d · ${p.data_limit_gb} GB</span></div>
         <button class="small danger" onclick="deletePlug(${p.id})">Delete</button>
       </div>
-      <div class="plan">Active: ${p.active?'Yes':'No'}</div>
+      <div class="plan">Host: ${p.host_network || p.network || 'Telkom'} · Active: ${p.active?'Yes':'No'}</div>
     </div>`).join("");
 }
 
@@ -498,11 +502,11 @@ async function loadResellerHome() {
   const s = await res.json();
   rHome.innerHTML = `
     <div class="grid2">
-      <div class="stat"><div><div class="label">Today</div><div class="val">${s.today_count}</div><div class="sub">sold today</div></div><div class="ico">R</div></div>
-      <div class="stat"><div><div class="label">This Month</div><div class="val">${s.month_generated}</div><div class="sub">sold month</div></div><div class="ico">R</div></div>
-      <div class="stat"><div><div class="label">Total Sold</div><div class="val">${s.total_count}</div><div class="sub">all time</div></div><div class="ico">★</div></div>
-      <div class="stat"><div><div class="label">People Plugged</div><div class="val">${s.people_plugged}</div><div class="sub">your users</div></div><div class="ico">👥</div></div>
-      <div class="stat"><div><div class="label">Data Used</div><div class="val">${(s.total_data_used||0).toFixed(2)} GB</div><div class="sub">all clients</div></div><div class="ico">↓</div></div>
+      <div class="stat"><div><div class="label">Today</div><div class="val">${s.today_count}</div><div class="sub">sold today</div></div><div class="ico">T</div></div>
+      <div class="stat"><div><div class="label">This Month</div><div class="val">${s.month_generated}</div><div class="sub">sold month</div></div><div class="ico">M</div></div>
+      <div class="stat"><div><div class="label">Total Sold</div><div class="val">${s.total_count}</div><div class="sub">all time</div></div><div class="ico">A</div></div>
+      <div class="stat"><div><div class="label">People Plugged</div><div class="val">${s.people_plugged}</div><div class="sub">your users</div></div><div class="ico">U</div></div>
+      <div class="stat"><div><div class="label">Data Used</div><div class="val">${(s.total_data_used||0).toFixed(2)} GB</div><div class="sub">all clients</div></div><div class="ico">GB</div></div>
     </div>
     <div class="card">
       <div class="row-between"><span class="user-name">Daily target</span><span class="user-nick">${s.today_count} / ${s.daily_target}</span></div>
@@ -511,7 +515,8 @@ async function loadResellerHome() {
     <div class="card">
       <div class="row-between"><span class="user-name">Monthly target</span><span class="user-nick">${s.month_generated} / ${s.monthly_target}</span></div>
       <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100,(s.month_generated/s.monthly_target)*100)}%"></div></div>
-    </div>`;
+    </div>
+    <div class="plan" style="margin-top:8px">Allowed networks: ${s.allowed_networks || 'all'}</div>`;
 }
 
 async function loadResellerUsers() {
