@@ -1,4 +1,3 @@
-
 'use strict';
 
 const express = require('express');
@@ -403,6 +402,11 @@ app.post('/api/reseller/login', rateLimitLogin, async (req, res) => {
     res.status(500).json({ error: 'Login failed' });
   }
 });
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Login failed' });
+  }
+});
 
 // PASSWORD MANAGEMENT
 
@@ -429,6 +433,7 @@ app.post('/api/admin/change-password', adminAuth, async (req, res) => {
 
 // SERVER MANAGEMENT
 
+app.get('/api/admin/servers', adminAuth, async (req, res) => {
   try {
     const result = await db.execute('SELECT * FROM servers ORDER BY id DESC');
     res.json(result.rows);
@@ -798,6 +803,7 @@ app.put('/api/admin/plugs/:id', adminAuth, async (req, res) => {
       sql: `UPDATE plugs SET name=?,network=?,host_network=?,
         data_limit_gb=?,active=? WHERE id=?`,
       args: [
+
         name ?? row.name,
         network ?? row.network,
         host_network ?? row.host_network,
@@ -848,8 +854,6 @@ app.delete('/api/admin/plugs/:id', adminAuth, async (req, res) => {
     res.status(500).json({ error: 'Could not delete plug' });
   }
 });
-
-// SHARED ACTIVATION LOGIC
 
 // SHARED ACTIVATION LOGIC
 
@@ -1067,6 +1071,48 @@ app.post('/api/admin/plug-device', adminAuth, async (req, res) => {
   }
 });
 
+// Add another plug to an existing customer without changing shared expiry or data limit.
+app.post('/api/admin/add-plug', adminAuth, async (req, res) => {
+  try {
+    const deviceId = String(req.body.device_id || '').trim();
+    const plugId = Number(req.body.plug_id);
+
+    if (!validDeviceId(deviceId) || !Number.isInteger(plugId) || plugId <= 0) {
+      return res.status(400).json({
+        error: 'A valid Device ID and plug are required'
+      });
+    }
+
+    const existingResult = await db.execute({
+      sql: 'SELECT * FROM clients WHERE device_id=? LIMIT 1',
+      args: [deviceId]
+    });
+
+    const existing = existingResult.rows[0];
+
+    if (!existing) {
+      return res.status(404).json({
+        error: 'Activate the customer with the first plug before adding more.'
+      });
+    }
+
+    const result = await activateClient({
+      deviceId,
+      plugId,
+      nickname: existing.nickname,
+      days: Number(existing.days_left),
+      dataLimit: Number(existing.data_limit_gb),
+      resellerId: existing.reseller_id ?? null,
+      allowExistingSameReseller: true
+    });
+
+    return res.status(result.status).json(result.body);
+  } catch (error) {
+    console.error('Admin add-plug failed:', error.message);
+    return res.status(500).json({ error: 'Could not add plug' });
+  }
+});
+
 app.put('/api/admin/clients/:id', adminAuth, async (req, res) => {
   try {
     const result = await db.execute({
@@ -1198,6 +1244,7 @@ app.get('/api/admin/history', adminAuth, async (req, res) => {
     const result = await db.execute(`
       SELECT h.*,r.username AS reseller_username
       FROM history h LEFT JOIN resellers r ON r.id=h.reseller_id
+
       ORDER BY h.id DESC LIMIT 200
     `);
 
