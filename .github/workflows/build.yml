@@ -1,4 +1,4 @@
-name: Build FS VPN APK
+lname: Build FS VPN APK
 
 on:
   push:
@@ -170,7 +170,8 @@ jobs:
 
           app.write_text(content)
           print("Android app label set to FS VPN.")
-          PY      - name: Generate launcher icons
+          PY
+      - name: Generate launcher icons
         run: dart run flutter_launcher_icons
 
       - name: Decode release keystore
