@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -87,6 +86,8 @@ input,select,textarea{
   font-size:13px;
 }
 input:focus,select:focus,textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #28d8ee18}
+select[multiple]{min-height:130px}
+select[multiple] option{padding:8px}
 textarea{min-height:90px;resize:vertical}
 input::placeholder,textarea::placeholder{color:#7188a8}
 .btn{
@@ -310,7 +311,9 @@ button:disabled{opacity:.55;cursor:not-allowed}
         <div class="card-title">Activate customer device</div>
         <input id="a_device" placeholder="Device ID">
         <input id="a_nick" placeholder="Customer name (optional)">
-        <select id="a_plug"></select>
+        <label for="a_plugs">Choose plugs (you can select more than one)</label>
+        <select id="a_plugs" multiple size="5"></select>
+        <p class="muted small-text">All selected plugs for this customer share the same expiry and data limit.</p>
         <div class="grid2">
           <input id="a_days" type="number" min="1" max="3650" placeholder="Days">
           <input id="a_limit" type="number" min="0" placeholder="Data GB (optional)">
@@ -324,117 +327,12 @@ button:disabled{opacity:.55;cursor:not-allowed}
         </div>
         <div id="clientsList" class="empty">Loading…</div>
       </div>
-    </section>
+    </section>    </button>
+  </div>
+</div>
 
-    <section class="section" id="page-history">
-      <div class="card">
-        <div class="row-between"><b class="card-title">Activity history</b><button class="btn small secondary" id="refreshHistoryBtn">Refresh</button></div>
-        <div id="historyList" class="empty">Loading…</div>
-      </div>
-    </section>
-
-    <section class="section" id="page-announcements">
-      <div class="card">
-        <div class="card-title">Publish announcement</div>
-        <input id="a_title" maxlength="160" placeholder="Announcement title">
-        <textarea id="a_body" maxlength="5000" placeholder="Write announcement"></textarea>
-        <button class="btn block" id="sendAnnouncementBtn">Publish</button>
-        <p class="muted small-text">The current backend does not automatically expire announcements.</p>
-      </div>
-      <div class="card">
-        <b class="card-title">Published announcements</b>
-        <div id="announcementList" class="empty">Loading…</div>
-      </div>
-    </section>
-
-    <section class="section" id="page-password">
-      <div class="card">
-        <div class="card-title">Administrator password</div>
-        <input id="ap_new" type="password" placeholder="New password (at least 12 characters)">
-        <button class="btn block" id="changePasswordBtn">Change password</button>
-      </div>
-    </section>
-
-    <section class="section" id="page-home">
-      <div id="rHome" class="empty">Loading reseller dashboard…</div>
-    </section>
-
-    <section class="section" id="page-myusers">
-      <div class="card">
-        <div class="card-title">Activate or renew customer</div>
-        <input id="u_device" placeholder="Customer Device ID">
-        <input id="u_nick" placeholder="Customer name (optional)">
-        <select id="u_plug"></select>
-        <div class="grid2">
-          <input id="u_days" type="number" min="1" max="3650" placeholder="Days">
-          <input id="u_limit" type="number" min="0" placeholder="Data GB (optional)">
-        </div>
-        <button class="btn block" id="resellerActivateBtn">Activate / renew</button>
-      </div>
-      <div class="card">
-        <div class="row-between"><b class="card-title">My customers</b><button class="btn small secondary" id="refreshResellerClientsBtn">Refresh</button></div>
-        <div id="rUsersList" class="empty">Loading…</div>
-      </div>
-    </section>
-
-    <section class="section" id="page-myhistory">
-      <div class="card">
-        <b class="card-title">My activation history</b>
-        <div id="rHistory" class="empty">Loading…</div>
-      </div>
-    </section>
-  </section>
-</main>
-
-<nav id="bottomNav" class="bottom-nav hidden"></nav><script>
-"use strict";
-
-const API = window.location.origin.replace(/\/$/, "");
-const $ = id => document.getElementById(id);
-
-let token = localStorage.getItem("fs_token") || "";
-let role = localStorage.getItem("fs_role") || "";
-let currentUser = localStorage.getItem("fs_username") || "";
-let editingServer = null;
-let editingPlug = null;
-
-const state = {
-  servers: [],
-  resellers: [],
-  plugs: [],
-  clients: [],
-  history: []
-};
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  })[char]);
-}
-
-function toast(message, type = "info") {
-  const el = $("toast");
-  if (!el) return;
-  el.textContent = message;
-  el.className = "toast show " + type;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => {
-    el.className = "toast";
-  }, 3500);
-}
-
-function setLoading(button, loading, text) {
-  if (!button) return;
-  button.disabled = loading;
-  if (loading) {
-    button.dataset.oldText = button.textContent;
-    button.textContent = text || "Please wait...";
-  } else {
-    button.textContent = button.dataset.oldText || button.textContent;
+<script>
+  button.textContent = button.dataset.oldText || button.textContent;
   }
 }
 
@@ -449,7 +347,6 @@ async function api(path, options = {}) {
   const response = await fetch(API + path, {
     ...options,
     headers
-
   });
 
   const raw = await response.text();
@@ -462,9 +359,7 @@ async function api(path, options = {}) {
   }
 
   if (!response.ok) {
-    if (response.status === 401) {
-      logout(false);
-    }
+    if (response.status === 401) logout(false);
     throw new Error(data.error || data.message || "Request failed");
   }
 
@@ -573,20 +468,17 @@ function buildNavigation() {
 }
 
 function navigate(page) {
-  document.querySelectorAll(".page").forEach(el => {
-    el.classList.add("hidden");
+  document.querySelectorAll(".section").forEach(el => {
+    el.classList.remove("active");
   });
 
   const target = $("page-" + page);
   if (!target) return;
 
-  target.classList.remove("hidden");
+  target.classList.add("active");
 
   document.querySelectorAll(".nav-item").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.page === page
-    );
+    button.classList.toggle("active", button.dataset.page === page);
   });
 
   const labels = {
@@ -672,7 +564,6 @@ async function checkServerHealth() {
       result.checked_at
         ? "Checked: " + new Date(result.checked_at).toLocaleString()
         : "";
-
   } catch (error) {
     toast(error.message, "error");
   } finally {
@@ -869,8 +760,7 @@ async function editReseller(id) {
   try {
     await api("/api/admin/resellers/" + id, {
       method: "PUT",
-      body: JSON.stringify({
-        status: status.trim().toLowerCase(),
+      body: JSON.stringify({        status: status.trim().toLowerCase(),
         password,
         allowed_networks: allowed.trim()
       })
@@ -900,12 +790,6 @@ async function deleteReseller(id) {
 async function loadPlugs() {
   try {
     state.plugs = await api("/api/admin/plugs");
-    renderPlugs();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
     renderPlugs();
   } catch (error) {
     toast(error.message, "error");
@@ -1306,9 +1190,7 @@ async function loadResellerPlugs() {
   } catch (error) {
     toast(error.message, "error");
   }
-}
-
-/* RESELLER CUSTOMERS */
+}/* RESELLER CUSTOMERS */
 
 let resellerClients = [];
 
