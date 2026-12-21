@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -448,6 +449,7 @@ async function api(path, options = {}) {
   const response = await fetch(API + path, {
     ...options,
     headers
+
   });
 
   const raw = await response.text();
@@ -904,6 +906,12 @@ async function loadPlugs() {
   }
 }
 
+    renderPlugs();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
 function renderPlugs() {
   $("plugList").innerHTML = state.plugs.length
     ? state.plugs.map(plug => `
@@ -1006,7 +1014,19 @@ async function deletePlug(id) {
   } catch (error) {
     toast(error.message, "error");
   }
-}/* CUSTOMER MANAGEMENT - ADMIN */
+}
+
+/* CUSTOMER MANAGEMENT - ADMIN */
+
+function clientPlugNames(client) {
+  if (Array.isArray(client.plugs) && client.plugs.length) {
+    return client.plugs.map(plug =>
+      typeof plug === "string" ? plug : plug.name
+    ).filter(Boolean).join(", ");
+  }
+
+  return client.plan_name || client.plug_name || "Not specified";
+}
 
 async function loadClients() {
   try {
@@ -1027,7 +1047,8 @@ function renderClients() {
       client.reseller_username,
       client.plan_name,
       client.network,
-      client.status
+      client.status,
+      clientPlugNames(client)
     ].join(" ").toLowerCase();
 
     return text.includes(search);
@@ -1039,7 +1060,7 @@ function renderClients() {
         <div>
           <strong>${escapeHTML(client.nickname || "Unnamed customer")}</strong>
           <small>Device ID: ${escapeHTML(client.device_id)}</small>
-          <small>Plug: ${escapeHTML(client.plan_name || "Not specified")}</small>
+          <small>Plugs: ${escapeHTML(clientPlugNames(client))}</small>
           <small>Network: ${escapeHTML(client.network || "Not specified")}</small>
           <small>Reseller: ${escapeHTML(client.reseller_username || "Admin")}</small>
           <small>Days remaining: ${Number(client.days_left || 0)}</small>
@@ -1058,19 +1079,26 @@ function renderClients() {
     : "<p>No matching customers found.</p>";
 }
 
+function selectedPlugIds(selectId) {
+  const select = $(selectId);
+  return Array.from(select.selectedOptions)
+    .map(option => Number(option.value))
+    .filter(id => Number.isInteger(id) && id > 0);
+}
+
 async function activateAdminClient() {
   const button = $("adminActivateBtn");
+  const plugIds = selectedPlugIds("a_plugs");
 
   const payload = {
     device_id: $("a_device").value.trim(),
     nickname: $("a_nick").value.trim(),
-    plug_id: Number($("a_plug").value),
     days: Number($("a_days").value),
     data_limit_gb: Number($("a_limit").value || 0)
   };
 
-  if (!payload.device_id || !payload.plug_id) {
-    toast("Enter a Device ID and select a plug.", "error");
+  if (!payload.device_id || !plugIds.length) {
+    toast("Enter a Device ID and select at least one plug.", "error");
     return;
   }
 
@@ -1087,20 +1115,37 @@ async function activateAdminClient() {
   setLoading(button, true, "Activating...");
 
   try {
+    const firstPayload = {
+      ...payload,
+      plug_id: plugIds[0]
+    };
+
     await api("/api/admin/plug-device", {
       method: "POST",
-      body: JSON.stringify(payload)
+      body: JSON.stringify(firstPayload)
     });
+
+    for (const plugId of plugIds.slice(1)) {
+      await api("/api/admin/add-plug", {
+        method: "POST",
+        body: JSON.stringify({
+          device_id: payload.device_id,
+          plug_id: plugId
+        })
+      });
+    }
 
     $("a_device").value = "";
     $("a_nick").value = "";
     $("a_days").value = "";
     $("a_limit").value = "";
+    $("a_plugs").selectedIndex = -1;
 
-    toast("Customer activated.");
+    toast("Customer activated with selected plugs.");
     await loadClients();
   } catch (error) {
     toast(error.message, "error");
+    await loadClients();
   } finally {
     setLoading(button, false);
   }
@@ -1192,14 +1237,14 @@ async function fillAdminPlugSelect() {
 
     const active = state.plugs.filter(plug => Number(plug.active) === 1);
 
-    $("a_plug").innerHTML = active.map(plug => `
+    $("a_plugs").innerHTML = active.map(plug => `
       <option value="${Number(plug.id)}">
         ${escapeHTML(plug.name)} - ${escapeHTML(plug.network)}
       </option>
     `).join("");
 
     if (!active.length) {
-      $("a_plug").innerHTML = '<option value="">No active plugs</option>';
+      $("a_plugs").innerHTML = '<option value="">No active plugs</option>';
     }
   } catch (error) {
     toast(error.message, "error");
@@ -1249,14 +1294,14 @@ async function loadResellerPlugs() {
   try {
     const plugs = await api("/api/reseller/plugs");
 
-    $("u_plug").innerHTML = plugs.map(plug => `
+    $("u_plugs").innerHTML = plugs.map(plug => `
       <option value="${Number(plug.id)}">
         ${escapeHTML(plug.name)} - ${escapeHTML(plug.network)}
       </option>
     `).join("");
 
     if (!plugs.length) {
-      $("u_plug").innerHTML = '<option value="">No available plugs</option>';
+      $("u_plugs").innerHTML = '<option value="">No available plugs</option>';
     }
   } catch (error) {
     toast(error.message, "error");
@@ -1283,7 +1328,7 @@ function renderResellerClients() {
         <div>
           <strong>${escapeHTML(client.nickname || "Unnamed customer")}</strong>
           <small>Device ID: ${escapeHTML(client.device_id)}</small>
-          <small>Plug: ${escapeHTML(client.plan_name || "Not specified")}</small>
+          <small>Plugs: ${escapeHTML(clientPlugNames(client))}</small>
           <small>Network: ${escapeHTML(client.network || "Not specified")}</small>
           <small>Days remaining: ${Number(client.days_left || 0)}</small>
           <small>Data limit: ${Number(client.data_limit_gb || 0)} GB</small>
@@ -1302,17 +1347,17 @@ function renderResellerClients() {
 
 async function activateResellerClient() {
   const button = $("resellerActivateBtn");
+  const plugIds = selectedPlugIds("u_plugs");
 
   const payload = {
     device_id: $("u_device").value.trim(),
     nickname: $("u_nick").value.trim(),
-    plug_id: Number($("u_plug").value),
     days: Number($("u_days").value),
     data_limit_gb: Number($("u_limit").value || 0)
   };
 
-  if (!payload.device_id || !payload.plug_id) {
-    toast("Enter a Device ID and select a plug.", "error");
+  if (!payload.device_id || !plugIds.length) {
+    toast("Enter a Device ID and select at least one plug.", "error");
     return;
   }
 
@@ -1329,21 +1374,28 @@ async function activateResellerClient() {
   setLoading(button, true, "Activating...");
 
   try {
-    await api("/api/reseller/activate", {
-      method: "POST",
-      body: JSON.stringify(payload)
-    });
+    for (const plugId of plugIds) {
+      await api("/api/reseller/activate", {
+        method: "POST",
+        body: JSON.stringify({
+          ...payload,
+          plug_id: plugId
+        })
+      });
+    }
 
     $("u_device").value = "";
     $("u_nick").value = "";
     $("u_days").value = "";
     $("u_limit").value = "";
+    $("u_plugs").selectedIndex = -1;
 
-    toast("Customer activated or renewed.");
+    toast("Customer activated with selected plugs.");
     await loadResellerClients();
     await loadResellerHome();
   } catch (error) {
     toast(error.message, "error");
+    await loadResellerClients();
   } finally {
     setLoading(button, false);
   }
@@ -1537,7 +1589,9 @@ async function changeAdminPassword() {
   } finally {
     setLoading(button, false);
   }
-}/* PAGE LOADING */
+}
+
+/* PAGE LOADING */
 
 async function loadPageData(page) {
   try {
