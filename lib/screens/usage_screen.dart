@@ -1,28 +1,67 @@
+
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../services/vpn_service.dart';
 
 class UsageScreen extends StatelessWidget {
   final VpnService vpnService;
-  const UsageScreen({super.key, required this.vpnService});
+
+  const UsageScreen({
+    super.key,
+    required this.vpnService,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (!vpnService.isLinked) {
+      final blocked = vpnService.isBlocked;
+      final expired = vpnService.isExpired;
+
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
-            vpnService.isBlocked
-                ? "BLOCKED\n\nContact your seller."
-                : vpnService.isExpired
-                    ? "RENEW UR PLUG\n\nYour plug has expired or data limit reached."
-                    : "NO ACTIVE PLUG\n\nActivate your device first to see usage and announcements.",
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: vpnService.isBlocked || vpnService.isExpired ? AppColors.danger : AppColors.textMuted,
-              fontWeight: FontWeight.w700,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                blocked
+                    ? Icons.block_rounded
+                    : expired
+                        ? Icons.event_busy_rounded
+                        : Icons.lock_outline_rounded,
+                size: 58,
+                color: blocked || expired
+                    ? AppColors.danger
+                    : AppColors.brandBlue,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                blocked
+                    ? 'ACCOUNT BLOCKED'
+                    : expired
+                        ? 'PLUG EXPIRED'
+                        : 'NO ACTIVE PLUG',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                blocked
+                    ? 'Contact your reseller or the owner for assistance.'
+                    : expired
+                        ? 'Your plug has expired or its data limit has been reached.'
+                        : 'Activate your device first to view your usage information.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  height: 1.5,
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -30,90 +69,376 @@ class UsageScreen extends StatelessWidget {
 
     final used = vpnService.dataUsedGB;
     final limit = vpnService.dataLimitGB;
-    final progress = limit > 0 ? (used / limit).clamp(0.0, 1.0) : 0.0;
+    final progress = limit > 0
+        ? (used / limit).clamp(0.0, 1.0)
+        : 0.0;
+
+    final remaining = limit > 0
+        ? (limit - used).clamp(0.0, limit)
+        : 0.0;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text("USAGE", style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: AppColors.textDark)),
-          const SizedBox(height: 18),
+          const Text(
+            'MY USAGE',
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w900,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Your FS VPN account overview',
+            style: TextStyle(
+              fontSize: 13,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 20),
+
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: AppColors.deepBlue,
+              borderRadius: BorderRadius.circular(22),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text("DATA USED", style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                Text(
-                  "${used.toStringAsFixed(2)} GB of ${limit.toStringAsFixed(1)} GB",
-                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppColors.textDark),
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.data_usage_rounded,
+                      color: Colors.white70,
+                    ),
+                    SizedBox(width: 9),
+                    Text(
+                      'DATA CONSUMPTION',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 18),
+                Text(
+                  '${used.toStringAsFixed(2)} GB',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  limit > 0
+                      ? 'Used from ${limit.toStringAsFixed(2)} GB'
+                      : 'Data limit unavailable',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 18),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: LinearProgressIndicator(value: progress, minHeight: 8, backgroundColor: const Color(0xFFE5E7EB), color: AppColors.brandBlue),
+                  borderRadius: BorderRadius.circular(20),
+                  child: LinearProgressIndicator(
+                    value: limit > 0 ? progress : null,
+                    minHeight: 10,
+                    backgroundColor: Colors.white24,
+                    color: AppColors.neonGreen,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Usage',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                    Text(
+                      limit > 0
+                          ? '${(progress * 100).toStringAsFixed(1)}%'
+                          : 'Unavailable',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+
+          const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: _card("EXPIRES", vpnService.validUntil.isEmpty ? "Active" : vpnService.validUntil, vpnService.daysLeft)),
-              const SizedBox(width: 10),
-              Expanded(child: _card("PLUG", "${vpnService.planName} (${vpnService.network})", "Active")),
+              Expanded(
+                child: _infoCard(
+                  icon: Icons.download_done_rounded,
+                  title: 'DATA LEFT',
+                  value: limit > 0
+                      ? '${remaining.toStringAsFixed(2)} GB'
+                      : 'Unavailable',
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _infoCard(
+                  icon: Icons.calendar_month_rounded,
+                  title: 'DAYS LEFT',
+                  value: vpnService.daysLeft,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 18),
-          const Text("FROM THE OWNER", style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w900, fontSize: 12)),
-          const SizedBox(height: 10),
+
+          const SizedBox(height: 14),
+
+          Row(
+            children: [
+              Expanded(
+                child: _infoCard(
+                  icon: Icons.wifi_rounded,
+                  title: 'NETWORK',
+                  value: vpnService.network.isEmpty
+                      ? 'Not set'
+                      : vpnService.network,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _infoCard(
+                  icon: Icons.workspace_premium_outlined,
+                  title: 'PLAN',
+                  value: vpnService.planName.isEmpty
+                      ? 'Not set'
+                      : vpnService.planName,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(17),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.event_available_rounded,
+                      color: AppColors.brandBlue,
+                    ),
+                    SizedBox(width: 9),
+                    Text(
+                      'SUBSCRIPTION DETAILS',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 15),
+                _detailRow(
+                  'Expiry date',
+                  vpnService.validUntil.isEmpty
+                      ? 'Not available'
+                      : vpnService.validUntil,
+                ),
+                const Divider(height: 22),
+                _detailRow(
+                  'Subscription status',
+                  vpnService.isLinked ? 'Active' : 'Inactive',
+                ),
+                const Divider(height: 22),
+                _detailRow(
+                  'Data used',
+                  '${used.toStringAsFixed(2)} GB',
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 22),
+
+          const Text(
+            'FROM THE OWNER',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              color: AppColors.textMuted,
+              letterSpacing: 1,
+            ),
+          ),
+          const SizedBox(height: 12),
+
           if (vpnService.announcements.isEmpty)
-            const Text("No announcements.", style: TextStyle(color: AppColors.textMuted))
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Row(
+                children: [
+                  Icon(
+                    Icons.campaign_outlined,
+                    color: AppColors.textMuted,
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'There are no announcements at the moment.',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
           else
             ...vpnService.announcements.map(
-              (a) => Container(
+              (announcement) => Container(
+                width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.campaign_outlined, color: AppColors.brandBlue),
+                    const Icon(
+                      Icons.campaign_rounded,
+                      color: AppColors.brandBlue,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text("From The Owner", style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.textDark)),
-                          if (a.body.isNotEmpty) Text(a.body, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-                        ],
+                      child: Text(
+                        announcement.body.isEmpty
+                            ? 'Announcement'
+                            : announcement.body,
+                        style: const TextStyle(
+                          color: AppColors.textDark,
+                          height: 1.5,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
+
+          const SizedBox(height: 20),
+
+          const Center(
+            child: Text(
+              'FS VPN',
+              style: TextStyle(
+                color: AppColors.textMuted,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 2,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
         ],
       ),
     );
   }
 
-  Widget _card(String title, String main, String sub) {
+  Widget _infoCard({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w700, fontSize: 12)),
+          Icon(
+            icon,
+            color: AppColors.brandBlue,
+            size: 22,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w800,
+              fontSize: 11,
+            ),
+          ),
           const SizedBox(height: 6),
-          Text(main, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: AppColors.textDark)),
-          Text(sub, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+          Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.textDark,
+              fontWeight: FontWeight.w900,
+              fontSize: 15,
+            ),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _detailRow(String title, String value) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 13,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              color: AppColors.textDark,
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
