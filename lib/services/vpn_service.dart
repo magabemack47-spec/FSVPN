@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_vless/flutter_vless.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'device_service.dart';
 
 class Announcement {
@@ -44,6 +46,9 @@ class VpnService {
   static const String adminWhatsApp = "https://wa.me/27622686991";
   static const String adminTelegram = "https://t.me/FourSeven4d7";
   static const String panelApiUrl = "https://fsvpn.vercel.app";
+  static const String updateApkUrl =
+      "https://github.com/magabemack47-spec/FSVPN/releases/download/v1.0.1/app-release.apk";
+  static const int updateVersionCode = 2;
 
   Timer? _refreshTimer;
   Timer? _heartbeatTimer;
@@ -281,5 +286,26 @@ class VpnService {
     } catch (_) {
       return false;
     }
+  }
+
+  Future<Map<String, dynamic>?> checkForUpdate() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final currentCode = int.tryParse(info.buildNumber) ?? 1;
+      if (updateVersionCode > currentCode) {
+        return {
+          "latest": updateVersionCode,
+          "url": updateApkUrl,
+          "notes": "New FS VPN update available"
+        };
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> openUpdateUrl(String url) async {
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 }
