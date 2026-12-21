@@ -501,6 +501,9 @@ function isPublicIP(ip) {
   }
 
   return false;
+}  }
+
+  return false;
 }
 
 async function checkServerLatency(server) {
@@ -997,9 +1000,7 @@ app.put('/api/admin/clients/:id', adminAuth, async (req, res) => {
 
     const used = data_used_gb === undefined
       ? Number(row.data_used_gb)
-      : Number(data_used_gb);
-
-    if (
+      : Number(data_used_gb);    if (
       !Number.isInteger(days) || days < 0 || days > 3650 ||
       !Number.isFinite(limit) || limit < 0 ||
       !Number.isFinite(used) || used < 0
@@ -1448,44 +1449,49 @@ app.get('/api/client/announcements', async (req, res) => {
   }
 });
 
+// Heartbeat updates last-seen only.
+// Traffic usage must come from a trusted VPN server-side counter,
+// not values submitted by the client app.
 app.post('/api/client/heartbeat', async (req, res) => {
   try {
     const deviceId = String(req.body.device_id || '');
 
     if (!validDeviceId(deviceId)) {
-      return res.status(400).json({ error: 'Valid device_id required' });
+      return res.status(400).json({
+        error: 'Valid device_id required'
+      });
     }
 
     const result = await db.execute({
-      sql: 'SELECT * FROM clients WHERE device_id=?',
+      sql: 'SELECT id,status FROM clients WHERE device_id=?',
       args: [deviceId]
     });
+
     const row = result.rows[0];
 
-    if (!row) return res.json({ ok: true });
-
-    const download = positiveNumber(req.body.down_mb);
-    const upload = positiveNumber(req.body.up_mb);
-    const usedGB = (download + upload) / 1024;
-
-    let status = row.status;
-
-    if (
-      Number(row.data_limit_gb) > 0 &&
-      Number(row.data_used_gb) + usedGB >= Number(row.data_limit_gb)
-    ) {
-      status = 'expired';
+    if (!row) {
+      return res.status(404).json({
+        error: 'Device not registered'
+      });
     }
 
     await db.execute({
-      sql: `UPDATE clients SET data_used_gb=data_used_gb+?,
-        last_seen=CURRENT_TIMESTAMP,status=? WHERE id=?`,
-      args: [usedGB, status, row.id]
+      sql: `UPDATE clients
+        SET last_seen=CURRENT_TIMESTAMP
+        WHERE id=?`,
+      args: [row.id]
     });
 
-    res.json({ ok: true });
+    res.json({
+      ok: true,
+      message: 'Heartbeat received'
+    });
   } catch (error) {
-    res.status(500).json({ error: 'Heartbeat failed' });
+    console.error('Heartbeat failed:', error.message);
+
+    res.status(500).json({
+      error: 'Heartbeat failed'
+    });
   }
 });
 
