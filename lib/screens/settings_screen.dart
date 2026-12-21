@@ -1,7 +1,6 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../theme/app_colors.dart';
 import '../services/vpn_service.dart';
@@ -21,12 +20,15 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   String _deviceId = 'Loading...';
+  String _appVersion = 'Loading...';
   bool _loadingDevice = true;
+  bool _checkingUpdates = false;
 
   @override
   void initState() {
     super.initState();
     _loadDeviceId();
+    _loadAppVersion();
   }
 
   Future<void> _loadDeviceId() async {
@@ -49,9 +51,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+
+      if (!mounted) return;
+
+      setState(() {
+        _appVersion = '${info.version} (${info.buildNumber})';
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _appVersion = 'Version unavailable';
+      });
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.deepBlue,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   Future<void> _copyDeviceId() async {
     if (_deviceId == 'Loading...' ||
         _deviceId == 'Unable to load Device ID') {
+      _showMessage('Device ID is not available.');
       return;
     }
 
@@ -59,14 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ClipboardData(text: _deviceId),
     );
 
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Device ID copied'),
-        backgroundColor: AppColors.deepBlue,
-      ),
-    );
+    _showMessage('Device ID copied successfully.');
   }
 
   void _showDialog(String title, String body) {
@@ -84,11 +110,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             color: AppColors.textDark,
           ),
         ),
-        content: Text(
-          body,
-          style: const TextStyle(
-            color: AppColors.textMuted,
-            height: 1.5,
+        content: SingleChildScrollView(
+          child: Text(
+            body,
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              height: 1.5,
+            ),
           ),
         ),
         actions: [
@@ -101,43 +129,174 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _openAndroidSetting(
-    String action,
-    String title,
-    String message,
-  ) async {
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdates) return;
+
+    setState(() {
+      _checkingUpdates = true;
+    });
+
     try {
-      final uri = Uri.parse(action);
+      final update = await widget.vpnService.checkForUpdate();
 
-      final opened = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
+      if (!mounted) return;
 
-      if (!opened && mounted) {
-        _showDialog(title, message);
+      if (update == null) {
+        _showMessage(
+          'No update was found, or the update service is unavailable. '
+          'Check your internet connection and try again.',
+        );
+        return;
       }
-    } catch (_) {
+
+      _showUpdateDialog(update);
+    } catch (error) {
       if (mounted) {
-        _showDialog(title, message);
+        _showMessage('Update check failed: $error');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _checkingUpdates = false;
+        });
       }
     }
+  }
+
+  void _showUpdateDialog(Map<String, dynamic> update) {
+    final version =
+        update['latest_version']?.toString() ?? 'Unknown';
+
+    final build =
+        update['latest_build']?.toString() ?? '';
+
+    final notes =
+        update['release_notes']?.toString() ?? '';
+
+    final apkUrl =
+        update['apk_url']?.toString() ?? '';
+
+    final required = update['update_required'] == true;
+
+    showDialog(
+      context: context,
+      barrierDismissible: !required,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          required ? 'UPDATE REQUIRED' : 'UPDATE AVAILABLE',
+          style: const TextStyle(
+            color: AppColors.deepBlue,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'FS VPN $version',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.textDark,
+                ),
+              ),
+              if (build.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(
+                  'Build $build',
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 15),
+              const Text(
+                'RELEASE NOTES',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                notes.isEmpty ? 'No release notes provided.' : notes,
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  height: 1.5,
+                ),
+              ),
+              if (required) ...[
+                const SizedBox(height: 15),
+                const Text(
+                  'This version is below the minimum supported build. '
+                  'Please update to continue using supported features.',
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          if (!required)
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('LATER'),
+            ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.deepBlue,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: apkUrl.isEmpty
+                ? null
+                : () async {
+                    Navigator.pop(dialogContext);
+
+                    try {
+                      await widget.vpnService.openUpdateUrl(apkUrl);
+                    } catch (error) {
+                      _showMessage('Could not open update: $error');
+                    }
+                  },
+            child: const Text('DOWNLOAD UPDATE'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openVpnInformation() {
+    _showDialog(
+      'ANDROID VPN SETTINGS',
+      'Android controls VPN permissions and active VPN connections.\n\n'
+          'To manage FS VPN, open your phone Settings and search for '
+          '"VPN". Select FS VPN to view its connection information.',
+    );
   }
 
   void _openHotspotSettings() {
     _showDialog(
       'HOTSPOT & TETHERING',
-      'Open your Android Hotspot settings to manage tethering. '
-          'Sharing VPN traffic through a hotspot may require '
-          'additional device or server support. FS VPN does not '
-          'claim to enable Root or Proxy tethering automatically.',
+      'Use your Android Settings to manage hotspot and tethering.\n\n'
+          'Sharing VPN traffic through a hotspot depends on Android '
+          'and device support. FS VPN does not claim to enable '
+          'Root or Proxy tethering automatically.',
     );
   }
 
   Widget _sectionTitle(String title) {
     return Padding(
       padding: const EdgeInsets.only(
-        top: 15,
+        top: 18,
         bottom: 10,
       ),
       child: Text(
@@ -150,9 +309,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
-  }
-
-  @override
+  }  @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(18),
@@ -169,7 +326,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 5),
           const Text(
-            'Manage your FS VPN application',
+            'Manage and customize your FS VPN application.',
             style: TextStyle(
               color: AppColors.textMuted,
               fontSize: 13,
@@ -194,16 +351,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _sectionTitle('CONNECTION'),
 
           InkWell(
-            onTap: () => _openAndroidSetting(
-              'android.settings.VPN_SETTINGS',
-              'VPN SETTINGS',
-              'Open Android Settings and find the VPN section.',
-            ),
+            onTap: _openVpnInformation,
             borderRadius: BorderRadius.circular(17),
             child: _tile(
               Icons.shield_outlined,
               'ANDROID VPN SETTINGS',
-              'Manage Android VPN permissions and connections',
+              'View VPN permissions and connection information',
             ),
           ),
 
@@ -213,7 +366,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: _tile(
               Icons.wifi_tethering_rounded,
               'HOTSPOT & TETHERING',
-              'Information about sharing your connection',
+              'Hotspot information and compatibility',
             ),
           ),
 
@@ -247,7 +400,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Connect automatically when supported by the app',
+                        'Save your automatic connection preference',
                         style: TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 12,
@@ -260,10 +413,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: widget.vpnService.autoConnect,
                   activeColor: AppColors.neonGreen,
                   onChanged: (value) async {
-                    await widget.vpnService.setAutoConnect(value);
+                    try {
+                      await widget.vpnService.setAutoConnect(value);
 
-                    if (mounted) {
-                      setState(() {});
+                      if (mounted) {
+                        setState(() {});
+                        _showMessage(
+                          value
+                              ? 'Auto Connect preference enabled.'
+                              : 'Auto Connect preference disabled.',
+                        );
+                      }
+                    } catch (error) {
+                      _showMessage('Could not save setting: $error');
                     }
                   },
                 ),
@@ -278,8 +440,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'PRIVACY INFORMATION',
               'FS VPN uses a device identifier for account activation. '
                   'Connection and account information may be processed '
-                  'by the VPN service and its backend. Avoid sharing '
-                  'your Device ID or account details publicly. '
+                  'by the VPN service and its backend.\n\n'
+                  'Avoid sharing your Device ID or account details publicly. '
                   'Ask the service owner for the complete privacy policy.',
             ),
             borderRadius: BorderRadius.circular(17),
@@ -292,9 +454,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           InkWell(
             onTap: () => _showDialog(
-              'SECURITY',
-              'Keep your application updated. Only install FS VPN '
-                  'updates from the official distribution source. '
+              'SECURITY TIPS',
+              'Keep FS VPN updated.\n\n'
+                  'Only install updates from the official FS VPN '
+                  'distribution source.\n\n'
                   'Never share your account password or private '
                   'activation information.',
             ),
@@ -303,6 +466,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Icons.security_rounded,
               'SECURITY TIPS',
               'Protect your account and device',
+            ),
+          ),
+
+          _sectionTitle('APPLICATION UPDATES'),
+
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(
+                color: AppColors.brandBlue.withOpacity(0.15),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.system_update_rounded,
+                      color: AppColors.brandBlue,
+                      size: 24,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'FS VPN UPDATE CENTER',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Installed version: $_appVersion',
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed:
+                        _checkingUpdates ? null : _checkForUpdates,
+                    icon: _checkingUpdates
+                        ? const SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.refresh_rounded),
+                    label: Text(
+                      _checkingUpdates
+                          ? 'CHECKING...'
+                          : 'CHECK FOR UPDATES',
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.deepBlue,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 13,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
 
@@ -349,6 +590,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     fontWeight: FontWeight.w700,
                     letterSpacing: 2,
                     color: AppColors.textMuted.withOpacity(0.8),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  'Version $_appVersion',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textMuted,
                   ),
                 ),
               ],
