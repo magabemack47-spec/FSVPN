@@ -42,9 +42,7 @@ async function initDb() {
       name TEXT,
       network TEXT DEFAULT 'Telkom',
       host_network TEXT DEFAULT 'Telkom',
-      days INTEGER DEFAULT 7,
-      data_limit_gb REAL DEFAULT 7,
-      price_zar REAL DEFAULT 0,
+      data_limit_gb REAL DEFAULT 0,
       active INTEGER DEFAULT 1,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
@@ -83,13 +81,6 @@ async function initDb() {
       title TEXT,
       body TEXT,
       date TEXT DEFAULT CURRENT_TIMESTAMP
-    )`,
-    `CREATE TABLE IF NOT EXISTS messages (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      device_id TEXT,
-      sender TEXT,
-      text TEXT,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`
   ];
   for (const sql of tables) await db.execute(sql);
@@ -118,12 +109,8 @@ async function initDb() {
 let readyPromise = initDb();
 
 app.use(async (req, res, next) => {
-  try {
-    await readyPromise;
-    next();
-  } catch (e) {
-    res.status(500).json({ error: 'DB init failed: ' + e.message });
-  }
+  try { await readyPromise; next(); }
+  catch (e) { res.status(500).json({ error: 'DB init failed: ' + e.message }); }
 });
 
 function adminAuth(req, res, next) {
@@ -131,11 +118,8 @@ function adminAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     if (payload.role !== 'admin') return res.status(403).json({ error: 'Admin only' });
-    req.admin = payload;
-    next();
-  } catch {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
+    req.admin = payload; next();
+  } catch { return res.status(401).json({ error: 'Unauthorized' }); }
 }
 
 function resellerAuth(req, res, next) {
@@ -143,17 +127,13 @@ function resellerAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     if (payload.role !== 'reseller') return res.status(403).json({ error: 'Reseller only' });
-    req.resellerId = payload.id;
-    next();
-  } catch {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
+    req.resellerId = payload.id; next();
+  } catch { return res.status(401).json({ error: 'Unauthorized' }); }
 }
 
 async function getResellerActive(id) {
   const r = await db.execute({ sql: "SELECT * FROM resellers WHERE id=?", args: [id] });
-  if (r.rows.length === 0) return null;
-  return r.rows[0];
+  return r.rows.length ? r.rows[0] : null;
 }
 
 async function getServerForNetwork(network) {
@@ -171,16 +151,7 @@ function resellerCanSell(reseller, network) {
 }
 
 app.get('/', (req, res) => res.send('FS VPN Panel API is running'));
-app.get('/admin', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
-
-app.post('/api/admin/change-password', adminAuth, async (req, res) => {
-  const { new_password } = req.body;
-  if (!new_password || new_password.length < 4) return res.status(400).json({ error: 'Password too short' });
-  await db.execute({ sql: "UPDATE settings SET value=? WHERE key='admin_hash'", args: [bcrypt.hashSync(new_password, 10)] });
-  res.json({ ok: true });
-});
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
 app.post('/api/admin/login', async (req, res) => {
   const { username, password } = req.body;
@@ -189,8 +160,7 @@ app.post('/api/admin/login', async (req, res) => {
   if (username !== u.rows[0]?.value || !bcrypt.compareSync(password || '', h.rows[0]?.value || '')) {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
-  const token = jwt.sign({ role: 'admin' }, JWT_SECRET, { expiresIn: '30d' });
-  res.json({ token });
+  res.json({ token: jwt.sign({ role: 'admin' }, JWT_SECRET, { expiresIn: '30d' }) });
 });
 
 app.post('/api/reseller/login', async (req, res) => {
@@ -200,8 +170,18 @@ app.post('/api/reseller/login', async (req, res) => {
   const row = r.rows[0];
   if (!bcrypt.compareSync(password || '', row.password_hash)) return res.status(401).json({ error: 'Invalid credentials' });
   if (row.status !== 'active') return res.status(403).json({ error: 'Account blocked/stopped' });
-  const token = jwt.sign({ role: 'reseller', id: row.id }, JWT_SECRET, { expiresIn: '30d' });
-  res.json({ token, reseller_id: row.id, username: row.username });
+  res.json({
+    token: jwt.sign({ role: 'reseller', id: row.id }, JWT_SECRET, { expiresIn: '30d' }),
+    reseller_id: row.id,
+    username: row.username
+  });
+});
+
+app.post('/api/admin/change-password', adminAuth, async (req, res) => {
+  const { new_password } = req.body;
+  if (!new_password || new_password.length < 4) return res.status(400).json({ error: 'Password too short' });
+  await db.execute({ sql: "UPDATE settings SET value=? WHERE key='admin_hash'", args: [bcrypt.hashSync(new_password, 10)] });
+  res.json({ ok: true });
 });
 
 app.get('/api/admin/servers', adminAuth, async (req, res) => {
@@ -240,8 +220,7 @@ app.get('/api/admin/resellers', adminAuth, async (req, res) => {
   const rows = await db.execute(`
     SELECT r.*,
       (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id) AS clients_count,
-      (SELECT COALESCE(SUM(c.data_used_gb),0) FROM clients c WHERE c.reseller_id=r.id) AS total_data_used,
-      (SELECT COALESCE(SUM(h.price_zar),0) FROM history h WHERE h.reseller_id=r.id) AS total_sales
+      (SELECT COALESCE(SUM(c.data_used_gb),0) FROM clients c WHERE c.reseller_id=r.id) AS total_data_used
     FROM resellers r ORDER BY r.id DESC
   `);
   res.json(rows.rows);
@@ -251,16 +230,13 @@ app.post('/api/admin/resellers', adminAuth, async (req, res) => {
   const { username, password, daily_target, monthly_target, allowed_networks } = req.body;
   if (!username || !password) return res.status(400).json({ error: 'username and password required' });
   try {
-    const hash = bcrypt.hashSync(password, 10);
     const r = await db.execute({
       sql: `INSERT INTO resellers (username, password_hash, daily_target, monthly_target, allowed_networks)
             VALUES (?,?,?,?,?)`,
-      args: [username, hash, daily_target ?? 50, monthly_target ?? 600, allowed_networks || 'all']
+      args: [username, bcrypt.hashSync(password, 10), daily_target ?? 50, monthly_target ?? 600, allowed_networks || 'all']
     });
     res.json({ id: Number(r.lastInsertRowid) });
-  } catch (e) {
-    res.status(400).json({ error: e.message });
-  }
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 app.put('/api/admin/resellers/:id', adminAuth, async (req, res) => {
@@ -273,13 +249,7 @@ app.put('/api/admin/resellers/:id', adminAuth, async (req, res) => {
   }
   await db.execute({
     sql: `UPDATE resellers SET daily_target=?, monthly_target=?, status=?, allowed_networks=? WHERE id=?`,
-    args: [
-      daily_target ?? row.daily_target,
-      monthly_target ?? row.monthly_target,
-      status ?? row.status,
-      allowed_networks ?? row.allowed_networks,
-      row.id
-    ]
+    args: [daily_target ?? row.daily_target, monthly_target ?? row.monthly_target, status ?? row.status, allowed_networks ?? row.allowed_networks, row.id]
   });
   res.json({ ok: true });
 });
@@ -296,17 +266,11 @@ app.get('/api/admin/plugs', adminAuth, async (req, res) => {
 });
 
 app.post('/api/admin/plugs', adminAuth, async (req, res) => {
-  const { name, network, host_network, days, data_limit_gb } = req.body;
+  const { name, network, host_network, data_limit_gb } = req.body;
   if (!name) return res.status(400).json({ error: 'name required' });
   const r = await db.execute({
-    sql: "INSERT INTO plugs (name, network, host_network, days, data_limit_gb, price_zar) VALUES (?,?,?,?,?,0)",
-    args: [
-      name,
-      network || 'Telkom',
-      host_network || network || 'Telkom',
-      days ?? 7,
-      data_limit_gb ?? 7
-    ]
+    sql: "INSERT INTO plugs (name, network, host_network, data_limit_gb, price_zar) VALUES (?,?,?,?,0)",
+    args: [name, network || 'Telkom', host_network || network || 'Telkom', data_limit_gb ?? 0]
   });
   res.json({ id: Number(r.lastInsertRowid) });
 });
@@ -315,18 +279,10 @@ app.put('/api/admin/plugs/:id', adminAuth, async (req, res) => {
   const p = await db.execute({ sql: "SELECT * FROM plugs WHERE id=?", args: [req.params.id] });
   if (p.rows.length === 0) return res.status(404).json({ error: 'Not found' });
   const row = p.rows[0];
-  const { name, network, host_network, days, data_limit_gb, active } = req.body;
+  const { name, network, host_network, data_limit_gb, active } = req.body;
   await db.execute({
-    sql: "UPDATE plugs SET name=?, network=?, host_network=?, days=?, data_limit_gb=?, active=? WHERE id=?",
-    args: [
-      name ?? row.name,
-      network ?? row.network,
-      host_network ?? row.host_network,
-      days ?? row.days,
-      data_limit_gb ?? row.data_limit_gb,
-      active ?? row.active,
-      row.id
-    ]
+    sql: "UPDATE plugs SET name=?, network=?, host_network=?, data_limit_gb=?, active=? WHERE id=?",
+    args: [name ?? row.name, network ?? row.network, host_network ?? row.host_network, data_limit_gb ?? row.data_limit_gb, active ?? row.active, row.id]
   });
   res.json({ ok: true });
 });
@@ -346,16 +302,21 @@ app.get('/api/admin/clients', adminAuth, async (req, res) => {
 });
 
 app.post('/api/admin/plug-device', adminAuth, async (req, res) => {
-  const { device_id, plug_id, nickname, data_limit_gb, reseller_id } = req.body;
+  const { device_id, plug_id, nickname, days, data_limit_gb, reseller_id } = req.body;
   if (!device_id || !plug_id) return res.status(400).json({ error: 'device_id and plug_id required' });
   const plugRes = await db.execute({ sql: "SELECT * FROM plugs WHERE id=?", args: [plug_id] });
   if (plugRes.rows.length === 0) return res.status(404).json({ error: 'Plug not found' });
   const plug = plugRes.rows[0];
+
+  const customDays = Number(days ?? 0);
+  if (customDays <= 0) return res.status(400).json({ error: 'days required' });
+
   const limitGB = data_limit_gb !== undefined && data_limit_gb !== null && data_limit_gb !== ""
     ? Number(data_limit_gb)
-    : plug.data_limit_gb;
+    : (plug.data_limit_gb || 0);
+
   const expires = new Date();
-  expires.setDate(expires.getDate() + plug.days);
+  expires.setDate(expires.getDate() + customDays);
   const expiresStr = expires.toISOString();
 
   await db.execute({
@@ -372,7 +333,7 @@ app.post('/api/admin/plug-device', adminAuth, async (req, res) => {
             data_limit_gb=excluded.data_limit_gb,
             expires_at=excluded.expires_at,
             status='active'`,
-    args: [device_id, nickname || '', reseller_id ?? null, plug.id, plug.network || 'Telkom', plug.host_network || plug.network || 'Telkom', plug.name, plug.days, limitGB, expiresStr]
+    args: [device_id, nickname || '', reseller_id ?? null, plug.id, plug.network || 'Telkom', plug.host_network || plug.network || 'Telkom', plug.name, customDays, limitGB, expiresStr]
   });
   res.json({ ok: true });
 });
@@ -446,34 +407,18 @@ app.get('/api/admin/dashboard', adminAuth, async (req, res) => {
   const r = await getResellerActive(req.resellerId);
   if (!r || r.status !== 'active') return res.status(403).json({ error: 'Reseller blocked/stopped' });
   const rows = await db.execute("SELECT * FROM plugs WHERE active=1 ORDER BY id DESC");
-  const allowed = rows.rows.filter(p => resellerCanSell(r, p.network || 'Telkom'));
-  res.json(allowed);
+  res.json(rows.rows.filter(p => resellerCanSell(r, p.network || 'Telkom')));
 });
 
 app.get('/api/reseller/stats', resellerAuth, async (req, res) => {
   const r = await getResellerActive(req.resellerId);
   if (!r || r.status !== 'active') return res.status(403).json({ error: 'Reseller blocked/stopped' });
 
-  const todayCount = await db.execute({
-    sql: "SELECT COUNT(*) AS cnt FROM history WHERE reseller_id=? AND date(created_at)=date('now')",
-    args: [r.id]
-  });
-  const monthCount = await db.execute({
-    sql: "SELECT COUNT(*) AS cnt FROM history WHERE reseller_id=? AND strftime('%Y-%m', created_at)=strftime('%Y-%m','now')",
-    args: [r.id]
-  });
-  const totalCount = await db.execute({
-    sql: "SELECT COUNT(*) AS cnt FROM history WHERE reseller_id=?",
-    args: [r.id]
-  });
-  const clientsCount = await db.execute({
-    sql: "SELECT COUNT(*) AS c FROM clients WHERE reseller_id=?",
-    args: [r.id]
-  });
-  const dataUsed = await db.execute({
-    sql: "SELECT COALESCE(SUM(data_used_gb),0) AS total FROM clients WHERE reseller_id=?",
-    args: [r.id]
-  });
+  const todayCount = await db.execute({ sql: "SELECT COUNT(*) AS cnt FROM history WHERE reseller_id=? AND date(created_at)=date('now')", args: [r.id] });
+  const monthCount = await db.execute({ sql: "SELECT COUNT(*) AS cnt FROM history WHERE reseller_id=? AND strftime('%Y-%m', created_at)=strftime('%Y-%m','now')", args: [r.id] });
+  const totalCount = await db.execute({ sql: "SELECT COUNT(*) AS cnt FROM history WHERE reseller_id=?", args: [r.id] });
+  const clientsCount = await db.execute({ sql: "SELECT COUNT(*) AS c FROM clients WHERE reseller_id=?", args: [r.id] });
+  const dataUsed = await db.execute({ sql: "SELECT COALESCE(SUM(data_used_gb),0) AS total FROM clients WHERE reseller_id=?", args: [r.id] });
 
   res.json({
     today_sold: Number(todayCount.rows[0].cnt),
@@ -499,19 +444,23 @@ app.post('/api/reseller/activate', resellerAuth, async (req, res) => {
   const r = await getResellerActive(req.resellerId);
   if (!r || r.status !== 'active') return res.status(403).json({ error: 'Reseller blocked/stopped' });
 
-  const { device_id, plug_id, nickname } = req.body;
+  const { device_id, plug_id, nickname, days, data_limit_gb } = req.body;
   if (!device_id || !plug_id) return res.status(400).json({ error: 'device_id and plug_id required' });
+
+  const customDays = Number(days ?? 0);
+  if (customDays <= 0) return res.status(400).json({ error: 'days required' });
 
   const plugRes = await db.execute({ sql: "SELECT * FROM plugs WHERE id=? AND active=1", args: [plug_id] });
   if (plugRes.rows.length === 0) return res.status(404).json({ error: 'Plug not found or disabled' });
   const plug = plugRes.rows[0];
+  if (!resellerCanSell(r, plug.network || 'Telkom')) return res.status(403).json({ error: 'Not allowed to sell this network' });
 
-  if (!resellerCanSell(r, plug.network || 'Telkom')) {
-    return res.status(403).json({ error: 'Not allowed to sell this network' });
-  }
+  const limitGB = data_limit_gb !== undefined && data_limit_gb !== null && data_limit_gb !== ""
+    ? Number(data_limit_gb)
+    : (plug.data_limit_gb || 0);
 
   const expires = new Date();
-  expires.setDate(expires.getDate() + plug.days);
+  expires.setDate(expires.getDate() + customDays);
   const expiresStr = expires.toISOString();
 
   await db.execute({
@@ -528,7 +477,7 @@ app.post('/api/reseller/activate', resellerAuth, async (req, res) => {
             data_limit_gb=excluded.data_limit_gb,
             expires_at=excluded.expires_at,
             status='active'`,
-    args: [device_id, nickname || '', r.id, plug.id, plug.network || 'Telkom', plug.host_network || plug.network || 'Telkom', plug.name, plug.days, plug.data_limit_gb, expiresStr]
+    args: [device_id, nickname || '', r.id, plug.id, plug.network || 'Telkom', plug.host_network || plug.network || 'Telkom', plug.name, customDays, limitGB, expiresStr]
   });
 
   await db.execute({
@@ -540,10 +489,7 @@ app.post('/api/reseller/activate', resellerAuth, async (req, res) => {
 });
 
 app.put('/api/reseller/clients/:id', resellerAuth, async (req, res) => {
-  const c = await db.execute({
-    sql: "SELECT * FROM clients WHERE id=? AND reseller_id=?",
-    args: [req.params.id, req.resellerId]
-  });
+  const c = await db.execute({ sql: "SELECT * FROM clients WHERE id=? AND reseller_id=?", args: [req.params.id, req.resellerId] });
   if (c.rows.length === 0) return res.status(404).json({ error: 'Not found' });
   const row = c.rows[0];
   const { status, days_left } = req.body;
@@ -555,18 +501,12 @@ app.put('/api/reseller/clients/:id', resellerAuth, async (req, res) => {
 });
 
 app.delete('/api/reseller/clients/:id', resellerAuth, async (req, res) => {
-  await db.execute({
-    sql: "DELETE FROM clients WHERE id=? AND reseller_id=?",
-    args: [req.params.id, req.resellerId]
-  });
+  await db.execute({ sql: "DELETE FROM clients WHERE id=? AND reseller_id=?", args: [req.params.id, req.resellerId] });
   res.json({ ok: true });
 });
 
 app.get('/api/reseller/history', resellerAuth, async (req, res) => {
-  const rows = await db.execute({
-    sql: "SELECT * FROM history WHERE reseller_id=? ORDER BY id DESC LIMIT 100",
-    args: [req.resellerId]
-  });
+  const rows = await db.execute({ sql: "SELECT * FROM history WHERE reseller_id=? ORDER BY id DESC LIMIT 100", args: [req.resellerId] });
   res.json(rows.rows);
 });
 
@@ -575,8 +515,7 @@ app.get('/api/client/profile', async (req, res) => {
   if (!device_id) return res.status(400).json({ error: 'device_id required' });
 
   const c = await db.execute({
-    sql: `SELECT c.*, r.status AS reseller_status
-          FROM clients c
+    sql: `SELECT c.*, r.status AS reseller_status FROM clients c
           LEFT JOIN resellers r ON r.id = c.reseller_id
           WHERE c.device_id=?`,
     args: [device_id]
@@ -646,16 +585,6 @@ app.post('/api/client/heartbeat', async (req, res) => {
   await db.execute({
     sql: "UPDATE clients SET data_used_gb = data_used_gb + ?, last_seen=CURRENT_TIMESTAMP, status=? WHERE id=?",
     args: [usedGB, newStatus, row.id]
-  });
-  res.json({ ok: true });
-});
-
-app.post('/api/client/message', async (req, res) => {
-  const { device_id, text } = req.body;
-  if (!device_id || !text) return res.status(400).json({ error: 'device_id and text required' });
-  await db.execute({
-    sql: "INSERT INTO messages (device_id, sender, text) VALUES (?, 'client', ?)",
-    args: [device_id, text]
   });
   res.json({ ok: true });
 });
