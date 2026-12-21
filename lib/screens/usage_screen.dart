@@ -69,10 +69,10 @@ class UsageScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 18),
-          const Text("FROM YOUR SELLER", style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w900, fontSize: 12)),
+          const Text("FROM THE OWNER", style: TextStyle(color: AppColors.textMuted, fontWeight: FontWeight.w900, fontSize: 12)),
           const SizedBox(height: 10),
           if (vpnService.announcements.isEmpty)
-            const Text("No announcements yet.", style: TextStyle(color: AppColors.textMuted))
+            const Text("No announcements.", style: TextStyle(color: AppColors.textMuted))
           else
             ...vpnService.announcements.map(
               (a) => Container(
@@ -87,7 +87,7 @@ class UsageScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(a.title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.textDark)),
+                          const Text("From The Owner", style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.textDark)),
                           if (a.body.isNotEmpty) Text(a.body, style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
                         ],
                       ),
