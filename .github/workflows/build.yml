@@ -1,12 +1,15 @@
-
 name: Build FS VPN APK
 
 on:
   push:
+    branches:
+      - main
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -167,9 +170,7 @@ jobs:
 
           app.write_text(content)
           print("Android app label set to FS VPN.")
-          PY
-
-      - name: Generate launcher icons
+          PY      - name: Generate launcher icons
         run: dart run flutter_launcher_icons
 
       - name: Decode release keystore
@@ -199,9 +200,23 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Upload FS VPN APK
+      - name: Prepare release APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk FS-VPN.apk
+          test -s FS-VPN.apk
+
+      - name: Upload FS VPN APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: FS-VPN-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: FS-VPN.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: FS VPN ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: FS-VPN.apk
