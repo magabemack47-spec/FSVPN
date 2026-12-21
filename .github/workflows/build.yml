@@ -76,33 +76,37 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
-          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
-          content = wrapper.read_text()
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              raise SystemExit("AndroidManifest.xml not found")
 
-          lines = content.splitlines()
+          content = manifest.read_text()
+          content = content.replace(
+              'android:label="Flutter App"',
+              'android:label="FS VPN"'
+          )
+          content = content.replace(
+              'android:label="fs_vpn"',
+              'android:label="FS VPN"'
+          )
+
+          if 'android:label="FS VPN"' not in content:
+              content = content.replace(
+                  '<application',
+                  '<application android:label="FS VPN"',
+                  1
+              )
+
+          manifest.write_text(content)
+
+          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          lines = wrapper.read_text().splitlines()
           lines = [
               "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-all.zip"
               if line.startswith("distributionUrl=") else line
               for line in lines
           ]
           wrapper.write_text("\n".join(lines) + "\n")
-
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          if manifest.exists():
-              content = manifest.read_text()
-              content = content.replace(
-                  'android:label="Flutter App"',
-                  'android:label="FS VPN"'
-              )
-              manifest.write_text(content)
-
-          settings = Path("android/settings.gradle")
-          if not settings.exists():
-              settings = Path("android/settings.gradle.kts")
-
-          if settings.exists():
-              print("Gradle plugin settings:")
-              print(settings.read_text())
 
           app = Path("android/app/build.gradle")
           if not app.exists():
@@ -126,11 +130,7 @@ jobs:
               """
 
               if "signingConfigs {" not in content:
-                  content = content.replace(
-                      "android {",
-                      "android {\n" + signing,
-                      1
-                  )
+                  content = content.replace("android {", "android {\n" + signing, 1)
 
               if "signingConfig signingConfigs.release" not in content:
                   content = content.replace(
@@ -142,7 +142,6 @@ jobs:
                   """,
                       1
                   )
-
           else:
               signing = """
               signingConfigs {
@@ -156,11 +155,7 @@ jobs:
               """
 
               if "signingConfigs {" not in content:
-                  content = content.replace(
-                      "android {",
-                      "android {\n" + signing,
-                      1
-                  )
+                  content = content.replace("android {", "android {\n" + signing, 1)
 
               if 'signingConfig = signingConfigs.getByName("release")' not in content:
                   content = content.replace(
@@ -171,7 +166,7 @@ jobs:
                   )
 
           app.write_text(content)
-          print("Android Gradle configuration completed.")
+          print("Android app label set to FS VPN.")
           PY
 
       - name: Generate launcher icons
@@ -188,7 +183,6 @@ jobs:
 
           mkdir -p android/app
           echo "$KEYSTORE_BASE64" | base64 -d > android/app/fsvpn-release.jks
-
           test -s android/app/fsvpn-release.jks
 
       - name: Verify signing secrets
