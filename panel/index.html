@@ -326,13 +326,102 @@ button:disabled{opacity:.55;cursor:not-allowed}
           <button class="btn small secondary" id="refreshClientsBtn">Refresh</button>
         </div>
         <div id="clientsList" class="empty">Loading…</div>
+      </div>      </div>
+    </section>
+
+    <section class="section" id="page-password">
+      <div class="card">
+        <div class="card-title">Administrator password</div>
+        <input id="ap_new" type="password" placeholder="New password (at least 12 characters)">
+        <button class="btn block" id="changePasswordBtn">Change password</button>
       </div>
-    </section>    </button>
-  </div>
-</div>
+    </section>
+
+    <section class="section" id="page-home">
+      <div id="rHome" class="empty">Loading reseller dashboard…</div>
+    </section>
+
+    <section class="section" id="page-myusers">
+      <div class="card">
+        <div class="card-title">Activate or renew customer</div>
+        <input id="u_device" placeholder="Customer Device ID">
+        <input id="u_nick" placeholder="Customer name (optional)">
+        <label for="u_plugs">Choose plugs (you can select more than one)</label>
+        <select id="u_plugs" multiple size="5"></select>
+        <p class="muted small-text">All selected plugs for this customer share the same expiry and data limit.</p>
+        <div class="grid2">
+          <input id="u_days" type="number" min="1" max="3650" placeholder="Days">
+          <input id="u_limit" type="number" min="0" placeholder="Data GB (optional)">
+        </div>
+        <button class="btn block" id="resellerActivateBtn">Activate / renew</button>
+      </div>
+      <div class="card">
+        <div class="row-between"><b class="card-title">My customers</b><button class="btn small secondary" id="refreshResellerClientsBtn">Refresh</button></div>
+        <div id="rUsersList" class="empty">Loading…</div>
+      </div>
+    </section>
+
+    <section class="section" id="page-myhistory">
+      <div class="card">
+        <b class="card-title">My activation history</b>
+        <div id="rHistory" class="empty">Loading…</div>
+      </div>
+    </section>
+  </section>
+</main>
+
+<nav id="bottomNav" class="bottom-nav hidden"></nav>
 
 <script>
-  button.textContent = button.dataset.oldText || button.textContent;
+
+"use strict";
+
+const API = window.location.origin.replace(/\/$/, "");
+const $ = id => document.getElementById(id);
+
+let token = localStorage.getItem("fs_token") || "";
+let role = localStorage.getItem("fs_role") || "";
+let currentUser = localStorage.getItem("fs_username") || "";
+let editingServer = null;
+let editingPlug = null;
+
+const state = {
+  servers: [],
+  resellers: [],
+  plugs: [],
+  clients: [],
+  history: []
+};
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function toast(message, type = "info") {
+  const el = $("toast");
+  if (!el) return;
+  el.textContent = message;
+  el.className = "toast show " + type;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => {
+    el.className = "toast";
+  }, 3500);
+}
+
+function setLoading(button, loading, text) {
+  if (!button) return;
+  button.disabled = loading;
+  if (loading) {
+    button.dataset.oldText = button.textContent;
+    button.textContent = text || "Please wait...";
+  } else {
+    button.textContent = button.dataset.oldText || button.textContent;
   }
 }
 
@@ -583,356 +672,7 @@ async function loadServers() {
 function renderServers() {
   $("serverList").innerHTML = state.servers.length
     ? state.servers.map(server => `
-      <div class="list-card">
-        <div>
-          <strong>${escapeHTML(server.name)}</strong>
-          <small>${escapeHTML(server.network)}</small>
-          <small>${escapeHTML(server.subscription_url || "No subscription URL")}</small>
-          <span class="status ${server.status === "up" ? "good" : "bad"}">
-            ${escapeHTML(server.status)}
-          </span>
-        </div>
-        <div class="card-actions">
-          <button type="button" onclick="editServer(${Number(server.id)})">Edit</button>
-          <button type="button" class="danger" onclick="deleteServer(${Number(server.id)})">Delete</button>
-        </div>
-      </div>
-    `).join("")
-    : "<p>No servers added yet.</p>";
-}
-
-function resetServerForm() {
-  editingServer = null;
-  $("serverFormTitle").textContent = "Add server";
-  $("s_name").value = "";
-  $("s_network").value = "Telkom";
-  $("s_sub").value = "";
-  $("s_status").value = "up";
-  $("saveServerBtn").textContent = "Add server";
-  $("cancelServerBtn").classList.add("hidden");
-}
-
-function editServer(id) {
-  const server = state.servers.find(item => Number(item.id) === Number(id));
-  if (!server) return;
-
-  editingServer = id;
-  $("serverFormTitle").textContent = "Edit server";
-  $("s_name").value = server.name || "";
-  $("s_network").value = server.network || "Telkom";
-  $("s_sub").value = server.subscription_url || "";
-  $("s_status").value = server.status || "up";
-  $("saveServerBtn").textContent = "Save changes";
-  $("cancelServerBtn").classList.remove("hidden");
-
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-async function saveServer() {
-  const button = $("saveServerBtn");
-  const payload = {
-    name: $("s_name").value.trim(),
-    network: $("s_network").value,
-    subscription_url: $("s_sub").value.trim(),
-    status: $("s_status").value
-  };
-
-  if (!payload.name) {
-    toast("Enter a server name.", "error");
-    return;
-  }
-
-  setLoading(button, true, "Saving...");
-
-  try {
-    await api(
-      editingServer
-        ? "/api/admin/servers/" + editingServer
-        : "/api/admin/servers",
-      {
-        method: editingServer ? "PUT" : "POST",
-        body: JSON.stringify(payload)
-      }
-    );
-
-    toast("Server saved.");
-    resetServerForm();
-    await loadServers();
-  } catch (error) {
-    toast(error.message, "error");
-  } finally {
-    setLoading(button, false);
-  }
-}
-
-async function deleteServer(id) {
-  if (!confirm("Delete this server?")) return;
-
-  try {
-    await api("/api/admin/servers/" + id, { method: "DELETE" });
-    toast("Server deleted.");
-    await loadServers();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-async function loadResellers() {
-  try {
-    state.resellers = await api("/api/admin/resellers");
-    renderResellers();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-function renderResellers() {
-  $("resellerList").innerHTML = state.resellers.length
-    ? state.resellers.map(reseller => `
-      <div class="list-card">
-        <div>
-          <strong>${escapeHTML(reseller.username)}</strong>
-          <small>Customers: ${Number(reseller.clients_count || 0)}</small>
-          <small>Networks: ${escapeHTML(reseller.allowed_networks || "all")}</small>
-          <span class="status ${reseller.status === "active" ? "good" : "bad"}">
-            ${escapeHTML(reseller.status)}
-          </span>
-        </div>
-        <div class="card-actions">
-          <button type="button" onclick="editReseller(${Number(reseller.id)})">Edit</button>
-          <button type="button" class="danger" onclick="deleteReseller(${Number(reseller.id)})">Delete</button>
-        </div>
-      </div>
-    `).join("")
-    : "<p>No resellers added yet.</p>";
-}
-
-async function createReseller() {
-  const button = $("createResellerBtn");
-  const payload = {
-    username: $("r_user").value.trim(),
-    password: $("r_pass").value,
-    daily_target: Number($("r_daily").value || 50),
-    monthly_target: Number($("r_month").value || 600),
-    allowed_networks: $("r_networks").value.trim() || "all"
-  };
-
-  if (!payload.username || payload.password.length < 8) {
-    toast("Enter a username and a password of at least 8 characters.", "error");
-    return;
-  }
-
-  setLoading(button, true, "Creating...");
-
-  try {
-    await api("/api/admin/resellers", {
-      method: "POST",
-      body: JSON.stringify(payload)
-    });
-
-    $("r_user").value = "";
-    $("r_pass").value = "";
-    toast("Reseller created.");
-    await loadResellers();
-  } catch (error) {
-    toast(error.message, "error");
-  } finally {
-    setLoading(button, false);
-  }
-}
-
-async function editReseller(id) {
-  const reseller = state.resellers.find(item => Number(item.id) === Number(id));
-  if (!reseller) return;
-
-  const status = prompt("Enter status: active or blocked", reseller.status);
-  if (status === null) return;
-
-  const password = prompt("New password (leave blank to keep current password):", "");
-  if (password === null) return;
-
-  const allowed = prompt(
-    "Allowed networks (use all or enter network names):",
-    reseller.allowed_networks || "all"
-  );
-  if (allowed === null) return;
-
-  try {
-    await api("/api/admin/resellers/" + id, {
-      method: "PUT",
-      body: JSON.stringify({        status: status.trim().toLowerCase(),
-        password,
-        allowed_networks: allowed.trim()
-      })
-    });
-
-    toast("Reseller updated.");
-    await loadResellers();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-async function deleteReseller(id) {
-  if (!confirm("Remove this reseller? Existing customer records will be preserved.")) {
-    return;
-  }
-
-  try {
-    await api("/api/admin/resellers/" + id, { method: "DELETE" });
-    toast("Reseller removed.");
-    await loadResellers();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-async function loadPlugs() {
-  try {
-    state.plugs = await api("/api/admin/plugs");
-    renderPlugs();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-function renderPlugs() {
-  $("plugList").innerHTML = state.plugs.length
-    ? state.plugs.map(plug => `
-      <div class="list-card">
-        <div>
-          <strong>${escapeHTML(plug.name)}</strong>
-          <small>Network: ${escapeHTML(plug.network)}</small>
-          <small>Host: ${escapeHTML(plug.host_network)}</small>
-          <small>Default data limit: ${Number(plug.data_limit_gb || 0)} GB</small>
-          <span class="status ${Number(plug.active) === 1 ? "good" : "bad"}">
-            ${Number(plug.active) === 1 ? "Active" : "Inactive"}
-          </span>
-        </div>
-        <div class="card-actions">
-          <button type="button" onclick="editPlug(${Number(plug.id)})">Edit</button>
-          <button type="button" class="danger" onclick="deletePlug(${Number(plug.id)})">Delete</button>
-        </div>
-      </div>
-    `).join("")
-    : "<p>No plugs created yet.</p>";
-}
-
-function resetPlugForm() {
-  editingPlug = null;
-  $("plugFormTitle").textContent = "Add plug";
-  $("p_name").value = "";
-  $("p_network").value = "Telkom";
-  $("p_host").value = "Telkom";
-  $("p_limit").value = "0";
-  $("savePlugBtn").textContent = "Add plug";
-  $("cancelPlugBtn").classList.add("hidden");
-}
-
-function editPlug(id) {
-  const plug = state.plugs.find(item => Number(item.id) === Number(id));
-  if (!plug) return;
-
-  editingPlug = id;
-  $("plugFormTitle").textContent = "Edit plug";
-  $("p_name").value = plug.name || "";
-  $("p_network").value = plug.network || "Telkom";
-  $("p_host").value = plug.host_network || plug.network || "Telkom";
-  $("p_limit").value = plug.data_limit_gb ?? 0;
-  $("savePlugBtn").textContent = "Save changes";
-  $("cancelPlugBtn").classList.remove("hidden");
-
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-async function savePlug() {
-  const button = $("savePlugBtn");
-  const payload = {
-    name: $("p_name").value.trim(),
-    network: $("p_network").value,
-    host_network: $("p_host").value,
-    data_limit_gb: Number($("p_limit").value || 0)
-  };
-
-  if (!payload.name || !Number.isFinite(payload.data_limit_gb) || payload.data_limit_gb < 0) {
-    toast("Enter a valid plug name and data limit.", "error");
-    return;
-  }
-
-  setLoading(button, true, "Saving...");
-
-  try {
-    if (editingPlug) {
-      const plug = state.plugs.find(item => Number(item.id) === Number(editingPlug));
-      await api("/api/admin/plugs/" + editingPlug, {
-        method: "PUT",
-        body: JSON.stringify({
-          ...payload,
-          active: Number(plug?.active ?? 1) === 1
-        })
-      });
-    } else {
-      await api("/api/admin/plugs", {
-        method: "POST",
-        body: JSON.stringify(payload)
-      });
-    }
-
-    toast("Plug saved.");
-    resetPlugForm();
-    await loadPlugs();
-  } catch (error) {
-    toast(error.message, "error");
-  } finally {
-    setLoading(button, false);
-  }
-}
-
-async function deletePlug(id) {
-  if (!confirm("Delete this plug? Assigned plugs cannot be deleted.")) return;
-
-  try {
-    await api("/api/admin/plugs/" + id, { method: "DELETE" });
-    toast("Plug deleted.");
-    await loadPlugs();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-/* CUSTOMER MANAGEMENT - ADMIN */
-
-function clientPlugNames(client) {
-  if (Array.isArray(client.plugs) && client.plugs.length) {
-    return client.plugs.map(plug =>
-      typeof plug === "string" ? plug : plug.name
-    ).filter(Boolean).join(", ");
-  }
-
-  return client.plan_name || client.plug_name || "Not specified";
-}
-
-async function loadClients() {
-  try {
-    state.clients = await api("/api/admin/clients");
-    renderClients();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-function renderClients() {
-  const search = ($("userSearch")?.value || "").trim().toLowerCase();
-
-  const filtered = state.clients.filter(client => {
-    const text = [
-      client.device_id,
-      client.nickname,
-      client.reseller_username,
-      client.plan_name,
-      client.network,
-      client.status,
-      clientPlugNames(client)
+      <div class="list-card">      clientPlugNames(client)
     ].join(" ").toLowerCase();
 
     return text.includes(search);
@@ -942,29 +682,45 @@ function renderClients() {
     ? filtered.map(client => `
       <div class="list-card">
         <div>
-          <strong>${escapeHTML(client.nickname || "Unnamed customer")}</strong>
-          <small>Device ID: ${escapeHTML(client.device_id)}</small>
+          <strong>${escapeHTML(client.nickname || client.device_id)}</strong>
+          <small>Device: ${escapeHTML(client.device_id)}</small>
           <small>Plugs: ${escapeHTML(clientPlugNames(client))}</small>
-          <small>Network: ${escapeHTML(client.network || "Not specified")}</small>
+          <small>Expires: ${escapeHTML(client.expires_at || "Not set")}</small>
           <small>Reseller: ${escapeHTML(client.reseller_username || "Admin")}</small>
-          <small>Days remaining: ${Number(client.days_left || 0)}</small>
-          <small>Data limit: ${Number(client.data_limit_gb || 0)} GB</small>
-          <small>Data used: ${Number(client.data_used_gb || 0)} GB</small>
           <span class="status ${client.status === "active" ? "good" : "bad"}">
-            ${escapeHTML(client.status)}
+            ${escapeHTML(client.status || "unknown")}
           </span>
         </div>
         <div class="card-actions">
-          <button type="button" onclick="editAdminClient(${Number(client.id)})">Edit</button>
-          <button type="button" class="danger" onclick="deleteAdminClient(${Number(client.id)})">Delete</button>
+          <button type="button" onclick="editClient(${Number(client.id)})">Edit</button>
+          <button type="button" class="danger" onclick="deleteClient(${Number(client.id)})">Delete</button>
         </div>
       </div>
     `).join("")
     : "<p>No matching customers found.</p>";
 }
 
-function selectedPlugIds(selectId) {
-  const select = $(selectId);
+function populatePlugSelects() {
+  const selects = [$("a_plugs"), $("u_plugs")].filter(Boolean);
+
+  selects.forEach(select => {
+    const previous = Array.from(select.selectedOptions).map(option => option.value);
+
+    select.innerHTML = state.plugs
+      .filter(plug => Number(plug.active) === 1)
+      .map(plug => `
+        <option value="${Number(plug.id)}">
+          ${escapeHTML(plug.name)} — ${escapeHTML(plug.network)}
+        </option>
+      `).join("");
+
+    Array.from(select.options).forEach(option => {
+      option.selected = previous.includes(option.value);
+    });
+  });
+}
+
+function selectedPlugIds(select) {
   return Array.from(select.selectedOptions)
     .map(option => Number(option.value))
     .filter(id => Number.isInteger(id) && id > 0);
@@ -972,71 +728,247 @@ function selectedPlugIds(selectId) {
 
 async function activateAdminClient() {
   const button = $("adminActivateBtn");
-  const plugIds = selectedPlugIds("a_plugs");
+  const plugIds = selectedPlugIds($("a_plugs"));
 
   const payload = {
     device_id: $("a_device").value.trim(),
     nickname: $("a_nick").value.trim(),
+    plug_ids: plugIds,
     days: Number($("a_days").value),
     data_limit_gb: Number($("a_limit").value || 0)
   };
 
-  if (!payload.device_id || !plugIds.length) {
-    toast("Enter a Device ID and select at least one plug.", "error");
-    return;
-  }
-
-  if (!Number.isInteger(payload.days) || payload.days < 1 || payload.days > 3650) {
-    toast("Days must be between 1 and 3650.", "error");
-    return;
-  }
-
-  if (!Number.isFinite(payload.data_limit_gb) || payload.data_limit_gb < 0) {
-    toast("Enter a valid data limit.", "error");
+  if (!payload.device_id || !payload.plug_ids.length || !Number.isInteger(payload.days) || payload.days < 1) {
+    toast("Enter a device ID, select at least one plug and enter valid days.", "error");
     return;
   }
 
   setLoading(button, true, "Activating...");
 
   try {
-    const firstPayload = {
-      ...payload,
-      plug_id: plugIds[0]
-    };
-
-    await api("/api/admin/plug-device", {
+    await api("/api/admin/activate", {
       method: "POST",
-      body: JSON.stringify(firstPayload)
+      body: JSON.stringify(payload)
     });
-
-    for (const plugId of plugIds.slice(1)) {
-      await api("/api/admin/add-plug", {
-        method: "POST",
-        body: JSON.stringify({
-          device_id: payload.device_id,
-          plug_id: plugId
-        })
-      });
-    }
 
     $("a_device").value = "";
     $("a_nick").value = "";
     $("a_days").value = "";
     $("a_limit").value = "";
-    $("a_plugs").selectedIndex = -1;
+    Array.from($("a_plugs").options).forEach(option => {
+      option.selected = false;
+    });
 
-    toast("Customer activated with selected plugs.");
+    toast("Customer activated.");
     await loadClients();
   } catch (error) {
     toast(error.message, "error");
-    await loadClients();
   } finally {
     setLoading(button, false);
   }
 }
 
-async function editAdminClient(id) {
+async function editClient(id) {
   const client = state.clients.find(item => Number(item.id) === Number(id));
+  if (!client) return;
+
+  const status = prompt("Enter customer status: active or blocked", client.status || "active");
+  if (status === null) return;
+
+  const daysText = prompt("Set additional days from today (leave blank to keep expiry):", "");
+  if (daysText === null) return;
+
+  const days = daysText.trim() === "" ? null : Number(daysText);
+
+  if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) {
+    toast("Enter a valid number of days.", "error");
+    return;
+  }
+
+  try {
+    await api("/api/admin/clients/" + id, {
+      method: "PUT",
+      body: JSON.stringify({
+        status: status.trim().toLowerCase(),
+        days
+      })
+    });
+
+    toast("Customer updated.");
+    await loadClients();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+async function deleteClient(id) {
+  if (!confirm("Delete this customer subscription?")) return;
+
+  try {
+    await api("/api/admin/clients/" + id, { method: "DELETE" });
+    toast("Customer deleted.");
+    await loadClients();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+/* RESELLER FUNCTIONS */
+
+async function loadResellerHome() {
+  try {
+    const data = await api("/api/reseller/dashboard");
+
+    $("rHome").innerHTML = `
+      <div class="grid2">
+        <div class="stat">
+          <div class="stat-label">My customers</div>
+          <div class="stat-value">${Number(data.total_devices || 0)}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Active customers</div>
+          <div class="stat-value">${Number(data.active || 0)}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Expired customers</div>
+          <div class="stat-value">${Number(data.expired || 0)}</div>
+        </div>
+      </div>
+      <div class="notice" style="margin-top:13px">
+        Welcome, ${escapeHTML(currentUser)}. Manage your customer subscriptions from the Customers section.
+      </div>
+    `;
+  } catch (error) {
+    $("rHome").textContent = error.message;
+  }
+}
+
+async function loadResellerClients() {
+  try {
+    const result = await api("/api/reseller/clients");
+    state.clients = Array.isArray(result) ? result : result.clients || [];
+    renderResellerClients();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+function renderResellerClients() {
+  $("rUsersList").innerHTML = state.clients.length
+    ? state.clients.map(client => `
+      <div class="list-card">
+        <div>
+          <strong>${escapeHTML(client.nickname || client.device_id)}</strong>
+          <small>Device: ${escapeHTML(client.device_id)}</small>
+          <small>Plugs: ${escapeHTML(clientPlugNames(client))}</small>
+          <small>Expires: ${escapeHTML(client.expires_at || "Not set")}</small>
+          <span class="status ${client.status === "active" ? "good" : "bad"}">
+            ${escapeHTML(client.status || "unknown")}
+          </span>
+        </div>
+      </div>
+    `).join("")
+    : "<p>You have no customers yet.</p>";
+}
+
+async function activateResellerClient() {
+  const button = $("resellerActivateBtn");
+  const plugIds = selectedPlugIds($("u_plugs"));
+
+  const payload = {
+    device_id: $("u_device").value.trim(),
+    nickname: $("u_nick").value.trim(),
+    plug_ids: plugIds,
+    days: Number($("u_days").value),
+    data_limit_gb: Number($("u_limit").value || 0)
+  };
+
+  if (!payload.device_id || !payload.plug_ids.length || !Number.isInteger(payload.days) || payload.days < 1) {
+    toast("Enter a device ID, select at least one plug and enter valid days.", "error");
+    return;
+  }
+
+  setLoading(button, true, "Activating...");
+
+  try {
+    await api("/api/reseller/activate", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+
+    $("u_device").value = "";
+    $("u_nick").value = "";
+    $("u_days").value = "";
+    $("u_limit").value = "";
+    Array.from($("u_plugs").options).forEach(option => {
+      option.selected = false;
+    });
+
+    toast("Customer activated.");
+    await loadResellerClients();
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    setLoading(button, false);
+  }
+}
+
+async function loadHistory() {
+  try {
+    const result = await api("/api/admin/history");
+    state.history = Array.isArray(result) ? result : result.history || [];
+    renderHistory();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+function renderHistory() {
+  $("historyList").innerHTML = state.history.length
+    ? state.history.map(item => `
+      <div class="list-card">
+        <div>
+          <strong>${escapeHTML(item.action || item.event || "Activity")}</strong>
+          <small>${escapeHTML(item.username || item.actor || "System")}</small>
+          <small>${escapeHTML(item.details || item.description || "")}</small>
+          <small>${escapeHTML(item.created_at || item.timestamp || "")}</small>
+        </div>
+      </div>
+    `).join("")
+    : "<p>No activity recorded yet.</p>";
+}
+
+async function loadResellerHistory() {
+  try {
+    const result = await api("/api/reseller/history");
+    const history = Array.isArray(result) ? result : result.history || [];
+
+    $("rHistory").innerHTML = history.length
+      ? history.map(item => `
+        <div class="list-card">
+          <div>
+            <strong>${escapeHTML(item.action || item.event || "Activity")}</strong>
+            <small>${escapeHTML(item.device_id || "")}</small>
+            <small>${escapeHTML(item.details || "")}</small>
+            <small>${escapeHTML(item.created_at || item.timestamp || "")}</small>
+          </div>
+        </div>
+      `).join("")
+      : "<p>No activation history yet.</p>";
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}      await loadResellerClients();
+    } catch (error) {
+      toast(error.message, "error");
+      await loadResellerClients();
+    } finally {
+      setLoading(button, false);
+    }
+}
+
+async function editResellerClient(id) {
+  const client = resellerClients.find(item => Number(item.id) === Number(id));
   if (!client) return;
 
   const daysInput = prompt(
@@ -1053,232 +985,62 @@ async function editAdminClient(id) {
     return;
   }
 
-  const statusInput = prompt(
-    "Enter customer status: active, blocked or expired",
-    client.status || "active"
-  );
-
-  if (statusInput === null) return;
-
-  const status = statusInput.trim().toLowerCase();
-
-  if (!["active", "blocked", "expired"].includes(status)) {
-    toast("Invalid customer status.", "error");
-    return;
-  }
-
-  const limitInput = prompt(
-    "Enter the customer's shared data limit in GB:",
-    String(client.data_limit_gb ?? 0)
-  );
-
-  if (limitInput === null) return;
-
-  const limit = Number(limitInput);
-
-  if (!Number.isFinite(limit) || limit < 0) {
-    toast("Enter a valid data limit.", "error");
-    return;
-  }
-
   try {
-    await api("/api/admin/clients/" + id, {
+    await api("/api/reseller/clients/" + id, {
       method: "PUT",
-      body: JSON.stringify({
-        days_left: days,
-        status,
-        data_limit_gb: limit
-      })
+      body: JSON.stringify({ days_left: days })
     });
 
     toast("Customer subscription updated.");
-    await loadClients();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-async function deleteAdminClient(id) {
-  if (!confirm("Permanently delete this customer record?")) return;
-
-  try {
-    await api("/api/admin/clients/" + id, {
-      method: "DELETE"
-    });
-
-    toast("Customer record deleted.");
-    await loadClients();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-/* PLUG SELECTS */
-
-async function fillAdminPlugSelect() {
-  try {
-    state.plugs = await api("/api/admin/plugs");
-
-    const active = state.plugs.filter(plug => Number(plug.active) === 1);
-
-    $("a_plugs").innerHTML = active.map(plug => `
-      <option value="${Number(plug.id)}">
-        ${escapeHTML(plug.name)} - ${escapeHTML(plug.network)}
-      </option>
-    `).join("");
-
-    if (!active.length) {
-      $("a_plugs").innerHTML = '<option value="">No active plugs</option>';
-    }
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-/* RESELLER OVERVIEW */
-
-async function loadResellerHome() {
-  try {
-    const data = await api("/api/reseller/stats");
-
-    const entries = [
-      ["Customers", data.people_plugged ?? 0],
-      ["Sold today", data.today_sold ?? 0],
-      ["Total sold", data.total_sold ?? 0],
-      ["Data used", Number(data.total_data_used || 0).toFixed(2) + " GB"],
-      ["Daily target", data.daily_target ?? 0],
-      ["Monthly target", data.monthly_target ?? 0]
-    ];
-
-    $("rHome").innerHTML = `
-      <div class="stats-grid">
-        ${entries.map(([label, value]) => `
-          <div class="stat-card">
-            <span>${escapeHTML(label)}</span>
-            <strong>${escapeHTML(value)}</strong>
-          </div>
-        `).join("")}
-      </div>
-      <div class="list-card">
-        <strong>Account status</strong>
-        <span class="status ${data.status === "active" ? "good" : "bad"}">
-          ${escapeHTML(data.status || "Unknown")}
-        </span>
-        <small>Allowed networks: ${escapeHTML(data.allowed_networks || "all")}</small>
-      </div>
-    `;
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-/* RESELLER PLUGS */
-
-async function loadResellerPlugs() {
-  try {
-    const plugs = await api("/api/reseller/plugs");
-
-    $("u_plugs").innerHTML = plugs.map(plug => `
-      <option value="${Number(plug.id)}">
-        ${escapeHTML(plug.name)} - ${escapeHTML(plug.network)}
-      </option>
-    `).join("");
-
-    if (!plugs.length) {
-      $("u_plugs").innerHTML = '<option value="">No available plugs</option>';
-    }
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}/* RESELLER CUSTOMERS */
-
-let resellerClients = [];
-
-async function loadResellerClients() {
-  try {
-    resellerClients = await api("/api/reseller/clients");
-    renderResellerClients();
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
-function renderResellerClients() {
-  $("rUsersList").innerHTML = resellerClients.length
-    ? resellerClients.map(client => `
-      <div class="list-card">
-        <div>
-          <strong>${escapeHTML(client.nickname || "Unnamed customer")}</strong>
-          <small>Device ID: ${escapeHTML(client.device_id)}</small>
-          <small>Plugs: ${escapeHTML(clientPlugNames(client))}</small>
-          <small>Network: ${escapeHTML(client.network || "Not specified")}</small>
-          <small>Days remaining: ${Number(client.days_left || 0)}</small>
-          <small>Data limit: ${Number(client.data_limit_gb || 0)} GB</small>
-          <span class="status ${client.status === "active" ? "good" : "bad"}">
-            ${escapeHTML(client.status)}
-          </span>
-        </div>
-        <div class="card-actions">
-          <button type="button" onclick="editResellerClient(${Number(client.id)})">Edit days</button>
-          <button type="button" class="danger" onclick="blockResellerClient(${Number(client.id)})">Block</button>
-        </div>
-      </div>
-    `).join("")
-    : "<p>You have no customers yet.</p>";
-}
-
-async function activateResellerClient() {
-  const button = $("resellerActivateBtn");
-  const plugIds = selectedPlugIds("u_plugs");
-
-  const payload = {
-    device_id: $("u_device").value.trim(),
-    nickname: $("u_nick").value.trim(),
-    days: Number($("u_days").value),
-    data_limit_gb: Number($("u_limit").value || 0)
-  };
-
-  if (!payload.device_id || !plugIds.length) {
-    toast("Enter a Device ID and select at least one plug.", "error");
-    return;
-  }
-
-  if (!Number.isInteger(payload.days) || payload.days < 1 || payload.days > 3650) {
-    toast("Days must be between 1 and 3650.", "error");
-    return;
-  }
-
-  if (!Number.isFinite(payload.data_limit_gb) || payload.data_limit_gb < 0) {
-    toast("Enter a valid data limit.", "error");
-    return;
-  }
-
-  setLoading(button, true, "Activating...");
-
-  try {
-    for (const plugId of plugIds) {
-      await api("/api/reseller/activate", {
-        method: "POST",
-        body: JSON.stringify({
-          ...payload,
-          plug_id: plugId
-        })
-      });
-    }
-
-    $("u_device").value = "";
-    $("u_nick").value = "";
-    $("u_days").value = "";
-    $("u_limit").value = "";
-    $("u_plugs").selectedIndex = -1;
-
-    toast("Customer activated with selected plugs.");
     await loadResellerClients();
     await loadResellerHome();
   } catch (error) {
     toast(error.message, "error");
+  }
+}
+
+async function blockResellerClient(id) {
+  const client = resellerClients.find(item => Number(item.id) === Number(id));
+  if (!client) return;
+
+  if (!confirm("Block this customer's subscription?")) return;
+
+  try {
+    await api("/api/reseller/clients/" + id, {
+      method: "PUT",
+      body: JSON.stringify({ status: "blocked" })
+    });
+
+    toast("Customer blocked.");
     await loadResellerClients();
-  } finally {
+    await loadResellerHome();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+/* RESELLER HISTORY */
+
+async function loadResellerHistory() {
+  try {
+    const history = await api("/api/reseller/history");
+
+    $("rHistoryList").innerHTML = history.length
+      ? history.map(item => `
+        <div class="list-card">
+          <div>
+            <strong>${escapeHTML(item.nickname || item.device_id || "Customer")}</strong>
+            <small>Plugs: ${escapeHTML(item.plug_names || item.plug_name || "Not specified")}</small>
+            <small>Amount: ${escapeHTML(item.amount ?? "N/A")}</small>
+            <small>Date: ${escapeHTML(item.created_at || "Unknown")}</small>
+          </div>
+        </div>
+      `).join("")
+      : "<p>No sales history yet.</p>";
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}  } finally {
     setLoading(button, false);
   }
 }
