@@ -1,84 +1,171 @@
+
 name: Build FS VPN APK
-on: [push, workflow_dispatch]
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: zulu
           java-version: '17'
 
-      - uses: subosito/flutter-action@v2
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.35.0'
           channel: stable
+          cache: true
 
-      - run: flutter pub get
+      - name: Install Flutter dependencies
+        run: flutter pub get
 
-      - name: Fix icon.png format
+      - name: Prepare app icon
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick
           mkdir -p assets
+
           SRC=""
-          if [ -s icon.png ]; then SRC="icon.png"
-          elif [ -s assets/icon.png ]; then SRC="assets/icon.png"
-          elif [ -s assets/icon.jpg ]; then SRC="assets/icon.jpg"
-          elif [ -s assets/icon.webp ]; then SRC="assets/icon.webp"
+          if [ -s icon.png ]; then
+            SRC="icon.png"
+          elif [ -s assets/icon.png ]; then
+            SRC="assets/icon.png"
+          elif [ -s assets/icon.jpg ]; then
+            SRC="assets/icon.jpg"
+          elif [ -s assets/icon.webp ]; then
+            SRC="assets/icon.webp"
           fi
+
           if [ -n "$SRC" ]; then
-            convert "$SRC" -resize 1024x1024 assets/icon.png || cp "$SRC" assets/icon.png
+            convert "$SRC" -resize 1024x1024 \
+              -background "#071936" -gravity center \
+              -extent 1024x1024 PNG32:assets/icon.png
           else
-            convert -size 1024x1024 xc:"#071936" -fill "#00E676" -gravity center -pointsize 180 -annotate +0+0 "FS VPN" assets/icon.png
+            convert -size 1024x1024 xc:"#071936" \
+              -fill "#00E676" -gravity center \
+              -pointsize 150 -annotate +0+0 "FS VPN" \
+              assets/icon.png
           fi
-          file assets/icon.png
 
-      - run: |
-          rm -rf android
-          flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
-          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-all.zip|g' android/gradle/wrapper/gradle-wrapper.properties
-
-      - run: dart run flutter_vless:setup --platform android --vpn
-
-      - name: Patch AGP 8.9.1, Kotlin 2.1.0, label and signing
+      - name: Generate Android project
         run: |
-          python3 - << 'PY'
+          rm -rf android
+          flutter create \
+            --platforms=android \
+            --project-name=fs_vpn \
+            --org=com.fourseven .
+
+      - name: Configure VPN plugin
+        run: dart run flutter_vless:setup --platform android --vpn
+
+      - name: Configure Android Gradle and signing
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          python3 - <<'PY'
           from pathlib import Path
           import re
 
-          settings = Path("android/settings.gradle")
-          if not settings.exists():
-              settings = Path("android/settings.gradle.kts")
+          # Set Gradle wrapper version.
+          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          content = wrapper.read_text()
+          content = re.sub(
+              r"distributionUrl=.*",
+              "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-all.zip",
+              content
+          )
+          wrapper.write_text(content)
 
-          if settings.exists():
-              t = settings.read_text()
-              if settings.suffix == ".kts":
-                  t = re.sub(r'id\("com\.android\.application"\)\s+version\s+"[^"]+"', 'id("com.android.application") version "8.9.1"', t)
-                  t = re.sub(r'id\("org\.jetbrains\.kotlin\.android"\)\s+version\s+"[^"]+"', 'id("org.jetbrains.kotlin.android") version "2.1.0"', t)
-              else:
-                  t = re.sub(r'id\s+"com\.android\.application"\s+version\s+"[^"]+"', 'id "com.android.application" version "8.9.1"', t)
-                  t = re.sub(r'id\s+"org\.jetbrains\.kotlin\.android"\s+version\s+"[^"]+"', 'id "org.jetbrains.kotlin.android" version "2.1.0"', t)
-              settings.write_text(t)
+          # Set Android Gradle Plugin and Kotlin versions.
+          settings_files = [
+              Path("android/settings.gradle"),
+              Path("android/settings.gradle.kts")
+          ]
 
-          m = Path("android/app/src/main/AndroidManifest.xml")
-          if m.exists():
-              mt = m.read_text()
-              mt = re.sub(r'android:label="[^"]*"', 'android:label="FS VPN"', mt)
-              m.write_text(mt)
+          for settings in settings_files:
+              if not settings.exists():
+                  continue
 
-          app = Path("android/app/build.gradle")
-          kts = False
+              content = settings.read_text()
+
+              content = re.sub(
+                  r'(id\s*\\(?["\']com\.android\.application["\']\\)?\s+version\s+["\'])[^"\']+',
+                  r'\g<1>8.9.1',
+                  content
+              )
+
+              content = re.sub(
+                  r'(id\s*\\(?["\']org\.jetbrains\.kotlin\.android["\']\\)?\s+version\s+["\'])[^"\']+',
+                  r'\g<1>2.1.0',
+                  content
+              )
+
+              settings.write_text(content)
+
+          # Set app label and release signing.
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              content = manifest.read_text()
+              content = re.sub(
+                  r'android:label="[^"]*"',
+                  'android:label="FS VPN"',
+                  content
+              )
+              manifest.write_text(content)
+
+          groovy = Path("android/app/build.gradle")
+          kotlin = Path("android/app/build.gradle.kts")
+
+          app = groovy if groovy.exists() else kotlin
           if not app.exists():
-              app = Path("android/app/build.gradle.kts")
-              kts = True
+              raise SystemExit("ERROR: Android app Gradle file not found")
 
-          if app.exists():
-              at = app.read_text()
-              if "fsvpn-release.jks" not in at:
-                  if kts:
-                      signing_block = '''android {
+          content = app.read_text()
+
+          if groovy.exists():
+              if "signingConfigs {" not in content:
+                  content = content.replace(
+                      "android {",
+                      """android {
+              signingConfigs {
+                  release {
+                      storeFile file("fsvpn-release.jks")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }
+          """,
+                      1
+                  )
+
+              content = re.sub(
+                  r'(buildTypes\s*\{\s*release\s*\{)',
+                  r'\1\n            signingConfig signingConfigs.release',
+                  content,
+                  count=1
+              )
+
+          else:
+              if "signingConfigs {" not in content:
+                  content = content.replace(
+                      "android {",
+                      """android {
               signingConfigs {
                   create("release") {
                       storeFile = file("fsvpn-release.jks")
@@ -87,46 +174,57 @@ jobs:
                       keyPassword = System.getenv("KEY_PASSWORD")
                   }
               }
-              buildTypes {
-                  getByName("release") {
-                      signingConfig = signingConfigs.getByName("release")
-                  }
-              }
-          '''
-                      at = at.replace("android {", signing_block, 1)
-                  else:
-                      at = at.replace("buildTypes {", """signingConfigs {
-                  release {
-                      storeFile file("fsvpn-release.jks")
-                      storePassword System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("KEY_ALIAS")
-                      keyPassword System.getenv("KEY_PASSWORD")
-                  }
-              }
-              buildTypes {""", 1)
-                      at = re.sub(r"buildTypes\s*\{\s*release\s*\{", "buildTypes {\n        release {\n            signingConfig signingConfigs.release", at, count=1)
-                  app.write_text(at)
+          """,
+                      1
+                  )
 
-          print("=== settings ===")
-          print(settings.read_text() if settings.exists() else "MISSING")
-          print("=== app build tail ===")
-          print(app.read_text()[-1500:] if app.exists() else "MISSING")
+              content = re.sub(
+                  r'(getByName\("release"\)\s*\{)',
+                  r'\1\n            signingConfig = signingConfigs.getByName("release")',
+                  content,
+                  count=1
+              )
+
+          app.write_text(content)
+
+          print("Android Gradle configuration completed.")
+          print("Gradle: 8.11.1")
+          print("AGP: 8.9.1")
+          print("Kotlin: 2.1.0")
           PY
 
-      - run: dart run flutter_launcher_icons
+      - name: Generate launcher icons
+        run: dart run flutter_launcher_icons
 
-      - name: Decode keystore
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/fsvpn-release.jks
+          test -n "$KEYSTORE_BASE64" || {
+            echo "Missing KEYSTORE_BASE64 secret"
+            exit 1
+          }
+          mkdir -p android/app
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/fsvpn-release.jks
+          test -s android/app/fsvpn-release.jks
 
-      - name: Build Release APK
+      - name: Verify signing secrets
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_PASSWORD"
+          test -n "$KEY_ALIAS"
+          echo "Signing secrets are present."
+
+      - name: Build release APK
         run: flutter build apk --release
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload FS VPN APK
+        uses: actions/upload-artifact@v4
         with:
           name: FS-VPN-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
