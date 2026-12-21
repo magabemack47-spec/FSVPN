@@ -48,7 +48,7 @@ class VpnService {
   static const String panelApiUrl = "https://fsvpn.vercel.app";
   static const String updateApkUrl =
       "https://github.com/magabemack47-spec/FSVPN/releases/download/v1.0.1/app-release.apk";
-  static const int updateVersionCode = 2;
+  static const int updateVersionCode = 3;
 
   Timer? _refreshTimer;
   Timer? _heartbeatTimer;
@@ -248,13 +248,21 @@ class VpnService {
       final res = await http.get(Uri.parse("$panelApiUrl/api/client/announcements"));
       if (res.statusCode == 200) {
         final List list = jsonDecode(res.body);
-        announcements = list
-            .map((a) => Announcement(
-                  title: a["title"] ?? "Announcement",
-                  body: a["body"] ?? "",
-                  date: a["date"] ?? "",
-                ))
-            .toList();
+        final now = DateTime.now();
+        announcements = [];
+        for (final a in list) {
+          final rawDate = (a["date"] ?? "").toString();
+          final dt = DateTime.tryParse(rawDate);
+          if (dt != null) {
+            final ageHours = now.difference(dt).inHours;
+            if (ageHours >= 5) continue;
+          }
+          announcements.add(Announcement(
+            title: "From The Owner",
+            body: a["body"] ?? "",
+            date: rawDate,
+          ));
+        }
       }
     } catch (_) {}
   }
