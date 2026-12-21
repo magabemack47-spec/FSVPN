@@ -1,0 +1,9 @@
+{
+  "app_name": "FS VPN",
+  "latest_version": "1.0.1",
+  "latest_build": 2,
+  "minimum_supported_build": 2,
+  "apk_url": "https://github.com/magabemack47-spec/FSVPN/releases/latest/download/FS-VPN.apk",
+  "release_page": "https://github.com/magabemack47-spec/FSVPN/releases",
+  "release_notes": "Initial public update manifest."
+}
