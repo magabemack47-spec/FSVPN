@@ -1,4 +1,4 @@
-lname: Build FS VPN APK
+name: Build FS VPN APK
 
 on:
   push:
