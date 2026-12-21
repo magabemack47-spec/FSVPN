@@ -402,11 +402,6 @@ app.post('/api/reseller/login', rateLimitLogin, async (req, res) => {
     res.status(500).json({ error: 'Login failed' });
   }
 });
-    });
-  } catch (error) {
-    res.status(500).json({ error: 'Login failed' });
-  }
-});
 
 // PASSWORD MANAGEMENT
 
