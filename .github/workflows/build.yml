@@ -29,7 +29,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install Flutter dependencies
+      - name: Install dependencies
         run: flutter pub get
 
       - name: Prepare app icon
@@ -71,77 +71,50 @@ jobs:
       - name: Configure VPN plugin
         run: dart run flutter_vless:setup --platform android --vpn
 
-      - name: Configure Android Gradle and signing
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      - name: Configure Gradle and Android app
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
-          # Set Gradle wrapper version.
           wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
           content = wrapper.read_text()
-          content = re.sub(
-              r"distributionUrl=.*",
-              "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-all.zip",
-              content
-          )
-          wrapper.write_text(content)
 
-          # Set Android Gradle Plugin and Kotlin versions.
-          settings_files = [
-              Path("android/settings.gradle"),
-              Path("android/settings.gradle.kts")
+          lines = content.splitlines()
+          lines = [
+              "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-all.zip"
+              if line.startswith("distributionUrl=") else line
+              for line in lines
           ]
+          wrapper.write_text("\n".join(lines) + "\n")
 
-          for settings in settings_files:
-              if not settings.exists():
-                  continue
-
-              content = settings.read_text()
-
-              content = re.sub(
-                  r'(id\s*\\(?["\']com\.android\.application["\']\\)?\s+version\s+["\'])[^"\']+',
-                  r'\g<1>8.9.1',
-                  content
-              )
-
-              content = re.sub(
-                  r'(id\s*\\(?["\']org\.jetbrains\.kotlin\.android["\']\\)?\s+version\s+["\'])[^"\']+',
-                  r'\g<1>2.1.0',
-                  content
-              )
-
-              settings.write_text(content)
-
-          # Set app label and release signing.
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           if manifest.exists():
               content = manifest.read_text()
-              content = re.sub(
-                  r'android:label="[^"]*"',
-                  'android:label="FS VPN"',
-                  content
+              content = content.replace(
+                  'android:label="Flutter App"',
+                  'android:label="FS VPN"'
               )
               manifest.write_text(content)
 
-          groovy = Path("android/app/build.gradle")
-          kotlin = Path("android/app/build.gradle.kts")
+          settings = Path("android/settings.gradle")
+          if not settings.exists():
+              settings = Path("android/settings.gradle.kts")
 
-          app = groovy if groovy.exists() else kotlin
+          if settings.exists():
+              print("Gradle plugin settings:")
+              print(settings.read_text())
+
+          app = Path("android/app/build.gradle")
           if not app.exists():
-              raise SystemExit("ERROR: Android app Gradle file not found")
+              app = Path("android/app/build.gradle.kts")
+
+          if not app.exists():
+              raise SystemExit("Android app Gradle file missing")
 
           content = app.read_text()
 
-          if groovy.exists():
-              if "signingConfigs {" not in content:
-                  content = content.replace(
-                      "android {",
-                      """android {
+          if app.name == "build.gradle":
+              signing = """
               signingConfigs {
                   release {
                       storeFile file("fsvpn-release.jks")
@@ -150,22 +123,28 @@ jobs:
                       keyPassword System.getenv("KEY_PASSWORD")
                   }
               }
-          """,
-                      1
-                  )
+              """
 
-              content = re.sub(
-                  r'(buildTypes\s*\{\s*release\s*\{)',
-                  r'\1\n            signingConfig signingConfigs.release',
-                  content,
-                  count=1
-              )
-
-          else:
               if "signingConfigs {" not in content:
                   content = content.replace(
                       "android {",
-                      """android {
+                      "android {\n" + signing,
+                      1
+                  )
+
+              if "signingConfig signingConfigs.release" not in content:
+                  content = content.replace(
+                      "buildTypes {",
+                      """buildTypes {
+                      release {
+                          signingConfig signingConfigs.release
+                      }
+                  """,
+                      1
+                  )
+
+          else:
+              signing = """
               signingConfigs {
                   create("release") {
                       storeFile = file("fsvpn-release.jks")
@@ -174,23 +153,25 @@ jobs:
                       keyPassword = System.getenv("KEY_PASSWORD")
                   }
               }
-          """,
+              """
+
+              if "signingConfigs {" not in content:
+                  content = content.replace(
+                      "android {",
+                      "android {\n" + signing,
                       1
                   )
 
-              content = re.sub(
-                  r'(getByName\("release"\)\s*\{)',
-                  r'\1\n            signingConfig = signingConfigs.getByName("release")',
-                  content,
-                  count=1
-              )
+              if 'signingConfig = signingConfigs.getByName("release")' not in content:
+                  content = content.replace(
+                      'getByName("release") {',
+                      '''getByName("release") {
+                          signingConfig = signingConfigs.getByName("release")''',
+                      1
+                  )
 
           app.write_text(content)
-
           print("Android Gradle configuration completed.")
-          print("Gradle: 8.11.1")
-          print("AGP: 8.9.1")
-          print("Kotlin: 2.1.0")
           PY
 
       - name: Generate launcher icons
@@ -204,8 +185,10 @@ jobs:
             echo "Missing KEYSTORE_BASE64 secret"
             exit 1
           }
+
           mkdir -p android/app
           echo "$KEYSTORE_BASE64" | base64 -d > android/app/fsvpn-release.jks
+
           test -s android/app/fsvpn-release.jks
 
       - name: Verify signing secrets
