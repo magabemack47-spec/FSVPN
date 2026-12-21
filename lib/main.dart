@@ -1,4 +1,6 @@
+
 import 'package:flutter/material.dart';
+
 import 'theme/app_colors.dart';
 import 'services/vpn_service.dart';
 import 'screens/home_screen.dart';
@@ -6,7 +8,10 @@ import 'screens/usage_screen.dart';
 import 'screens/logs_screen.dart';
 import 'screens/settings_screen.dart';
 
-void main() => runApp(const FsVpnApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const FsVpnApp());
+}
 
 class FsVpnApp extends StatelessWidget {
   const FsVpnApp({super.key});
@@ -17,10 +22,39 @@ class FsVpnApp extends StatelessWidget {
       title: 'FS VPN',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        useMaterial3: true,
         brightness: Brightness.light,
         scaffoldBackgroundColor: AppColors.bgLight,
         primaryColor: AppColors.brandBlue,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.brandBlue,
+          brightness: Brightness.light,
+        ),
         fontFamily: 'Roboto',
+        appBarTheme: const AppBarTheme(
+          backgroundColor: AppColors.bgLight,
+          foregroundColor: AppColors.deepBlue,
+          elevation: 0,
+          centerTitle: false,
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: Colors.white,
+          indicatorColor: AppColors.brandBlue.withOpacity(0.14),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
+              fontSize: 11,
+              fontWeight: states.contains(WidgetState.selected)
+                  ? FontWeight.w900
+                  : FontWeight.w600,
+            ),
+          ),
+        ),
+        snackBarTheme: SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
       ),
       home: const MainShell(),
     );
@@ -36,49 +70,14 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
-  final VpnService _vpn = VpnService();
+
+  late final VpnService _vpn;
 
   @override
   void initState() {
     super.initState();
-    _checkUpdate();
-  }
 
-  Future<void> _checkUpdate() async {
-    final update = await _vpn.checkForUpdate();
-    if (update != null && mounted) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Text("New Update Available",
-              style: TextStyle(fontWeight: FontWeight.w900)),
-          content: Text(
-            "Version ${update['latest']} is available.\n\n${update['notes'] ?? ''}",
-            style: const TextStyle(color: AppColors.textDark),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text("LATER"),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.brandBlue,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await _vpn.openUpdateUrl(update['url']);
-              },
-              child: const Text("UPDATE"),
-            ),
-          ],
-        ),
-      );
-    }
+    _vpn = VpnService();
   }
 
   @override
@@ -92,29 +91,52 @@ class _MainShellState extends State<MainShell> {
 
     return Scaffold(
       backgroundColor: AppColors.bgLight,
-      body: SafeArea(child: pages[_index]),
+      body: SafeArea(
+        child: IndexedStack(
+          index: _index,
+          children: pages,
+        ),
+      ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (index) {
+          setState(() => _index = index);
+        },
         indicatorColor: AppColors.brandBlue.withOpacity(0.15),
         destinations: const [
           NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home, color: AppColors.brandBlue),
-              label: 'Home'),
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(
+              Icons.home,
+              color: AppColors.brandBlue,
+            ),
+            label: 'Home',
+          ),
           NavigationDestination(
-              icon: Icon(Icons.bar_chart_outlined),
-              selectedIcon: Icon(Icons.bar_chart, color: AppColors.brandBlue),
-              label: 'Usage'),
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(
+              Icons.bar_chart,
+              color: AppColors.brandBlue,
+            ),
+            label: 'Usage',
+          ),
           NavigationDestination(
-              icon: Icon(Icons.article_outlined),
-              selectedIcon: Icon(Icons.article, color: AppColors.brandBlue),
-              label: 'Logs'),
+            icon: Icon(Icons.article_outlined),
+            selectedIcon: Icon(
+              Icons.article,
+              color: AppColors.brandBlue,
+            ),
+            label: 'Logs',
+          ),
           NavigationDestination(
-              icon: Icon(Icons.tune_outlined),
-              selectedIcon: Icon(Icons.tune, color: AppColors.brandBlue),
-              label: 'Settings'),
+            icon: Icon(Icons.tune_outlined),
+            selectedIcon: Icon(
+              Icons.tune,
+              color: AppColors.brandBlue,
+            ),
+            label: 'Settings',
+          ),
         ],
       ),
     );
