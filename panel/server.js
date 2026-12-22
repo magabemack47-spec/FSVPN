@@ -79,6 +79,7 @@ async function initDb() {
       network TEXT DEFAULT 'all',
       host_network TEXT DEFAULT 'all',
       data_limit_gb REAL DEFAULT 0,
+      config TEXT DEFAULT '',
       active INTEGER DEFAULT 1,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP
     )`,
@@ -127,7 +128,17 @@ async function initDb() {
     )`
   ];
 
-  for (const sql of statements) await run(sql);
+  for (const sql of statements) {
+    await run(sql);
+  }
+
+  try {
+    await run("ALTER TABLE plugs ADD COLUMN config TEXT DEFAULT ''");
+  } catch (e) {
+    if (!String(e.message).toLowerCase().includes('duplicate column')) {
+      throw e;
+    }
+  }
 
   const existing = await run(
     "SELECT value FROM settings WHERE key='admin_hash'"
@@ -138,6 +149,7 @@ async function initDb() {
       "INSERT OR REPLACE INTO settings (key,value) VALUES ('admin_user',?)",
       [ADMIN_USERNAME]
     );
+
     await run(
       "INSERT OR REPLACE INTO settings (key,value) VALUES ('admin_hash',?)",
       [bcrypt.hashSync(ADMIN_PASSWORD, 12)]
@@ -158,26 +170,34 @@ app.use(async (req, res, next) => {
 });
 
 function textValue(v, max = 200) {
-  return typeof v === 'string' && v.trim().length > 0 &&
+  return typeof v === 'string' &&
+    v.trim().length > 0 &&
     v.trim().length <= max;
 }
 
 function deviceValid(v) {
-  return textValue(v, 200) && /^[A-Za-z0-9._:-]+$/.test(v.trim());
+  return textValue(v, 200) &&
+    /^[A-Za-z0-9._:-]+$/.test(v.trim());
 }
 
 function token(req) {
-  return (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  return (req.headers.authorization || '')
+    .replace(/^Bearer\s+/i, '');
 }
 
 function auth(role) {
   return (req, res, next) => {
     try {
       const p = jwt.verify(token(req), JWT_SECRET);
+
       if (p.role !== role) {
         return res.status(403).json({ error: 'Access denied' });
       }
-      if (role === 'reseller') req.resellerId = Number(p.id);
+
+      if (role === 'reseller') {
+        req.resellerId = Number(p.id);
+      }
+
       next();
     } catch {
       res.status(401).json({ error: 'Unauthorized' });
@@ -195,7 +215,10 @@ function expiry(days) {
 }
 
 async function resellerActive(id) {
-  const r = await run('SELECT * FROM resellers WHERE id=?', [id]);
+  const r = await run(
+    'SELECT * FROM resellers WHERE id=?',
+    [id]
+  );
   return r.rows[0] || null;
 }
 
@@ -215,7 +238,9 @@ async function canUsePlug(resellerId, plugId) {
      WHERE reseller_id=? AND plug_id=?`,
     [resellerId, plugId]
   );
-  return r.rows.length > 0 && Number(r.rows[0].allowed) === 1;
+
+  return r.rows.length > 0 &&
+    Number(r.rows[0].allowed) === 1;
 }
 
 async function logAction(resellerId, deviceId, plug, action) {
@@ -244,17 +269,29 @@ app.post('/api/admin/login', async (req, res) => {
   const a = await run(
     "SELECT value FROM settings WHERE key='admin_user'"
   );
+
   const h = await run(
     "SELECT value FROM settings WHERE key='admin_hash'"
   );
 
-  if (u !== a.rows[0]?.value ||
-      !bcrypt.compareSync(p, h.rows[0]?.value || '$2b$12$invalid')) {
-    return res.status(401).json({ error: 'Invalid credentials' });
+  if (
+    u !== a.rows[0]?.value ||
+    !bcrypt.compareSync(
+      p,
+      h.rows[0]?.value || '$2b$12$invalid'
+    )
+  ) {
+    return res.status(401).json({
+      error: 'Invalid credentials'
+    });
   }
 
   res.json({
-    token: jwt.sign({ role: 'admin' }, JWT_SECRET, { expiresIn: '12h' })
+    token: jwt.sign(
+      { role: 'admin' },
+      JWT_SECRET,
+      { expiresIn: '12h' }
+    )
   });
 });
 
@@ -263,14 +300,20 @@ app.post('/api/reseller/login', async (req, res) => {
     'SELECT * FROM resellers WHERE username=?',
     [String(req.body.username || '')]
   );
+
   const row = r.rows[0];
 
-  if (!row || row.status !== 'active' ||
-      !bcrypt.compareSync(
-        String(req.body.password || ''),
-        row.password_hash
-      )) {
-    return res.status(401).json({ error: 'Invalid credentials or blocked account' });
+  if (
+    !row ||
+    row.status !== 'active' ||
+    !bcrypt.compareSync(
+      String(req.body.password || ''),
+      row.password_hash
+    )
+  ) {
+    return res.status(401).json({
+      error: 'Invalid credentials or blocked account'
+    });
   }
 
   res.json({
@@ -286,32 +329,49 @@ app.post('/api/reseller/login', async (req, res) => {
 
 app.post('/api/admin/change-password', admin, async (req, res) => {
   const p = String(req.body.new_password || '');
+
   if (p.length < 12) {
-    return res.status(400).json({ error: 'Password must be 12 characters or longer' });
+    return res.status(400).json({
+      error: 'Password must be 12 characters or longer'
+    });
   }
+
   await run(
     "UPDATE settings SET value=? WHERE key='admin_hash'",
     [bcrypt.hashSync(p, 12)]
   );
+
   res.json({ ok: true });
 });
 
 /* SERVERS */
 
 app.get('/api/admin/servers', admin, async (req, res) => {
-  const r = await run('SELECT * FROM servers ORDER BY id DESC');
+  const r = await run(
+    'SELECT * FROM servers ORDER BY id DESC'
+  );
   res.json(r.rows);
 });
 
 app.post('/api/admin/servers', admin, async (req, res) => {
   const b = req.body;
+
   if (!textValue(b.name, 120)) {
-    return res.status(400).json({ error: 'Server name required' });
+    return res.status(400).json({
+      error: 'Server name required'
+    });
   }
+
   const protocol = protocols.find(
-    p => p.toLowerCase() === String(b.protocol || 'VLESS').toLowerCase()
+    p => p.toLowerCase() ===
+      String(b.protocol || 'VLESS').toLowerCase()
   );
-  if (!protocol) return res.status(400).json({ error: 'Unsupported protocol' });
+
+  if (!protocol) {
+    return res.status(400).json({
+      error: 'Unsupported protocol'
+    });
+  }
 
   const r = await run(
     `INSERT INTO servers
@@ -326,19 +386,38 @@ app.post('/api/admin/servers', admin, async (req, res) => {
       b.status === 'down' ? 'down' : 'up'
     ]
   );
+
   res.json({ id: Number(r.lastInsertRowid) });
 });
 
 app.put('/api/admin/servers/:id', admin, async (req, res) => {
-  const r = await run('SELECT * FROM servers WHERE id=?', [req.params.id]);
+  const r = await run(
+    'SELECT * FROM servers WHERE id=?',
+    [req.params.id]
+  );
+
   const old = r.rows[0];
-  if (!old) return res.status(404).json({ error: 'Server not found' });
+
+  if (!old) {
+    return res.status(404).json({
+      error: 'Server not found'
+    });
+  }
 
   const b = req.body;
+
   const protocol = b.protocol
-    ? protocols.find(p => p.toLowerCase() === String(b.protocol).toLowerCase())
+    ? protocols.find(
+        p => p.toLowerCase() ===
+          String(b.protocol).toLowerCase()
+      )
     : old.protocol;
-  if (!protocol) return res.status(400).json({ error: 'Unsupported protocol' });
+
+  if (!protocol) {
+    return res.status(400).json({
+      error: 'Unsupported protocol'
+    });
+  }
 
   await run(
     `UPDATE servers SET name=?,network=?,protocol=?,config=?,
@@ -353,16 +432,23 @@ app.put('/api/admin/servers/:id', admin, async (req, res) => {
       old.id
     ]
   );
+
   res.json({ ok: true });
 });
 
 app.delete('/api/admin/servers/:id', admin, async (req, res) => {
-  await run('DELETE FROM servers WHERE id=?', [req.params.id]);
+  await run(
+    'DELETE FROM servers WHERE id=?',
+    [req.params.id]
+  );
   res.json({ ok: true });
 });
 
 app.get('/api/admin/servers/health', admin, async (req, res) => {
-  const r = await run('SELECT id,name,status,protocol FROM servers ORDER BY id DESC');
+  const r = await run(
+    'SELECT id,name,status,protocol FROM servers ORDER BY id DESC'
+  );
+
   res.json({
     checked_at: new Date().toISOString(),
     servers: r.rows.map(s => ({
@@ -378,21 +464,30 @@ app.get('/api/admin/servers/health', admin, async (req, res) => {
 app.get('/api/admin/resellers', admin, async (req, res) => {
   const r = await run(`
     SELECT r.*,
-    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id) AS clients_count
+    (SELECT COUNT(*) FROM clients c
+     WHERE c.reseller_id=r.id) AS clients_count
     FROM resellers r ORDER BY r.id DESC
   `);
+
   res.json(r.rows);
 });
 
 app.post('/api/admin/resellers', admin, async (req, res) => {
   const b = req.body;
-  if (!textValue(b.username, 80) || String(b.password || '').length < 8) {
-    return res.status(400).json({ error: 'Username and password (8+ characters) required' });
+
+  if (
+    !textValue(b.username, 80) ||
+    String(b.password || '').length < 8
+  ) {
+    return res.status(400).json({
+      error: 'Username and password (8+ characters) required'
+    });
   }
 
   try {
     const r = await run(
-      `INSERT INTO resellers (username,password_hash,allowed_networks)
+      `INSERT INTO resellers
+       (username,password_hash,allowed_networks)
        VALUES (?,?,?)`,
       [
         b.username.trim(),
@@ -402,51 +497,106 @@ app.post('/api/admin/resellers', admin, async (req, res) => {
     );
 
     const id = Number(r.lastInsertRowid);
-    const plugs = await run('SELECT id FROM plugs WHERE active=1');
+    const plugs = await run(
+      'SELECT id FROM plugs WHERE active=1'
+    );
+
     for (const p of plugs.rows) {
       await run(
-        'INSERT OR IGNORE INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,1)',
+        `INSERT OR IGNORE INTO reseller_plugs
+         (reseller_id,plug_id,allowed)
+         VALUES (?,?,1)`,
         [id, p.id]
       );
     }
+
     res.json({ id });
   } catch {
-    res.status(400).json({ error: 'Could not create reseller; username may exist' });
+    res.status(400).json({
+      error: 'Could not create reseller; username may exist'
+    });
   }
 });
 
 app.put('/api/admin/resellers/:id', admin, async (req, res) => {
-  const r = await run('SELECT * FROM resellers WHERE id=?', [req.params.id]);
+  const r = await run(
+    'SELECT * FROM resellers WHERE id=?',
+    [req.params.id]
+  );
+
   const old = r.rows[0];
-  if (!old) return res.status(404).json({ error: 'Reseller not found' });
+
+  if (!old) {
+    return res.status(404).json({
+      error: 'Reseller not found'
+    });
+  }
 
   const b = req.body;
-  if (b.status && !['active', 'blocked'].includes(b.status)) {
-    return res.status(400).json({ error: 'Invalid reseller status' });
+
+  if (
+    b.status &&
+    !['active', 'blocked'].includes(b.status)
+  ) {
+    return res.status(400).json({
+      error: 'Invalid reseller status'
+    });
+  }
+
+  if (
+    b.password !== undefined &&
+    String(b.password).length < 8
+  ) {
+    return res.status(400).json({
+      error: 'Password must be at least 8 characters'
+    });
   }
 
   await run(
-    'UPDATE resellers SET status=?,allowed_networks=? WHERE id=?',
-    [b.status ?? old.status, b.allowed_networks ?? old.allowed_networks, old.id]
+    `UPDATE resellers
+     SET status=?,allowed_networks=?
+     WHERE id=?`,
+    [
+      b.status ?? old.status,
+      b.allowed_networks ?? old.allowed_networks,
+      old.id
+    ]
   );
 
   if (b.password) {
-    if (String(b.password).length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters' });
-    }
     await run(
       'UPDATE resellers SET password_hash=? WHERE id=?',
-      [bcrypt.hashSync(String(b.password), 12), old.id]
+      [
+        bcrypt.hashSync(String(b.password), 12),
+        old.id
+      ]
     );
   }
+
   res.json({ ok: true });
 });
 
 app.delete('/api/admin/resellers/:id', admin, async (req, res) => {
-  await run('UPDATE clients SET reseller_id=NULL WHERE reseller_id=?', [req.params.id]);
-  await run('UPDATE history SET reseller_id=NULL WHERE reseller_id=?', [req.params.id]);
-  await run('DELETE FROM reseller_plugs WHERE reseller_id=?', [req.params.id]);
-  await run('DELETE FROM resellers WHERE id=?', [req.params.id]);
+  await run(
+    'UPDATE clients SET reseller_id=NULL WHERE reseller_id=?',
+    [req.params.id]
+  );
+
+  await run(
+    'UPDATE history SET reseller_id=NULL WHERE reseller_id=?',
+    [req.params.id]
+  );
+
+  await run(
+    'DELETE FROM reseller_plugs WHERE reseller_id=?',
+    [req.params.id]
+  );
+
+  await run(
+    'DELETE FROM resellers WHERE id=?',
+    [req.params.id]
+  );
+
   res.json({ ok: true });
 });
 
@@ -461,6 +611,7 @@ app.get('/api/admin/resellers/:id/plugs', admin, async (req, res) => {
      ORDER BY p.id DESC`,
     [req.params.id]
   );
+
   res.json(r.rows);
 });
 
@@ -468,7 +619,8 @@ app.put('/api/admin/resellers/:id/plugs/:plugId', admin, async (req, res) => {
   const allowed = req.body.allowed ? 1 : 0;
 
   await run(
-    `INSERT INTO reseller_plugs (reseller_id,plug_id,allowed)
+    `INSERT INTO reseller_plugs
+     (reseller_id,plug_id,allowed)
      VALUES (?,?,?)
      ON CONFLICT(reseller_id,plug_id)
      DO UPDATE SET allowed=excluded.allowed`,
@@ -477,119 +629,129 @@ app.put('/api/admin/resellers/:id/plugs/:plugId', admin, async (req, res) => {
 
   res.json({ ok: true });
 });
-
-/* PLUGS */
+// =========================
+// ADMIN PLUGS
+// =========================
 
 app.get('/api/admin/plugs', admin, async (req, res) => {
-  const r = await run('SELECT * FROM plugs ORDER BY id DESC');
-  res.json(r.rows);
+  const result = await run(
+    `SELECT * FROM plugs ORDER BY id DESC`
+  );
+
+  res.json({ ok: true, plugs: result.rows });
 });
 
 app.post('/api/admin/plugs', admin, async (req, res) => {
-  const b = req.body;
+  const name = textValue(req.body.name);
+  const protocol = textValue(req.body.protocol);
+  const config = textValue(req.body.config);
+  const description = textValue(req.body.description);
 
-  if (!textValue(b.name, 120)) {
-    return res.status(400).json({ error: 'Plug name required' });
+  if (!name || !protocol) {
+    return res.status(400).json({ error: 'Name and protocol are required' });
   }
 
-  const r = await run(
-    `INSERT INTO plugs
-     (name,network,host_network,data_limit_gb,active)
-     VALUES (?,?,?,?,?)`,
-    [
-      b.name.trim(),
-      b.network || 'all',
-      b.host_network || 'all',
-      Math.max(0, Number(b.data_limit_gb) || 0),
-      b.active === false ? 0 : 1
-    ]
+  if (!protocols.includes(protocol)) {
+    return res.status(400).json({ error: 'Invalid protocol' });
+  }
+
+  const result = await run(
+    `INSERT INTO plugs (name, protocol, description, config, active)
+     VALUES (?, ?, ?, ?, 1)`,
+    [name, protocol, description, config]
   );
 
-  const id = Number(r.lastInsertRowid);
-  const resellers = await run('SELECT id FROM resellers');
+  await logAction('admin', 'plug_created', `Created plug ${name}`);
 
-  for (const reseller of resellers.rows) {
-    await run(
-      `INSERT OR IGNORE INTO reseller_plugs
-       (reseller_id,plug_id,allowed) VALUES (?,?,1)`,
-      [reseller.id, id]
-    );
-  }
-
-  res.json({ id });
+  res.json({ ok: true, id: Number(result.lastInsertRowid) });
 });
 
 app.put('/api/admin/plugs/:id', admin, async (req, res) => {
-  const r = await run('SELECT * FROM plugs WHERE id=?', [req.params.id]);
-  const old = r.rows[0];
+  const id = Number(req.params.id);
+  const name = textValue(req.body.name);
+  const protocol = textValue(req.body.protocol);
+  const description = textValue(req.body.description);
+  const config = textValue(req.body.config);
+  const active = req.body.active ? 1 : 0;
 
-  if (!old) return res.status(404).json({ error: 'Plug not found' });
+  if (!id || !name || !protocol) {
+    return res.status(400).json({ error: 'Invalid plug details' });
+  }
 
-  const b = req.body;
+  if (!protocols.includes(protocol)) {
+    return res.status(400).json({ error: 'Invalid protocol' });
+  }
 
   await run(
-    `UPDATE plugs SET name=?,network=?,host_network=?,
-     data_limit_gb=?,active=? WHERE id=?`,
-    [
-      b.name ?? old.name,
-      b.network ?? old.network,
-      b.host_network ?? old.host_network,
-      b.data_limit_gb === undefined
-        ? old.data_limit_gb
-        : Math.max(0, Number(b.data_limit_gb) || 0),
-      b.active === undefined ? old.active : (b.active ? 1 : 0),
-      old.id
-    ]
+    `UPDATE plugs
+     SET name = ?, protocol = ?, description = ?, config = ?, active = ?
+     WHERE id = ?`,
+    [name, protocol, description, config, active, id]
   );
+
+  await logAction('admin', 'plug_updated', `Updated plug ${id}`);
 
   res.json({ ok: true });
 });
 
 app.delete('/api/admin/plugs/:id', admin, async (req, res) => {
-  await run('DELETE FROM client_plugs WHERE plug_id=?', [req.params.id]);
-  await run('DELETE FROM reseller_plugs WHERE plug_id=?', [req.params.id]);
-  await run('UPDATE clients SET plug_id=NULL WHERE plug_id=?', [req.params.id]);
-  await run('DELETE FROM plugs WHERE id=?', [req.params.id]);
+  const id = Number(req.params.id);
+
+  if (!id) {
+    return res.status(400).json({ error: 'Invalid plug ID' });
+  }
+
+  await run(`DELETE FROM client_plugs WHERE plug_id = ?`, [id]);
+  await run(`DELETE FROM reseller_plugs WHERE plug_id = ?`, [id]);
+  await run(`DELETE FROM plugs WHERE id = ?`, [id]);
+
+  await logAction('admin', 'plug_deleted', `Deleted plug ${id}`);
 
   res.json({ ok: true });
 });
 
-/* CLIENT ACTIVATION HELPER */
+
+// =========================
+// CLIENT ACTIVATION HELPER
+// =========================
 
 async function activate({
   deviceId,
-  nickname = '',
+  nickname,
   resellerId = null,
   plugId,
-  days = 30,
-  network = 'all',
-  hostNetwork = 'all',
+  days,
+  network = '',
+  hostNetwork = '',
   allowExisting = false
 }) {
+  deviceId = textValue(deviceId);
+  nickname = textValue(nickname);
+  plugId = Number(plugId);
+  days = Number(days);
+
   if (!deviceValid(deviceId)) {
-    throw new Error('A valid device ID is required');
+    throw new Error('Invalid device ID');
   }
 
-  const daysNumber = Number(days);
-
-  if (!Number.isInteger(daysNumber) || daysNumber < 1 || daysNumber > 3650) {
-    throw new Error('Days must be between 1 and 3650');
+  if (!plugId || !Number.isInteger(days) || days < 1 || days > 365) {
+    throw new Error('Invalid plug or activation period');
   }
 
   const plugResult = await run(
-    'SELECT * FROM plugs WHERE id=? AND active=1',
+    `SELECT * FROM plugs WHERE id = ? AND active = 1`,
     [plugId]
   );
 
   const plug = plugResult.rows[0];
 
-  if (!plug) throw new Error('Plug not found or inactive');
+  if (!plug) {
+    throw new Error('Plug not found or inactive');
+  }
 
-  if (resellerId !== null) {
-    const reseller = await resellerActive(resellerId);
-
-    if (!reseller || reseller.status !== 'active') {
-      throw new Error('Reseller account is blocked or unavailable');
+  if (resellerId) {
+    if (!(await resellerActive(resellerId))) {
+      throw new Error('Reseller account is inactive');
     }
 
     if (!(await canUsePlug(resellerId, plugId))) {
@@ -598,217 +760,166 @@ async function activate({
   }
 
   const existingResult = await run(
-    'SELECT * FROM clients WHERE device_id=?',
-    [deviceId.trim()]
+    `SELECT * FROM clients WHERE device_id = ?`,
+    [deviceId]
   );
 
-  const existing = existingResult.rows[0];
+  let client = existingResult.rows[0];
 
-  if (existing) {
-    if (!allowExisting) {
-      throw new Error('Device is already registered');
-    }
-
-    if (
-      resellerId !== null &&
-      existing.reseller_id !== null &&
-      Number(existing.reseller_id) !== Number(resellerId)
-    ) {
-      throw new Error('This device belongs to another reseller');
-    }
-
-    await run(
-      `INSERT OR IGNORE INTO client_plugs (client_id,plug_id)
-       VALUES (?,?)`,
-      [existing.id, plugId]
-    );
-
-    await run(
-      `UPDATE clients SET
-       reseller_id=COALESCE(reseller_id,?),
-       plug_id=?,nickname=?,network=?,host_network=?,
-       plan_name=?,status='active'
-       WHERE id=?`,
-      [
-        resellerId,
-        plugId,
-        nickname,
-        network,
-        hostNetwork,
-        plug.name,
-        existing.id
-      ]
-    );
-
-    await logAction(resellerId, deviceId, plug, 'Plug added');
-
-    return { id: Number(existing.id), existing: true };
+  if (client && !allowExisting) {
+    throw new Error('This device already has an account');
   }
 
-  const expiresAt = expiry(daysNumber);
+  if (client) {
+    await run(
+      `UPDATE clients
+       SET nickname = ?, network = ?, host_network = ?
+       WHERE id = ?`,
+      [nickname, network, hostNetwork, client.id]
+    );
+  } else {
+    const expiresAt = expiry(days);
 
-  const inserted = await run(
-    `INSERT INTO clients
-     (device_id,nickname,reseller_id,plug_id,network,
-      host_network,plan_name,days_left,data_limit_gb,
-      data_used_gb,expires_at,status)
-     VALUES (?,?,?,?,?,?,?,?,?,0,?,'active')`,
-    [
-      deviceId.trim(),
-      nickname,
-      resellerId,
-      plugId,
-      network,
-      hostNetwork,
-      plug.name,
-      daysNumber,
-      Number(plug.data_limit_gb) || 0,
-      expiresAt
-    ]
-  );
+    const inserted = await run(
+      `INSERT INTO clients
+       (device_id, nickname, reseller_id, expires_at, network, host_network, active)
+       VALUES (?, ?, ?, ?, ?, ?, 1)`,
+      [deviceId, nickname, resellerId, expiresAt, network, hostNetwork]
+    );
 
-  const clientId = Number(inserted.lastInsertRowid);
+    client = {
+      id: Number(inserted.lastInsertRowid),
+      device_id: deviceId
+    };
+  }
 
   await run(
-    'INSERT INTO client_plugs (client_id,plug_id) VALUES (?,?)',
-    [clientId, plugId]
+    `INSERT OR IGNORE INTO client_plugs (client_id, plug_id)
+     VALUES (?, ?)`,
+    [client.id, plugId]
   );
 
-  await logAction(resellerId, deviceId, plug, 'Client activated');
+  await logAction(
+    resellerId ? `reseller:${resellerId}` : 'admin',
+    'client_activated',
+    `Activated device ${deviceId} on plug ${plugId}`
+  );
 
-  return { id: clientId, existing: false };
+  return client;
 }
 
-/* ADMIN CLIENTS */
+
+// =========================
+// ADMIN CLIENTS
+// =========================
 
 app.get('/api/admin/clients', admin, async (req, res) => {
-  const r = await run(
-    `SELECT c.*,r.username AS reseller_username,
-     p.name AS plug_name
+  const result = await run(
+    `SELECT c.*, r.username AS reseller_username
      FROM clients c
-     LEFT JOIN resellers r ON r.id=c.reseller_id
-     LEFT JOIN plugs p ON p.id=c.plug_id
+     LEFT JOIN resellers r ON r.id = c.reseller_id
      ORDER BY c.id DESC`
   );
 
-  res.json(r.rows);
+  res.json({ ok: true, clients: result.rows });
 });
 
 app.post('/api/admin/clients/activate', admin, async (req, res) => {
   try {
-    const result = await activate({
-      deviceId: String(req.body.device_id || ''),
-      nickname: String(req.body.nickname || ''),
-      resellerId: null,
-      plugId: Number(req.body.plug_id),
-      days: Number(req.body.days || 30),
-      network: req.body.network || 'all',
-      hostNetwork: req.body.host_network || 'all'
+    const client = await activate({
+      deviceId: req.body.deviceId,
+      nickname: req.body.nickname,
+      resellerId: req.body.resellerId || null,
+      plugId: req.body.plugId,
+      days: req.body.days,
+      network: req.body.network,
+      hostNetwork: req.body.hostNetwork,
+      allowExisting: false
     });
 
-    res.json(result);
-  } catch (e) {
-    res.status(400).json({ error: e.message });
+    res.json({ ok: true, id: client.id });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
   }
 });
 
 app.post('/api/admin/clients/:id/plugs', admin, async (req, res) => {
-  const clientResult = await run(
-    'SELECT * FROM clients WHERE id=?',
-    [req.params.id]
-  );
+  const clientId = Number(req.params.id);
+  const plugId = Number(req.body.plugId);
 
-  const client = clientResult.rows[0];
-
-  if (!client) return res.status(404).json({ error: 'Client not found' });
-
-  const plugResult = await run(
-    'SELECT * FROM plugs WHERE id=? AND active=1',
-    [req.body.plug_id]
-  );
-
-  const plug = plugResult.rows[0];
-
-  if (!plug) return res.status(404).json({ error: 'Plug not found' });
+  if (!clientId || !plugId) {
+    return res.status(400).json({ error: 'Invalid client or plug ID' });
+  }
 
   await run(
-    'INSERT OR IGNORE INTO client_plugs (client_id,plug_id) VALUES (?,?)',
-    [client.id, plug.id]
+    `INSERT OR IGNORE INTO client_plugs (client_id, plug_id)
+     VALUES (?, ?)`,
+    [clientId, plugId]
   );
 
-  await run(
-    'UPDATE clients SET plug_id=?,plan_name=? WHERE id=?',
-    [plug.id, plug.name, client.id]
-  );
-
-  await logAction(null, client.device_id, plug, 'Admin added plug');
+  await logAction('admin', 'client_plug_added', `Added plug ${plugId} to client ${clientId}`);
 
   res.json({ ok: true });
 });
 
 app.put('/api/admin/clients/:id', admin, async (req, res) => {
-  const r = await run(
-    'SELECT * FROM clients WHERE id=?',
-    [req.params.id]
-  );
+  const id = Number(req.params.id);
 
-  const old = r.rows[0];
-
-  if (!old) return res.status(404).json({ error: 'Client not found' });
-
-  const b = req.body;
-
-  if (b.status && !['active', 'blocked', 'expired'].includes(b.status)) {
-    return res.status(400).json({ error: 'Invalid client status' });
+  if (!id) {
+    return res.status(400).json({ error: 'Invalid client ID' });
   }
 
+  const nickname = textValue(req.body.nickname);
+  const active = req.body.active ? 1 : 0;
+  const network = textValue(req.body.network);
+  const hostNetwork = textValue(req.body.hostNetwork);
+
   await run(
-    `UPDATE clients SET nickname=?,network=?,host_network=?,
-     days_left=?,data_limit_gb=?,data_used_gb=?,status=?
-     WHERE id=?`,
-    [
-      b.nickname ?? old.nickname,
-      b.network ?? old.network,
-      b.host_network ?? old.host_network,
-      b.days_left === undefined ? old.days_left : Math.max(0, Number(b.days_left) || 0),
-      b.data_limit_gb === undefined ? old.data_limit_gb : Math.max(0, Number(b.data_limit_gb) || 0),
-      b.data_used_gb === undefined ? old.data_used_gb : Math.max(0, Number(b.data_used_gb) || 0),
-      b.status ?? old.status,
-      old.id
-    ]
+    `UPDATE clients
+     SET nickname = ?, active = ?, network = ?, host_network = ?
+     WHERE id = ?`,
+    [nickname, active, network, hostNetwork, id]
   );
+
+  await logAction('admin', 'client_updated', `Updated client ${id}`);
 
   res.json({ ok: true });
 });
 
 app.delete('/api/admin/clients/:id', admin, async (req, res) => {
-  const r = await run(
-    'SELECT id FROM clients WHERE id=?',
-    [req.params.id]
-  );
+  const id = Number(req.params.id);
 
-  if (!r.rows.length) {
-    return res.status(404).json({ error: 'Client not found' });
+  if (!id) {
+    return res.status(400).json({ error: 'Invalid client ID' });
   }
 
-  await run('DELETE FROM client_plugs WHERE client_id=?', [req.params.id]);
-  await run('DELETE FROM clients WHERE id=?', [req.params.id]);
+  await run(`DELETE FROM client_plugs WHERE client_id = ?`, [id]);
+  await run(`DELETE FROM clients WHERE id = ?`, [id]);
+
+  await logAction('admin', 'client_deleted', `Deleted client ${id}`);
 
   res.json({ ok: true });
 });
 
-/* DASHBOARD AND HISTORY */
+
+// =========================
+// ADMIN DASHBOARD AND HISTORY
+// =========================
 
 app.get('/api/admin/dashboard', admin, async (req, res) => {
-  const [clients, resellers, plugs, servers] = await Promise.all([
-    run('SELECT COUNT(*) AS total FROM clients'),
-    run('SELECT COUNT(*) AS total FROM resellers'),
-    run('SELECT COUNT(*) AS total FROM plugs'),
-    run('SELECT COUNT(*) AS total FROM servers')
-  ]);
+  const clients = await run(`SELECT COUNT(*) AS total FROM clients`);
+  const activeClients = await run(
+    `SELECT COUNT(*) AS total FROM clients
+     WHERE active = 1 AND expires_at > CURRENT_TIMESTAMP`
+  );
+  const resellers = await run(`SELECT COUNT(*) AS total FROM resellers`);
+  const plugs = await run(`SELECT COUNT(*) AS total FROM plugs`);
+  const servers = await run(`SELECT COUNT(*) AS total FROM servers`);
 
   res.json({
+    ok: true,
     clients: Number(clients.rows[0].total),
+    activeClients: Number(activeClients.rows[0].total),
     resellers: Number(resellers.rows[0].total),
     plugs: Number(plugs.rows[0].total),
     servers: Number(servers.rows[0].total)
@@ -816,263 +927,360 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
 });
 
 app.get('/api/admin/history', admin, async (req, res) => {
-  const r = await run(
-    `SELECT h.*,r.username AS reseller_username
-     FROM history h
-     LEFT JOIN resellers r ON r.id=h.reseller_id
-     ORDER BY h.id DESC LIMIT 500`
+  const result = await run(
+    `SELECT * FROM history ORDER BY id DESC LIMIT 200`
   );
 
-  res.json(r.rows);
+  res.json({ ok: true, history: result.rows });
 });
 
-/* ANNOUNCEMENTS */
+
+// =========================
+// ADMIN ANNOUNCEMENTS
+// =========================
 
 app.get('/api/admin/announcements', admin, async (req, res) => {
-  const r = await run(
-    'SELECT * FROM announcements ORDER BY id DESC'
+  const result = await run(
+    `SELECT * FROM announcements ORDER BY id DESC`
   );
-  res.json(r.rows);
+
+  res.json({ ok: true, announcements: result.rows });
 });
 
 app.post('/api/admin/announcements', admin, async (req, res) => {
-  const title = String(req.body.title || '').trim();
-  const body = String(req.body.body || '').trim();
+  const title = textValue(req.body.title);
+  const message = textValue(req.body.message);
 
-  if (!textValue(title, 150) || !textValue(body, 3000)) {
-    return res.status(400).json({ error: 'Valid title and message required' });
+  if (!title || !message) {
+    return res.status(400).json({ error: 'Title and message are required' });
   }
 
   const result = await run(
-    'INSERT INTO announcements (title,body) VALUES (?,?)',
-    [title, body]
+    `INSERT INTO announcements (title, message, created_at)
+     VALUES (?, ?, CURRENT_TIMESTAMP)`,
+    [title, message]
   );
 
-  res.json({ id: Number(result.lastInsertRowid) });
+  await logAction('admin', 'announcement_created', `Created announcement ${title}`);
+
+  res.json({ ok: true, id: Number(result.lastInsertRowid) });
 });
 
 app.delete('/api/admin/announcements/:id', admin, async (req, res) => {
-  await run('DELETE FROM announcements WHERE id=?', [req.params.id]);
+  const id = Number(req.params.id);
+
+  if (!id) {
+    return res.status(400).json({ error: 'Invalid announcement ID' });
+  }
+
+  await run(`DELETE FROM announcements WHERE id = ?`, [id]);
+
+  await logAction('admin', 'announcement_deleted', `Deleted announcement ${id}`);
+
   res.json({ ok: true });
 });
 
-/* RESELLER ROUTES */
 
-app.use('/api/reseller', resellerAuth, async (req, res, next) => {
+// =========================
+// RESELLER AUTHENTICATION
+// =========================
+
+async function resellerAuth(req, res, next) {
   try {
-    const reseller = await resellerActive(req.resellerId);
+    const header = req.headers.authorization || '';
+    const bearer = header.startsWith('Bearer ')
+      ? header.slice(7)
+      : '';
 
-    if (!reseller || reseller.status !== 'active') {
-      return res.status(403).json({ error: 'Reseller account is blocked' });
+    if (!bearer) {
+      return res.status(401).json({ error: 'Authentication required' });
     }
 
+    const payload = jwt.verify(bearer, JWT_SECRET);
+
+    if (payload.role !== 'reseller' || !payload.id) {
+      return res.status(403).json({ error: 'Reseller access required' });
+    }
+
+    const result = await run(
+      `SELECT * FROM resellers WHERE id = ?`,
+      [payload.id]
+    );
+
+    const reseller = result.rows[0];
+
+    if (!reseller || !reseller.active || !(await resellerActive(reseller.id))) {
+      return res.status(403).json({ error: 'Reseller account inactive' });
+    }
+
+    req.reseller = reseller;
     next();
-  } catch (e) {
-    res.status(500).json({ error: 'Could not verify reseller account' });
+  } catch {
+    res.status(401).json({ error: 'Invalid or expired token' });
   }
-});
+}
+
+app.use('/api/reseller', resellerAuth);
+
+
+// =========================
+// RESELLER ROUTES
+// =========================
 
 app.get('/api/reseller/plugs', async (req, res) => {
-  const r = await run(
-    `SELECT p.* FROM plugs p
-     JOIN reseller_plugs rp ON rp.plug_id=p.id
-     WHERE rp.reseller_id=? AND rp.allowed=1 AND p.active=1
+  const result = await run(
+    `SELECT p.*
+     FROM plugs p
+     INNER JOIN reseller_plugs rp ON rp.plug_id = p.id
+     WHERE rp.reseller_id = ? AND p.active = 1
      ORDER BY p.id DESC`,
-    [req.resellerId]
+    [req.reseller.id]
   );
 
-  res.json(r.rows);
+  res.json({ ok: true, plugs: result.rows });
 });
 
 app.get('/api/reseller/stats', async (req, res) => {
   const clients = await run(
-    'SELECT COUNT(*) AS total FROM clients WHERE reseller_id=?',
-    [req.resellerId]
+    `SELECT COUNT(*) AS total FROM clients WHERE reseller_id = ?`,
+    [req.reseller.id]
   );
 
   const active = await run(
-    `SELECT COUNT(*) AS total FROM clients
-     WHERE reseller_id=? AND status='active'`,
-    [req.resellerId]
+    `SELECT COUNT(*) AS total
+     FROM clients
+     WHERE reseller_id = ? AND active = 1
+       AND expires_at > CURRENT_TIMESTAMP`,
+    [req.reseller.id]
   );
 
   res.json({
+    ok: true,
     clients: Number(clients.rows[0].total),
-    active_clients: Number(active.rows[0].total)
+    activeClients: Number(active.rows[0].total)
   });
 });
 
 app.get('/api/reseller/clients', async (req, res) => {
-  const r = await run(
-    `SELECT c.*,p.name AS plug_name
-     FROM clients c
-     LEFT JOIN plugs p ON p.id=c.plug_id
-     WHERE c.reseller_id=?
-     ORDER BY c.id DESC`,
-    [req.resellerId]
+  const result = await run(
+    `SELECT * FROM clients
+     WHERE reseller_id = ?
+     ORDER BY id DESC`,
+    [req.reseller.id]
   );
 
-  res.json(r.rows);
+  res.json({ ok: true, clients: result.rows });
 });
 
 app.post('/api/reseller/activate', async (req, res) => {
   try {
-    const result = await activate({
-      deviceId: String(req.body.device_id || ''),
-      nickname: String(req.body.nickname || ''),
-      resellerId: req.resellerId,
-      plugId: Number(req.body.plug_id),
-      days: Number(req.body.days || 30),
-      network: req.body.network || 'all',
-      hostNetwork: req.body.host_network || 'all',
-      allowExisting: true
+    const client = await activate({
+      deviceId: req.body.deviceId,
+      nickname: req.body.nickname,
+      resellerId: req.reseller.id,
+      plugId: req.body.plugId,
+      days: req.body.days,
+      network: req.body.network,
+      hostNetwork: req.body.hostNetwork,
+      allowExisting: false
     });
 
-    res.json(result);
-  } catch (e) {
-    res.status(400).json({ error: e.message });
+    res.json({ ok: true, id: client.id });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
   }
 });
 
 app.put('/api/reseller/clients/:id', async (req, res) => {
-  const r = await run(
-    'SELECT * FROM clients WHERE id=? AND reseller_id=?',
-    [req.params.id, req.resellerId]
+  const id = Number(req.params.id);
+
+  if (!id) {
+    return res.status(400).json({ error: 'Invalid client ID' });
+  }
+
+  const existing = await run(
+    `SELECT * FROM clients WHERE id = ? AND reseller_id = ?`,
+    [id, req.reseller.id]
   );
 
-  const client = r.rows[0];
-
-  if (!client) return res.status(404).json({ error: 'Client not found' });
-
-  const nickname = req.body.nickname;
-
-  if (nickname !== undefined && typeof nickname !== 'string') {
-    return res.status(400).json({ error: 'Invalid nickname' });
+  if (!existing.rows[0]) {
+    return res.status(404).json({ error: 'Client not found' });
   }
 
   await run(
-    'UPDATE clients SET nickname=? WHERE id=? AND reseller_id=?',
-    [nickname ?? client.nickname, client.id, req.resellerId]
+    `UPDATE clients SET nickname = ? WHERE id = ?`,
+    [textValue(req.body.nickname), id]
+  );
+
+  await logAction(
+    `reseller:${req.reseller.id}`,
+    'client_updated',
+    `Updated client ${id}`
   );
 
   res.json({ ok: true });
 });
 
 app.delete('/api/reseller/clients/:id', async (req, res) => {
-  const r = await run(
-    'SELECT id FROM clients WHERE id=? AND reseller_id=?',
-    [req.params.id, req.resellerId]
+  const id = Number(req.params.id);
+
+  if (!id) {
+    return res.status(400).json({ error: 'Invalid client ID' });
+  }
+
+  const existing = await run(
+    `SELECT * FROM clients WHERE id = ? AND reseller_id = ?`,
+    [id, req.reseller.id]
   );
 
-  if (!r.rows.length) {
+  if (!existing.rows[0]) {
     return res.status(404).json({ error: 'Client not found' });
   }
 
-  await run('DELETE FROM client_plugs WHERE client_id=?', [req.params.id]);
+  await run(`DELETE FROM client_plugs WHERE client_id = ?`, [id]);
+  await run(`DELETE FROM clients WHERE id = ?`, [id]);
 
-  await run(
-    'DELETE FROM clients WHERE id=? AND reseller_id=?',
-    [req.params.id, req.resellerId]
+  await logAction(
+    `reseller:${req.reseller.id}`,
+    'client_deleted',
+    `Deleted client ${id}`
   );
 
   res.json({ ok: true });
 });
 
 app.get('/api/reseller/history', async (req, res) => {
-  const r = await run(
+  const result = await run(
     `SELECT * FROM history
-     WHERE reseller_id=?
-     ORDER BY id DESC LIMIT 300`,
-    [req.resellerId]
+     WHERE actor = ?
+     ORDER BY id DESC LIMIT 100`,
+    [`reseller:${req.reseller.id}`]
   );
 
-  res.json(r.rows);
+  res.json({ ok: true, history: result.rows });
 });
 
 app.get('/api/reseller/announcements', async (req, res) => {
-  const r = await run(
-    `SELECT * FROM announcements
-     WHERE reseller_id IS NULL OR reseller_id=?
-     ORDER BY id DESC`,
-    [req.resellerId]
+  const result = await run(
+    `SELECT * FROM announcements ORDER BY id DESC LIMIT 100`
   );
 
-  res.json(r.rows);
+  res.json({ ok: true, announcements: result.rows });
 });
 
-/* CLIENT ROUTES */
+
+// =========================
+// CLIENT ROUTES
+// =========================
 
 app.get('/api/client/profile', async (req, res) => {
-  const deviceId = String(req.query.device_id || '');
+  const deviceId = textValue(req.query.deviceId);
 
   if (!deviceValid(deviceId)) {
-    return res.status(400).json({ error: 'Valid device_id required' });
+    return res.status(400).json({ error: 'Invalid device ID' });
   }
 
-  const r = await run(
-    `SELECT c.*,p.name AS plug_name,
-     p.config AS plug_config
+  const result = await run(
+    `SELECT
+       c.id,
+       c.device_id,
+       c.nickname,
+       c.expires_at,
+       c.active,
+       c.network,
+       c.host_network,
+       p.id AS plug_id,
+       p.name AS plug_name,
+       p.protocol AS plug_protocol,
+       p.config AS plug_config
      FROM clients c
-     LEFT JOIN plugs p ON p.id=c.plug_id
-     WHERE c.device_id=?`,
+     LEFT JOIN client_plugs cp ON cp.client_id = c.id
+     LEFT JOIN plugs p ON p.id = cp.plug_id
+     WHERE c.device_id = ?`,
     [deviceId]
   );
 
-  const client = r.rows[0];
+  if (!result.rows.length) {
+    return res.status(404).json({ error: 'Client not found' });
+  }
 
-  if (!client) return res.status(404).json({ error: 'Client not found' });
-
-  const plugList = await getClientPlugs(client.id);
+  const client = result.rows[0];
 
   res.json({
-    device_id: client.device_id,
-    nickname: client.nickname,
-    status: client.status,
-    network: client.network,
-    host_network: client.host_network,
-    plan_name: client.plan_name,
-    days_left: client.days_left,
-    data_limit_gb: client.data_limit_gb,
-    data_used_gb: client.data_used_gb,
-    expires_at: client.expires_at,
-    plug_id: client.plug_id,
-    plugs: plugList,
-    config: client.plug_config || ''
+    ok: true,
+    client: {
+      id: client.id,
+      deviceId: client.device_id,
+      nickname: client.nickname,
+      expiresAt: client.expires_at,
+      active: Boolean(client.active),
+      network: client.network,
+      hostNetwork: client.host_network
+    },
+    plugs: result.rows
+      .filter(row => row.plug_id)
+      .map(row => ({
+        id: row.plug_id,
+        name: row.plug_name,
+        protocol: row.plug_protocol,
+        config: row.plug_config
+      }))
   });
 });
 
 app.get('/api/client/announcements', async (req, res) => {
-  const r = await run(
-    'SELECT id,title,body,date FROM announcements ORDER BY id DESC LIMIT 50'
+  const result = await run(
+    `SELECT * FROM announcements ORDER BY id DESC LIMIT 50`
   );
 
-  res.json(r.rows);
+  res.json({ ok: true, announcements: result.rows });
 });
 
 app.post('/api/client/heartbeat', async (req, res) => {
-  const deviceId = String(req.body.device_id || '');
+  const deviceId = textValue(req.body.deviceId);
 
   if (!deviceValid(deviceId)) {
-    return res.status(400).json({ error: 'Valid device_id required' });
+    return res.status(400).json({ error: 'Invalid device ID' });
   }
 
-  const r = await run(
-    `UPDATE clients SET last_seen=CURRENT_TIMESTAMP
-     WHERE device_id=?`,
+  const result = await run(
+    `SELECT id, active, expires_at
+     FROM clients WHERE device_id = ?`,
     [deviceId]
   );
 
-  res.json({ ok: true, updated: Number(r.rowsAffected) });
+  const client = result.rows[0];
+
+  if (!client) {
+    return res.status(404).json({ error: 'Client not found' });
+  }
+
+  const active =
+    Boolean(client.active) &&
+    new Date(client.expires_at).getTime() > Date.now();
+
+  res.json({
+    ok: true,
+    active,
+    expiresAt: client.expires_at
+  });
 });
 
-/* ERROR HANDLER */
+
+// =========================
+// ERROR HANDLER
+// =========================
 
 app.use((err, req, res, next) => {
   console.error('API error:', err);
 
-  if (res.headersSent) return next(err);
+  if (res.headersSent) {
+    return next(err);
+  }
 
-  res.status(500).json({ error: 'Internal server error' });
+  res.status(500).json({
+    error: 'Internal server error'
+  });
 });
 
 module.exports = app;
