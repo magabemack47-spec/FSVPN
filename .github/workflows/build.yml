@@ -76,40 +76,37 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           if not manifest.exists():
               raise SystemExit("AndroidManifest.xml not found")
 
           content = manifest.read_text()
-          if 'android:label="FS VPN"' not in content:
+
+          if re.search(r'android:label="[^"]*"', content):
+              content = re.sub(
+                  r'android:label="[^"]*"',
+                  'android:label="FS VPN"',
+                  content,
+                  count=1
+              )
+          else:
               content = content.replace(
-                  '<application',
+                  "<application",
                   '<application android:label="FS VPN"',
                   1
               )
-          content = content.replace(
-              'android:label="Flutter App"',
-              'android:label="FS VPN"'
-          )
-          content = content.replace(
-              'android:label="fs_vpn"',
-              'android:label="FS VPN"'
-          )
+
           manifest.write_text(content)
 
-          app = Path("android/app/build.gradle")
-          is_groovy = app.exists()
+          groovy = Path("android/app/build.gradle")
+          kotlin = Path("android/app/build.gradle.kts")
 
-          if not is_groovy:
-              app = Path("android/app/build.gradle.kts")
+          if groovy.exists():
+              app = groovy
+              content = app.read_text()
 
-          if not app.exists():
-              raise SystemExit("Android app Gradle file not found")
-
-          content = app.read_text()
-
-          if is_groovy:
               content = content.replace(
                   "minSdkVersion flutter.minSdkVersion",
                   "minSdkVersion 24"
@@ -119,7 +116,8 @@ jobs:
                   "minSdk 24"
               )
 
-              signing_block = """
+              if "signingConfigs {" not in content:
+                  signing = """
               signingConfigs {
                   release {
                       storeFile file("fsvpn-release.jks")
@@ -130,33 +128,40 @@ jobs:
               }
 
               """
-
-              if "signingConfigs {" not in content:
                   if "buildTypes {" not in content:
                       raise SystemExit("Gradle buildTypes block not found")
+
                   content = content.replace(
                       "buildTypes {",
-                      signing_block + "buildTypes {",
+                      signing + "buildTypes {",
                       1
                   )
 
-              old_signing = "signingConfig signingConfigs.debug"
-              new_signing = "signingConfig signingConfigs.release"
+              if "signingConfig signingConfigs.release" not in content:
+                  if "signingConfig signingConfigs.debug" in content:
+                      content = content.replace(
+                          "signingConfig signingConfigs.debug",
+                          "signingConfig signingConfigs.release",
+                          1
+                      )
+                  else:
+                      content = content.replace(
+                          "release {",
+                          "release {\n            signingConfig signingConfigs.release",
+                          1
+                      )
 
-              if old_signing in content:
-                  content = content.replace(old_signing, new_signing, 1)
-              elif new_signing not in content:
-                  raise SystemExit(
-                      "Could not safely locate Groovy release signing setting"
-                  )
+          elif kotlin.exists():
+              app = kotlin
+              content = app.read_text()
 
-          else:
               content = content.replace(
                   "minSdk = flutter.minSdkVersion",
                   "minSdk = 24"
               )
 
-              signing_block = """
+              if "signingConfigs {" not in content:
+                  signing = """
               signingConfigs {
                   create("release") {
                       storeFile = file("fsvpn-release.jks")
@@ -167,28 +172,32 @@ jobs:
               }
 
               """
-
-              if "signingConfigs {" not in content:
                   if "buildTypes {" not in content:
                       raise SystemExit("Gradle buildTypes block not found")
+
                   content = content.replace(
                       "buildTypes {",
-                      signing_block + "buildTypes {",
+                      signing + "buildTypes {",
                       1
                   )
 
-              old_signing = 'signingConfig = signingConfigs.getByName("debug")'
-              new_signing = 'signingConfig = signingConfigs.getByName("release")'
+              if 'signingConfig = signingConfigs.getByName("release")' not in content:
+                  debug = 'signingConfig = signingConfigs.getByName("debug")'
+                  release = 'signingConfig = signingConfigs.getByName("release")'
 
-              if old_signing in content:
-                  content = content.replace(old_signing, new_signing, 1)
-              elif new_signing not in content:
-                  raise SystemExit(
-                      "Could not safely locate Kotlin release signing setting"
-                  )
+                  if debug in content:
+                      content = content.replace(debug, release, 1)
+                  else:
+                      content = content.replace(
+                          'getByName("release") {',
+                          'getByName("release") {\n            signingConfig = signingConfigs.getByName("release")',
+                          1
+                      )
+          else:
+              raise SystemExit("Android Gradle file not found")
 
           app.write_text(content)
-          print("Android app configuration completed.")
+          print("Android configuration completed.")
           PY
 
       - name: Generate launcher icons
@@ -207,7 +216,7 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > android/app/fsvpn-release.jks
           test -s android/app/fsvpn-release.jks
 
-       - name: Verify signing secrets
+      - name: Verify signing secrets
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
