@@ -207,7 +207,7 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > android/app/fsvpn-release.jks
           test -s android/app/fsvpn-release.jks
 
-      - name: Verify signing secrets
+       - name: Verify signing secrets
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -218,7 +218,7 @@ jobs:
           test -n "$KEY_ALIAS"
           echo "Signing secrets are present."
 
-            - name: Build release APK
+      - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
