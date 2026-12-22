@@ -4,11 +4,11 @@ import 'dart:io';
 
 import 'package:apk_sideload/install_apk.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_vless/flutter_vless.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sing_box/sing_box.dart';
 
 import 'device_service.dart';
 
@@ -25,19 +25,20 @@ class Announcement {
 }
 
 class VpnService {
-  VpnService() {
-    vless = FlutterVless(onStatusChanged: (status) {
-      addLog('VPN engine status: $status');
-    });
-  }
-
-  late final FlutterVless vless;
+  VpnService();
 
   static const String panelApiUrl = 'https://fsvpn.vercel.app';
   static const String adminWhatsApp = 'https://wa.me/27622686991';
   static const String adminTelegram = 'https://t.me/FourSeven4d7';
 
   static const Duration requestTimeout = Duration(seconds: 20);
+
+  static Future<void>? _engineInitialization;
+
+  StreamSubscription<SingBoxConnectionStatus>? _statusSubscription;
+  StreamSubscription<SingBoxConnectionStats>? _statsSubscription;
+
+  bool _listenersStarted = false;
 
   bool isConnected = false;
   bool isLinked = false;
@@ -58,11 +59,8 @@ class VpnService {
   double dataUsedGB = 0;
   double dataLimitGB = 0;
 
-  // Zero means that a real ping measurement is not available.
   int pingMs = 0;
 
-  // These are not artificially incremented.
-  // They remain zero until real engine traffic counters are integrated.
   double downloadMB = 0;
   double uploadMB = 0;
 
@@ -71,6 +69,7 @@ class VpnService {
   List<Announcement> announcements = [];
 
   final List<String> liveLogs = [];
+
   final StreamController<List<String>> _logController =
       StreamController<List<String>>.broadcast();
 
@@ -81,6 +80,60 @@ class VpnService {
 
   bool _refreshing = false;
   bool _disposed = false;
+
+  static SingBox get _engine => SingBox.instance;
+
+  Future<void> _ensureEngineInitialized() async {
+    if (!_engine.isInitialized) {
+      _engineInitialization ??= _engine.initialize();
+
+      try {
+        await _engineInitialization;
+      } catch (_) {
+        _engineInitialization = null;
+        rethrow;
+      }
+    }
+
+    _listenToEngine();
+  }
+
+  void _listenToEngine() {
+    if (_listenersStarted || _disposed) return;
+
+    _listenersStarted = true;
+
+    _statusSubscription = _engine.watchConnectionStatus().listen(
+      (status) {
+        if (_disposed) return;
+
+        isConnected = status == SingBoxConnectionStatus.connected;
+        isConnecting = status == SingBoxConnectionStatus.connecting ||
+            status == SingBoxConnectionStatus.disconnecting;
+
+        if (!isConnected) {
+          pingMs = 0;
+        }
+
+        addLog('VPN engine status: ${status.name}');
+      },
+      onError: (Object error) {
+        addLog('VPN status stream error: $error');
+      },
+    );
+
+    _statsSubscription = _engine.watchConnectionStats().listen(
+      (stats) {
+        if (_disposed) return;
+
+        downloadMB = stats.downloadTotal / (1024 * 1024);
+        uploadMB = stats.uploadTotal / (1024 * 1024);
+      },
+      onError: (Object error) {
+        addLog('VPN statistics unavailable: $error');
+      },
+    );
+  }
 
   void addLog(String message) {
     if (_disposed) return;
@@ -121,8 +174,6 @@ class VpnService {
       },
     );
 
-    // Heartbeat only reports that the client is active.
-    // It does not invent download or upload statistics.
     _heartbeatTimer = Timer.periodic(
       const Duration(seconds: 60),
       (_) async {
@@ -144,6 +195,9 @@ class VpnService {
   Future<void> dispose() async {
     stopRealTime();
     _disposed = true;
+
+    await _statusSubscription?.cancel();
+    await _statsSubscription?.cancel();
 
     if (!_logController.isClosed) {
       await _logController.close();
@@ -167,8 +221,6 @@ class VpnService {
       await disconnect();
     }
 
-    // Remove only FS VPN-specific preferences.
-    // Do not erase unrelated application settings.
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('fs_vpn_saved_link');
 
@@ -195,12 +247,26 @@ class VpnService {
   }
 
   Future<void> requestVpnPermissionOnly() async {
-    await vless.initializeVless(
-      providerBundleIdentifier: 'com.fourseven.fs_vpn',
-      groupIdentifier: 'group.com.fourseven.fs_vpn',
-    );
+    await _ensureEngineInitialized();
 
-    await vless.requestPermission();
+    final granted = await _engine.requestVpnPermission();
+
+    if (!granted) {
+      throw Exception('VPN permission was not granted.');
+    }
+
+    addLog('Android VPN permission granted.');
+  }
+
+  bool _isDirectProxyUri(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+
+    return (scheme == 'http' ||
+            scheme == 'socks' ||
+            scheme == 'socks5') &&
+        uri.hasAuthority &&
+        uri.hasPort &&
+        uri.host.isNotEmpty;
   }
 
   Future<String> _fetchSubscription(String value) async {
@@ -212,9 +278,15 @@ class VpnService {
 
     final uri = Uri.tryParse(trimmed);
 
-    // A direct VPN configuration is not an HTTP subscription.
-    if (uri == null ||
-        (uri.scheme != 'https' && uri.scheme != 'http')) {
+    if (uri == null) {
+      throw Exception('Invalid server configuration.');
+    }
+
+    if (_isDirectProxyUri(uri)) {
+      return trimmed;
+    }
+
+    if (uri.scheme != 'https' && uri.scheme != 'http') {
       return trimmed;
     }
 
@@ -242,22 +314,25 @@ class VpnService {
       throw Exception('The subscription returned an empty response.');
     }
 
-    // Subscription services commonly return Base64-encoded text.
     if (!body.contains('://')) {
       try {
         final normalized = body.replaceAll(RegExp(r'\s+'), '');
-        final decoded = utf8.decode(base64.decode(base64.normalize(normalized)));
+        final decoded = utf8.decode(
+          base64.decode(base64.normalize(normalized)),
+        );
 
         if (decoded.contains('://')) {
           body = decoded;
         }
       } catch (_) {
-        // Keep the original response for validation below.
+        // Validation below reports unusable subscription content.
       }
     }
 
     return body;
-  }  Future<List<String>> _parseConfigurationLinks(String body) async {
+  }
+
+  List<String> _parseConfigurationLinks(String body) {
     final links = <String>[];
 
     for (final line in const LineSplitter().convert(body)) {
@@ -277,6 +352,7 @@ class VpnService {
         'trojan',
         'ss',
         'socks',
+        'socks5',
         'http',
       ];
 
@@ -286,6 +362,56 @@ class VpnService {
     }
 
     return links;
+  }
+
+  String _buildHttpOrSocksOutbound(String rawLink) {
+    final uri = Uri.parse(rawLink);
+    final scheme = uri.scheme.toLowerCase();
+
+    if (!_isDirectProxyUri(uri)) {
+      throw Exception('Invalid HTTP or SOCKS proxy address.');
+    }
+
+    final type = scheme == 'http' ? 'http' : 'socks';
+
+    final outbound = <String, dynamic>{
+      'type': type,
+      'tag': 'fs-vpn-server',
+      'server': uri.host,
+      'server_port': uri.port,
+    };
+
+    if (uri.userInfo.isNotEmpty) {
+      final parts = uri.userInfo.split(':');
+
+      outbound['username'] = Uri.decodeComponent(parts.first);
+
+      if (parts.length > 1) {
+        outbound['password'] = Uri.decodeComponent(
+          parts.sublist(1).join(':'),
+        );
+      }
+    }
+
+    return jsonEncode(outbound);
+  }
+
+  String _serverRemark(String rawLink) {
+    final uri = Uri.tryParse(rawLink);
+
+    if (uri == null) return 'FS VPN Server';
+
+    final fragment = uri.fragment.trim();
+
+    if (fragment.isNotEmpty) {
+      try {
+        return Uri.decodeComponent(fragment);
+      } catch (_) {
+        return fragment;
+      }
+    }
+
+    return uri.host.isNotEmpty ? uri.host : 'FS VPN Server';
   }
 
   Future<void> connect() async {
@@ -303,8 +429,10 @@ class VpnService {
     addLog('Preparing VPN connection...');
 
     try {
+      await _ensureEngineInitialized();
+
       final body = await _fetchSubscription(linkedSubUrl!);
-      final links = await _parseConfigurationLinks(body);
+      final links = _parseConfigurationLinks(body);
 
       if (links.isEmpty) {
         throw Exception(
@@ -312,42 +440,49 @@ class VpnService {
         );
       }
 
-      // Temporary compatibility: use the first configuration.
-      // A server selector will be added when the panel returns
-      // a structured list of configurations.
+      // The current panel flow selects the first available configuration.
+      // A server selector can be added when the panel supplies server choices.
       final rawLink = links.first;
+      final uri = Uri.parse(rawLink);
+      final scheme = uri.scheme.toLowerCase();
 
-      addLog('Parsing VPN configuration...');
+      addLog('Preparing ${scheme.toUpperCase()} server...');
 
-      final parsed = FlutterVless.parse(rawLink);
-      final config = parsed.getFullConfiguration();
+      String engineConfiguration;
+
+      if (scheme == 'http' ||
+          scheme == 'socks' ||
+          scheme == 'socks5') {
+        engineConfiguration = _buildHttpOrSocksOutbound(rawLink);
+      } else {
+        engineConfiguration = rawLink;
+      }
 
       addLog('Requesting Android VPN permission...');
 
-      await vless.initializeVless(
-        providerBundleIdentifier: 'com.fourseven.fs_vpn',
-        groupIdentifier: 'group.com.fourseven.fs_vpn',
-      );
-
-      final permissionGranted = await vless.requestPermission();
+      final permissionGranted = await _engine.hasVpnPermission();
 
       if (!permissionGranted) {
-        throw Exception('VPN permission was denied.');
+        final granted = await _engine.requestVpnPermission();
+
+        if (!granted) {
+          throw Exception('VPN permission was denied.');
+        }
       }
 
-      addLog('Starting VPN tunnel...');
+      addLog('Starting sing-box VPN tunnel...');
 
-      await vless.startVless(
-        remark: parsed.remark,
-        config: config,
+      await _engine.connect(
+        engineConfiguration,
+        requestPermission: true,
+        waitUntilConnected: true,
       );
 
       isConnected = true;
-      serverName = parsed.remark;
+      serverName = _serverRemark(rawLink);
       pingMs = 0;
 
-      addLog('VPN engine started: ${parsed.remark}');
-      addLog('Ping measurement is not currently available.');
+      addLog('VPN tunnel connected: $serverName');
     } catch (error) {
       isConnected = false;
       pingMs = 0;
@@ -364,7 +499,8 @@ class VpnService {
     addLog('Stopping VPN tunnel...');
 
     try {
-      await vless.stopVless();
+      await _ensureEngineInitialized();
+      await _engine.disconnect();
     } catch (error) {
       addLog('VPN stop warning: $error');
     }
@@ -374,9 +510,7 @@ class VpnService {
     pingMs = 0;
 
     addLog('VPN disconnected');
-  }
-
-  Future<void> refreshFromPanel() async {
+  }  Future<void> refreshFromPanel() async {
     if (_refreshing) return;
 
     _refreshing = true;
@@ -488,7 +622,9 @@ class VpnService {
     isBlocked = false;
     isExpired = true;
     statusMessage = 'RENEW UR PLUG';
-  }  Future<void> fetchAnnouncements() async {
+  }
+
+  Future<void> fetchAnnouncements() async {
     try {
       final response = await http
           .get(
@@ -655,7 +791,9 @@ class VpnService {
       addLog('Update check unavailable: $error');
       return null;
     }
-  }  Future<void> openUpdateUrl(String url) async {
+  }
+
+  Future<void> openUpdateUrl(String url) async {
     final uri = Uri.tryParse(url);
 
     if (uri == null || uri.scheme != 'https') {
