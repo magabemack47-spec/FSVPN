@@ -218,7 +218,11 @@ jobs:
           test -n "$KEY_ALIAS"
           echo "Signing secrets are present."
 
-      - name: Build release APK
+            - name: Build release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: flutter build apk --release
 
       - name: Prepare release APK
