@@ -216,19 +216,6 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > android/app/fsvpn-release.jks
           test -s android/app/fsvpn-release.jks
 
-      - name: Verify release keystore
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: |
-          test -n "$KEYSTORE_PASSWORD"
-          test -n "$KEY_ALIAS"
-
-          keytool -list \
-            -keystore android/app/fsvpn-release.jks \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -alias "$KEY_ALIAS"
-
       - name: Verify signing secrets
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
