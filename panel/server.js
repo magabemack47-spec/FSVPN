@@ -1632,10 +1632,19 @@ app.get('/api/client/profile', async (req, res) => {
     ? new Date(client.expires_at)
     : null;
 
+  const commonProfile = {
+    network: client.network || 'all',
+    host_network: client.host_network || 'all',
+    expires_at: client.expires_at || null,
+    days_left: days,
+    data_limit_gb: Number(client.data_limit_gb || 0),
+    data_used_gb: Number(client.data_used_gb || 0)
+  };
+
   if (client.status === 'blocked') {
     return res.json({
       status: 'blocked',
-      expires_at: client.expires_at || null,
+      ...commonProfile,
       days_left: 0
     });
   }
@@ -1643,7 +1652,7 @@ app.get('/api/client/profile', async (req, res) => {
   if (client.status !== 'active' || days <= 0) {
     return res.json({
       status: 'expired',
-      expires_at: client.expires_at || null,
+      ...commonProfile,
       days_left: 0
     });
   }
@@ -1655,18 +1664,15 @@ app.get('/api/client/profile', async (req, res) => {
     [days, client.id]
   );
 
-  res.json({
+  return res.json({
     status: 'active',
+    ...commonProfile,
     subscription_url: client.plug_config || '',
     server_name: client.plan_name || 'FS VPN Node',
     plan_name: client.plan_name || '',
     valid_until: expiresAt
       ? expiresAt.toISOString().slice(0, 10)
-      : null,
-    expires_at: client.expires_at,
-    days_left: days,
-    data_limit_gb: Number(client.data_limit_gb || 0),
-    data_used_gb: Number(client.data_used_gb || 0)
+      : null
   });
 });
 
