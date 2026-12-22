@@ -77,8 +77,10 @@ class VpnService {
 
   Timer? _refreshTimer;
   Timer? _heartbeatTimer;
+  Timer? _pingTimer;
 
   bool _refreshing = false;
+  bool _measuringPing = false;
   bool _disposed = false;
 
   static SingBox get _engine => SingBox.instance;
@@ -155,9 +157,53 @@ class VpnService {
     }
   }
 
+  Future<void> measurePing() async {
+    if (!isConnected || _disposed || _measuringPing) {
+      if (!isConnected) pingMs = 0;
+      return;
+    }
+
+    _measuringPing = true;
+    final stopwatch = Stopwatch()..start();
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 5);
+
+    try {
+      final request = await client
+          .getUrl(
+            Uri.parse('https://www.gstatic.com/generate_204'),
+          )
+          .timeout(const Duration(seconds: 7));
+
+      request.followRedirects = false;
+
+      final response = await request.close().timeout(
+            const Duration(seconds: 7),
+          );
+
+      await response.drain().timeout(
+            const Duration(seconds: 3),
+          );
+
+      stopwatch.stop();
+
+      if (isConnected && !_disposed) {
+        pingMs = stopwatch.elapsedMilliseconds;
+      }
+    } catch (_) {
+      if (!_disposed) {
+        pingMs = 0;
+      }
+    } finally {
+      client.close(force: true);
+      _measuringPing = false;
+    }
+  }
+
   void startRealTime({required VoidCallback onChanged}) {
     _refreshTimer?.cancel();
     _heartbeatTimer?.cancel();
+    _pingTimer?.cancel();
 
     _refreshTimer = Timer.periodic(
       const Duration(seconds: 30),
@@ -182,14 +228,37 @@ class VpnService {
         }
       },
     );
+
+    _pingTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) async {
+        if (!isConnected || _disposed) {
+          pingMs = 0;
+          if (!_disposed) onChanged();
+          return;
+        }
+
+        await measurePing();
+
+        if (!_disposed) onChanged();
+      },
+    );
+
+    if (isConnected) {
+      measurePing().then((_) {
+        if (!_disposed) onChanged();
+      });
+    }
   }
 
   void stopRealTime() {
     _refreshTimer?.cancel();
     _heartbeatTimer?.cancel();
+    _pingTimer?.cancel();
 
     _refreshTimer = null;
     _heartbeatTimer = null;
+    _pingTimer = null;
   }
 
   Future<void> dispose() async {
@@ -267,9 +336,7 @@ class VpnService {
         uri.hasAuthority &&
         uri.hasPort &&
         uri.host.isNotEmpty;
-  }
-
-  Future<String> _fetchSubscription(String value) async {
+  }  Future<String> _fetchSubscription(String value) async {
     final trimmed = value.trim();
 
     if (trimmed.isEmpty) {
@@ -483,6 +550,8 @@ class VpnService {
       pingMs = 0;
 
       addLog('VPN tunnel connected: $serverName');
+
+      await measurePing();
     } catch (error) {
       isConnected = false;
       pingMs = 0;
@@ -510,7 +579,9 @@ class VpnService {
     pingMs = 0;
 
     addLog('VPN disconnected');
-  }  Future<void> refreshFromPanel() async {
+  }
+
+  Future<void> refreshFromPanel() async {
     if (_refreshing) return;
 
     _refreshing = true;
@@ -596,9 +667,7 @@ class VpnService {
     } finally {
       _refreshing = false;
     }
-  }
-
-  double _toDouble(dynamic value) {
+  }  double _toDouble(dynamic value) {
     if (value is num) return value.toDouble();
     return double.tryParse(value?.toString() ?? '') ?? 0;
   }
@@ -791,9 +860,7 @@ class VpnService {
       addLog('Update check unavailable: $error');
       return null;
     }
-  }
-
-  Future<void> openUpdateUrl(String url) async {
+  }  Future<void> openUpdateUrl(String url) async {
     final uri = Uri.tryParse(url);
 
     if (uri == null || uri.scheme != 'https') {
