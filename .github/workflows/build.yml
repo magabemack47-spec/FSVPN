@@ -15,6 +15,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment: production
 
     steps:
       - name: Checkout repository
@@ -213,7 +214,7 @@ jobs:
           }
 
           mkdir -p android/app
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/fsvpn-release.jks
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/fsvpn-release.jks
           test -s android/app/fsvpn-release.jks
 
       - name: Verify release keystore
