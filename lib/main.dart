@@ -7,6 +7,7 @@ import 'screens/home_screen.dart';
 import 'screens/usage_screen.dart';
 import 'screens/logs_screen.dart';
 import 'screens/settings_screen.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -77,6 +78,72 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     _vpn = VpnService();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkForUpdates();
+    });
+  }
+
+  Future<void> _checkForUpdates() async {
+    await Future.delayed(const Duration(seconds: 2));
+    if (!mounted) return;
+
+    final update = await _vpn.checkForUpdate();
+    if (!mounted || update == null) return;
+
+    final version = update['latest_version']?.toString() ?? 'New version';
+    final build = update['latest_build']?.toString() ?? '';
+    final notes = update['release_notes']?.toString() ?? '';
+    final apkUrl = update['apk_url']?.toString() ?? '';
+    final required = update['update_required'] == true;
+
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: !required,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(required ? 'UPDATE REQUIRED' : 'FS VPN UPDATE AVAILABLE'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('FS VPN $version  (Build $build)',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              Text(notes.isEmpty ? 'A new version is ready.' : notes),
+              const SizedBox(height: 12),
+              const Text(
+                'The update will download inside FS VPN. Android will then '
+                'ask you to approve installation.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          if (!required)
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('LATER'),
+            ),
+          FilledButton(
+            onPressed: apkUrl.isEmpty
+                ? null
+                : () async {
+                    Navigator.pop(dialogContext);
+                    try {
+                      await _vpn.openUpdateUrl(apkUrl);
+                    } catch (error) {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Update failed: $error')),
+                      );
+                    }
+                  },
+            child: const Text('DOWNLOAD & INSTALL'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
