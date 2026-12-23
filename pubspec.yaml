@@ -1,7 +1,7 @@
 name: fs_vpn
 description: Four Seven FS VPN - All Protocols, Hosting Proxy and Reseller Support
 publish_to: 'none'
-version: 1.0.5+6
+version: 1.0.4+5
 
 environment:
   sdk: '>=3.7.0 <4.0.0'
