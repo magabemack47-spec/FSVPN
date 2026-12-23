@@ -472,6 +472,26 @@ app.post('/api/admin/clients/:id/plugs', admin, async (req, res) => {
   res.json({ ok: true });
 });
 
+app.delete('/api/admin/clients/:id/plugs/:plugId', admin, async (req, res) => {
+  const clientId = Number(req.params.id);
+  const plugId = Number(req.params.plugId);
+  if (!Number.isInteger(clientId) || clientId <= 0 || !Number.isInteger(plugId) || plugId <= 0) {
+    return res.status(400).json({ error: 'Invalid client or plug ID' });
+  }
+  const found = await run('SELECT id,plug_id FROM clients WHERE id=?', [clientId]);
+  if (!found.rows.length) return res.status(404).json({ error: 'Client not found' });
+  const assigned = await getClientPlugs(clientId);
+  if (!assigned.some(p => Number(p.id) === plugId)) return res.status(404).json({ error: 'Plug is not assigned to this customer' });
+  if (assigned.length <= 1) return res.status(400).json({ error: 'A customer must keep at least one assigned plug' });
+  await run('DELETE FROM client_plugs WHERE client_id=? AND plug_id=?', [clientId, plugId]);
+  if (Number(found.rows[0].plug_id) === plugId) {
+    const next = assigned.find(p => Number(p.id) !== plugId);
+    await run('UPDATE clients SET plug_id=?,plan_name=?,network=?,host_network=? WHERE id=?',
+      [next.id, next.name, next.network || 'all', next.host_network || 'all', clientId]);
+  }
+  res.json({ ok: true });
+});
+
 app.put('/api/admin/clients/:id', admin, (req, res) => editClient(req, res, false));
 
 app.delete('/api/admin/clients/:id', admin, async (req, res) => {
