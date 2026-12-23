@@ -308,8 +308,8 @@ Future<void> connect() async {
     if (serverName.isEmpty) serverName = _serverRemark(rawLink);
     pingMs = 0;
     isVerifying = true;
-    statusMessage = 'VERIFYING INTERNET THROUGH VPN...';
-    addLog('VPN tunnel started. Verifying internet through the tunnel...');
+    statusMessage = 'CHECKING VPN SERVER...';
+    addLog('VPN tunnel started. Checking whether the selected VPN server responds...');
 
     Object? lastProbeError;
     for (var attempt = 1; attempt <= 3; attempt++) {
@@ -320,8 +320,8 @@ Future<void> connect() async {
         if (probe.success) {
           isConnected = true;
           pingMs = probe.ping;
-          statusMessage = 'INTERNET VERIFIED';
-          addLog('Internet verified through VPN (${probe.ping} ms).');
+          statusMessage = 'VPN SERVER REACHABLE';
+          addLog('VPN server responded (${probe.ping} ms). This check does not prove general internet access.');
           return;
         }
         lastProbeError = probe.errorMessage ?? 'No HTTP response through the VPN.';
@@ -333,15 +333,15 @@ Future<void> connect() async {
       if (attempt < 3) await Future.delayed(const Duration(seconds: 2));
     }
 
-    addLog('Internet could not be verified. Disconnecting the VPN tunnel.');
+    addLog('VPN server did not respond to the connection check. Disconnecting the tunnel.');
     try { await _engine.disconnect(); } catch (disconnectError) {
       addLog('Tunnel cleanup warning: $disconnectError');
     }
     isTunnelConnected = false;
     isConnected = false;
     pingMs = 0;
-    statusMessage = 'NO INTERNET THROUGH VPN';
-    throw Exception('The VPN tunnel started, but internet access could not be verified. Check that your authorised server and normal internet connection are working. Details: $lastProbeError');
+    statusMessage = 'VPN SERVER CHECK FAILED';
+    throw Exception('The VPN tunnel started, but the VPN server check failed. Check the authorised server configuration and your normal internet connection. Details: $lastProbeError');
   } catch (error) {
     isConnected = false;
     isTunnelConnected = false;
