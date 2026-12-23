@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const path = require('path');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -131,8 +132,9 @@ async function logAction(resellerId, deviceId, plugName, action) {
   await run(`INSERT INTO history (reseller_id,device_id,plug_name,action) VALUES (?,?,?,?)`, [resellerId || null, deviceId, plugName, action]);
 }
 
-app.get('/', (req, res) => res.send('FS VPN API is running'));
-app.get('/admin', (req, res) => res.send('FS VPN Admin Panel'));app.post('/api/admin/login', async (req, res) => {
+app.get('/', (req, res) => res.status(200).type('text/plain').send('FS VPN Running'));
+app.get(['/admin', '/admin/'], (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get(['/reseller', '/reseller/'], (req, res) => res.sendFile(path.join(__dirname, 'index.html')));app.post('/api/admin/login', async (req, res) => {
   const username = String(req.body.username || '');
   const password = String(req.body.password || '');
   const userResult = await run("SELECT value FROM settings WHERE key='admin_user'");
