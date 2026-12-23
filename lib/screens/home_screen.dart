@@ -410,7 +410,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? "BLOCKED"
                 : showExpired
                     ? "RENEW UR PLUG"
-                    : (vpn.isConnected ? "CONNECTED" : "DISCONNECTED"),
+                    : (vpn.isConnecting
+                        ? "CONNECTING..."
+                        : (vpn.isConnected ? "CONNECTED" : "DISCONNECTED")),
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w900,
@@ -425,17 +427,25 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            vpn.isConnected
-                ? (vpn.pingMs > 0 ? "${vpn.pingMs} ms" : "Ping unavailable")
-                : (showBlocked
-                    ? "Contact seller on WhatsApp"
-                    : showExpired
-                        ? "Renew your plug to continue"
-                        : (vpn.isLinked
-                            ? "Tap power to connect"
-                            : (vpn.isPanelConnected
-                                 ? "Your account is active, but the plug configuration is missing. Contact the panel administrator."
-                                 : "Send Device ID to seller to activate"))),
+            vpn.isConnecting
+                ? (vpn.statusMessage.isNotEmpty
+                    ? vpn.statusMessage
+                    : "Starting and verifying VPN...")
+                : (vpn.isConnected
+                    ? (vpn.pingMs > 0
+                        ? "INTERNET VERIFIED · ${vpn.pingMs} ms"
+                        : "INTERNET VERIFIED")
+                    : (vpn.statusMessage == "NO INTERNET THROUGH VPN"
+                        ? "Tunnel stopped because internet could not be verified."
+                        : (showBlocked
+                            ? "Contact seller on WhatsApp"
+                            : showExpired
+                                ? "Renew your plug to continue"
+                                : (vpn.isLinked
+                                    ? "Tap power to connect"
+                                    : (vpn.isPanelConnected
+                                        ? "Your account is active, but the plug configuration is missing. Contact the panel administrator."
+                                        : "Send Device ID to seller to activate"))))),
             style: TextStyle(
               color: vpn.isConnected
                   ? AppColors.neonGreen
