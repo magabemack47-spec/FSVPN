@@ -472,6 +472,7 @@ function loadPage(page){
  const jobs={
  dash:loadDashboard,servers:loadServers,resellers:loadResellers,plugs:loadPlugs,
  users:async()=>{await Promise.all([loadClients(),loadAdminPlugSelect()]);},
+ trials:async()=>{await Promise.all([loadTrialPlugSelect(),loadTrials()]);},
  history:loadHistory,announcements:loadAnnouncements,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
  };
  if(jobs[page])jobs[page]().catch(e=>toast(e.message,true));
