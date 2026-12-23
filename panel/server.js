@@ -471,6 +471,7 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
   const resellers = await run('SELECT COUNT(*) AS total FROM resellers');
   const plugs = await run('SELECT COUNT(*) AS total FROM plugs');
   const servers = await run('SELECT COUNT(*) AS total FROM servers');
+  const serverUp = await run("SELECT COUNT(*) AS total FROM servers WHERE status='up'");
   const dataUsed = await run('SELECT COALESCE(SUM(data_used_gb),0) AS total FROM clients');
   const expired = await run(`SELECT COUNT(*) AS total FROM clients WHERE expires_at <= ?`, [new Date().toISOString()]);
   const blocked = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='blocked'`);
@@ -483,6 +484,7 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     resellers: Number(resellers.rows[0].total),
     plugs: Number(plugs.rows[0].total),
     servers: Number(servers.rows[0].total),
+    server_status: Number(servers.rows[0].total) === 0 ? 'unknown' : (Number(serverUp.rows[0].total) > 0 ? 'up' : 'down'),
     data_used_gb: Number(dataUsed.rows[0].total),
     expired: Number(expired.rows[0].total),
     blocked: Number(blocked.rows[0].total)
