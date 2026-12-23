@@ -567,7 +567,8 @@ async function createTrialCodes(){
  $("trialCreated").textContent="Created codes: "+result.codes.join(", ")+" · Redeem before "+new Date(result.expires_at).toLocaleString();
  toast("Trial codes created.");await loadTrials();
 }
-\nasync function loadHistory(){
+
+async function loadHistory(){
  const list=arrayData(await api("/api/admin/history"),"history");const el=$("historyList");if(!list.length)return empty(el);
  el.innerHTML=list.map(h=>`<div class="item"><div class="item-name">${esc(h.plug_name)} ${netTag(h.network)}</div><div class="item-meta">${esc(h.reseller_username||"")} · Device ${esc(String(h.device_id||"").slice(0,10))}…</div></div>`).join("");
 }
