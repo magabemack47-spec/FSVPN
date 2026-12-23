@@ -1,7 +1,7 @@
 name: fs_vpn
 description: Four Seven FS VPN - All Protocols, Hosting Proxy and Reseller Support
 publish_to: 'none'
-version: 1.0.4+6
+version: 1.0.5+7
 
 environment:
   sdk: '>=3.7.0 <4.0.0'
@@ -16,6 +16,8 @@ dependencies:
   uuid: ^4.4.0
   url_launcher: ^6.2.5
   package_info_plus: ^8.0.0
+  path_provider: ^2.1.5
+  apk_sideload: ^0.0.1
   cupertino_icons: ^1.0.6
 
 dev_dependencies:
