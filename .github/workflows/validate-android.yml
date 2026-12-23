@@ -29,6 +29,25 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Prepare required app asset
+        run: |
+          mkdir -p assets
+          if [ ! -s assets/icon.png ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq imagemagick
+            if [ -s icon.png ]; then
+              convert icon.png -resize 1024x1024 \
+                -background "#071936" -gravity center \
+                -extent 1024x1024 PNG32:assets/icon.png
+            else
+              convert -size 1024x1024 xc:"#071936" \
+                -fill "#00E676" -gravity center \
+                -pointsize 150 -annotate +0+0 "FS VPN" \
+                assets/icon.png
+            fi
+          fi
+          test -s assets/icon.png
+
       - name: Install dependencies
         run: flutter pub get
 
