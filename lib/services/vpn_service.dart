@@ -439,18 +439,49 @@ Future<void> refreshFromPanel() async {
   }
   Future<void> openUpdateUrl(String url) async {
     final uri = Uri.tryParse(url);
-    if (uri == null || uri.scheme != 'https') throw Exception('Invalid update URL. HTTPS is required.');
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      throw Exception('Invalid update URL. HTTPS is required.');
+    }
     addLog('Downloading FS VPN update...');
-    final response = await http.get(uri, headers: {'Accept': 'application/vnd.android.package-archive, */*', 'User-Agent': 'FS-VPN-Android'}).timeout(const Duration(minutes: 3));
-    if (response.statusCode != 200) throw Exception('APK download failed. HTTP ${response.statusCode}');
-    final bytes = response.bodyBytes;
-    if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4B) throw Exception('The downloaded file is not a valid APK archive.');
+    final client = http.Client();
     final directory = await getTemporaryDirectory();
     final apkFile = File('${directory.path}/fs_vpn_update.apk');
-    await apkFile.writeAsBytes(bytes, flush: true);
-    addLog('APK downloaded successfully.');
-    addLog('Opening Android installation screen...');
-    await InstallApk().installApk(apkFile.path);
-    addLog('Android installer opened. Approve the update to continue.');
+    try {
+      final request = http.Request('GET', uri)
+        ..headers.addAll({
+          'Accept': 'application/vnd.android.package-archive, */*',
+          'User-Agent': 'FS-VPN-Android'
+        });
+      final streamed = await client.send(request).timeout(const Duration(minutes: 5));
+      if (streamed.statusCode != 200) throw Exception('APK download failed. HTTP ${streamed.statusCode}');
+      final expected = streamed.contentLength ?? -1;
+      var received = 0;
+      final sink = apkFile.openWrite();
+      try {
+        await for (final chunk in streamed.stream.timeout(const Duration(minutes: 2))) {
+          sink.add(chunk);
+          received += chunk.length;
+        }
+        await sink.flush();
+      } finally { await sink.close(); }
+      if (received < 4 || (expected > 0 && received != expected)) {
+        await apkFile.delete().catchError((_) => apkFile);
+        throw Exception('APK download was incomplete. Received $received of $expected bytes.');
+      }
+      final file = await apkFile.open();
+      final header = await file.read(4);
+      await file.close();
+      if (header.length < 4 || header[0] != 0x50 || header[1] != 0x4B) {
+        await apkFile.delete().catchError((_) => apkFile);
+        throw Exception('The downloaded file is not a valid APK archive.');
+      }
+      addLog('APK downloaded successfully ($received bytes).');
+      addLog('Opening Android installation screen...');
+      await InstallApk().installApk(apkFile.path);
+      addLog('Android installer opened. Approve the update to continue.');
+    } catch (error) {
+      addLog('Update download/install failed: $error');
+      rethrow;
+    } finally { client.close(); }
   }
 }
