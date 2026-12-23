@@ -406,6 +406,7 @@ async function api(path,options={}){
  if(!res.ok)throw new Error(data.error||data.message||`Request failed (${res.status})`);
  return data;
 }
+function arrayData(data,key){if(Array.isArray(data))return data;if(data&&Array.isArray(data[key]))return data[key];return [];}
 function body(data){return{method:"POST",body:JSON.stringify(data)};}
 function put(data){return{method:"PUT",body:JSON.stringify(data)};}
 function empty(el,msg="No records found."){el.innerHTML=`<div class="empty">${esc(msg)}</div>`;}
@@ -460,11 +461,11 @@ function loadPage(page){
 async function loadServerHealth(targetId){
  const el=$(targetId);if(!el)return;
  try{
-  const data=await api("/api/admin/server-health");
-  const list=Array.isArray(data.servers)?data.servers:[];
+  const data=await api("/api/admin/servers/health");
+  const list=arrayData(data,"servers");
   if(!list.length){empty(el,"No servers configured yet.");return;}
   el.innerHTML=list.map(s=>{
-   const online=s.reachable===true;
+   const online=String(s.status||"").toLowerCase()==="online";
    const ping=s.latency_ms===null||s.latency_ms===undefined?"—":`${num(s.latency_ms)} ms`;
    const label=online?"ONLINE":"OFFLINE";
    return `<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><span class="status ${online?"up":"down"}">${label}</span></div><div class="item-meta">Response: <b>${esc(ping)}</b> · HTTP: ${esc(s.http_status??"—")} · Checked: ${esc(s.checked_at||"now")}<br>${esc(s.message||"")}</div></div>`;
@@ -480,7 +481,7 @@ async function loadDashboard(){
 }
 async function loadServers(){
  await loadServerHealth("serverHealth");
- const list=await api("/api/admin/servers");const el=$("serverList");
+ const list=arrayData(await api("/api/admin/servers"),"servers");const el=$("serverList");
  if(!Array.isArray(list)||!list.length)return empty(el);
  el.innerHTML=list.map(s=>`<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><div class="actions"><button class="btn small secondary" data-action="server-toggle" data-id="${num(s.id)}" data-status="${String(s.status).toLowerCase()==="up"?"down":"up"}">${String(s.status).toLowerCase()==="up"?"Mark down":"Mark up"}</button><button class="btn small danger" data-action="server-delete" data-id="${num(s.id)}">Delete</button></div></div><div class="item-meta">Status: ${statusTag(s.status)}<br>Subscription: ${esc(s.subscription_url||"Not set")}</div></div>`).join("");
 }
@@ -490,7 +491,7 @@ async function createServer(){
  $("s_name").value="";$("s_sub").value="";toast("Server saved.");loadServers();
 }
 async function loadResellers(){
- const list=await api("/api/admin/resellers");const el=$("resellerList");if(!list.length)return empty(el);
+ const list=arrayData(await api("/api/admin/resellers"),"resellers");const el=$("resellerList");if(!list.length)return empty(el);
  el.innerHTML=list.map(r=>`<div class="item"><div class="row-between"><div class="item-name">${esc(r.username)} <span class="status ${r.status==="active"?"active":"blocked"}">${esc(r.status)}</span></div><div class="actions"><button class="btn small secondary" data-action="reseller-toggle" data-id="${num(r.id)}" data-status="${r.status==="active"?"blocked":"active"}">${r.status==="active"?"Block":"Unblock"}</button><button class="btn small secondary" data-action="reseller-pass" data-id="${num(r.id)}">Password</button><button class="btn small danger" data-action="reseller-delete" data-id="${num(r.id)}">Delete</button></div></div><div class="item-meta">Clients: ${num(r.clients_count)} · Data: ${fmt(r.total_data_used)} GB<br>Networks: ${esc(r.allowed_networks||"all")} · Daily target: ${num(r.daily_target)} · Monthly target: ${num(r.monthly_target)}</div></div>`).join("");
 }
 async function createReseller(){
@@ -499,7 +500,7 @@ async function createReseller(){
  $("r_user").value="";$("r_pass").value="";toast("Reseller created.");loadResellers();
 }
 async function loadPlugs(){
- const list=await api("/api/admin/plugs");const el=$("plugList");if(!list.length)return empty(el);
+ const list=arrayData(await api("/api/admin/plugs"),"plugs");const el=$("plugList");if(!list.length)return empty(el);
  el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div><div class="item-meta">Host network: ${esc(p.host_network||p.network||"Telkom")} · Default limit: ${num(p.data_limit_gb)} GB</div></div>`).join("");
 }
 async function createPlug(){
@@ -508,21 +509,21 @@ async function createPlug(){
  $("p_name").value="";$("p_limit").value="";toast("Plug created.");loadPlugs();
 }
 async function loadAdminPlugSelect(){
- const plugs=await api("/api/admin/plugs");$("a_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"Telkom")})</option>`).join("");
+ const plugs=arrayData(await api("/api/admin/plugs"),"plugs");$("a_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"Telkom")})</option>`).join("");
 }
 async function adminPlugDevice(){
  const device_id=$("a_device").value.trim(),days=$("a_days").value.trim();if(!device_id||!days||num(days)<1){toast("Enter a device ID and valid number of days.",true);return;}
- await api("/api/admin/plug-device",body({device_id,nickname:$("a_nick").value.trim(),plug_id:num($("a_plug").value),days:num(days),data_limit_gb:$("a_limit").value.trim()===""?undefined:num($("a_limit").value)}));
+ await api("/api/admin/clients/activate",body({device_id,nickname:$("a_nick").value.trim(),plug_id:num($("a_plug").value),days:num(days),data_limit_gb:$("a_limit").value.trim()===""?undefined:num($("a_limit").value)}));
  $("a_device").value="";$("a_nick").value="";$("a_days").value="";$("a_limit").value="";toast("Device activated.");loadClients();
 }
 async function loadClients(){
- const list=await api("/api/admin/clients");const q=$("userSearch").value.trim().toLowerCase();
+ const list=arrayData(await api("/api/admin/clients"),"clients");const q=$("userSearch").value.trim().toLowerCase();
  const filtered=list.filter(c=>[c.device_id,c.nickname,c.network].some(v=>String(v||"").toLowerCase().includes(q)));
  const el=$("clientsList");if(!filtered.length)return empty(el,"No matching customers.");
  el.innerHTML=filtered.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div></div>`).join("");
 }
 async function loadHistory(){
- const list=await api("/api/admin/history");const el=$("historyList");if(!list.length)return empty(el);
+ const list=arrayData(await api("/api/admin/history"),"history");const el=$("historyList");if(!list.length)return empty(el);
  el.innerHTML=list.map(h=>`<div class="item"><div class="item-name">${esc(h.plug_name)} ${netTag(h.network)}</div><div class="item-meta">${esc(h.reseller_username||"")} · Device ${esc(String(h.device_id||"").slice(0,10))}…</div></div>`).join("");
 }
 async function sendAnnouncement(){
@@ -530,7 +531,7 @@ async function sendAnnouncement(){
  await api("/api/admin/announcements",body({title,body:message}));$("a_title").value="";$("a_body").value="";toast("Announcement sent.");
 }
 async function changeAdminPassword(){
- const password=$("ap_new").value;if(password.length<8){toast("Use at least 8 characters for the new password.",true);return;}
+ const password=$("ap_new").value;if(password.length<12){toast("Use at least 12 characters for the new password.",true);return;}
  await api("/api/admin/change-password",body({new_password:password}));$("ap_new").value="";toast("Password changed.");
 }
 async function loadResellerHome(){
@@ -549,7 +550,8 @@ async function loadResellerHome(){
  <button class="btn block" data-go="myusers">＋ Activate a customer</button>`;
 }
 async function loadResellerUsers(){
- const [clients,plugs]=await Promise.all([api("/api/reseller/clients"),api("/api/reseller/plugs")]);
+ const [clientsRaw,plugsRaw]=await Promise.all([api("/api/reseller/clients"),api("/api/reseller/plugs")]);
+ const clients=arrayData(clientsRaw,"clients"),plugs=arrayData(plugsRaw,"plugs");
  $("u_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"Telkom")})</option>`).join("");
  const el=$("rUsersList");if(!clients.length)return empty(el);
  el.innerHTML=clients.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="rclient-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="rclient-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${esc(c.status)}</div></div>`).join("");
@@ -560,7 +562,7 @@ async function activateDevice(){
  $("u_device").value="";$("u_nick").value="";$("u_days").value="";$("u_limit").value="";toast("Device activated.");loadResellerUsers();
 }
 async function loadResellerHistory(){
- const list=await api("/api/reseller/history");const el=$("rHistory");if(!list.length)return empty(el);
+ const list=arrayData(await api("/api/reseller/history"),"history");const el=$("rHistory");if(!list.length)return empty(el);
  el.innerHTML=list.map(h=>`<div class="item"><div class="item-name">${esc(h.plug_name)} ${netTag(h.network)}</div><div class="item-meta">Device ${esc(String(h.device_id||"").slice(0,10))}…</div></div>`).join("");
 }
 async function action(actionName,id,extra={}){
