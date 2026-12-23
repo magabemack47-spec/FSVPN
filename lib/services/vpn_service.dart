@@ -22,7 +22,7 @@ class PlugInfo {
   final String subscriptionUrl; final String pin; final double dataLimitGb;
   PlugInfo({required this.id, required this.plugName, required this.network, required this.hostNetwork, required this.subscriptionUrl, required this.pin, required this.dataLimitGb});
   factory PlugInfo.fromJson(Map<String, dynamic> j) => PlugInfo(
-    id: (j['id'] ?? 0) as int,
+    id: (j['id'] is num) ? (j['id'] as num).toInt() : int.tryParse(j['id']?.toString() ?? '') ?? 0,
     plugName: (j['plug_name'] ?? '').toString(),
     network: (j['network'] ?? '').toString(),
     hostNetwork: (j['host_network'] ?? '').toString(),
@@ -312,6 +312,7 @@ Future<void> refreshFromPanel() async {
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) { addLog('Invalid profile response from panel.'); return; }
     final data = decoded;
+    isPanelConnected = true;
     final status = (data['status'] ?? '').toString().toLowerCase();
     if (status == 'active') {
       plugPin = (data['plug_pin'] ?? '').toString();
@@ -356,8 +357,13 @@ Future<void> refreshFromPanel() async {
       if (isConnected) await disconnect();
     }
     await fetchAnnouncements();
-  } on TimeoutException { addLog('Panel connection timed out.'); }
-  catch (error) { addLog('Profile refresh failed: $error'); }
+  } on TimeoutException {
+    isPanelConnected = false;
+    addLog('Panel connection timed out.');
+  } catch (error) {
+    isPanelConnected = false;
+    addLog('Profile refresh failed: $error');
+  }
   finally { _refreshing = false; }
 }  double _toDouble(dynamic value) { if (value is num) return value.toDouble(); return double.tryParse(value?.toString() ?? '') ?? 0; }
   void _setInactive(String message) { isLinked = false; isBlocked = false; isExpired = false; statusMessage = message; plugs = []; plugPin = ''; }
@@ -411,8 +417,10 @@ Future<void> refreshFromPanel() async {
       final info = await PackageInfo.fromPlatform();
       final installedBuild = int.tryParse(info.buildNumber) ?? 0;
       addLog('Installed version: ${info.version} (build ${info.buildNumber})');
-      final response = await http.get(Uri.parse('https://raw.githubusercontent.com/magabemack47-spec/FSVPN/main/update.json'),
-        headers: {'Accept': 'application/json'}).timeout(requestTimeout);
+      final manifestUri = Uri.parse('https://raw.githubusercontent.com/magabemack47-spec/FSVPN/main/update.json')
+          .replace(queryParameters: {'cache_bust': DateTime.now().millisecondsSinceEpoch.toString()});
+      final response = await http.get(manifestUri,
+        headers: {'Accept': 'application/json', 'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}).timeout(requestTimeout);
       if (response.statusCode != 200) { addLog('Update manifest returned HTTP ${response.statusCode}.'); return null; }
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) { addLog('Update manifest format is invalid.'); return null; }
