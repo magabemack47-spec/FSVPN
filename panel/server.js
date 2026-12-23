@@ -354,7 +354,7 @@ async function activate({ deviceId, nickname, resellerId = null, plugId, days, n
        hostNetwork || plug.host_network || 'all', plug.name, days, requestedLimit,
        expiresAt, pin, client.id]
     );
-    await run('DELETE FROM client_plugs WHERE client_id=?', [client.id]);
+    // Keep existing customer plug assignments when renewing; add the newly selected plug.
     await run('INSERT OR IGNORE INTO client_plugs (client_id,plug_id) VALUES (?,?)', [client.id, plugId]);
     client = { ...client, expires_at: expiresAt, days_left: days, plug_id: plugId, plug_pin: pin };
     await logAction(resellerId, deviceId, plug.name, 'client_renewed');
@@ -444,6 +444,18 @@ app.post('/api/admin/clients/activate', admin, async (req, res) => {
     });
     res.json({ ok: true, id: client.id, expires_at: client.expires_at, plug_pin: client.plug_pin });
   } catch (error) { res.status(400).json({ error: error.message }); }
+});
+
+app.get('/api/admin/clients/:id/plugs', admin, async (req, res) => {
+  const clientId = Number(req.params.id);
+  if (!Number.isInteger(clientId) || clientId <= 0) return res.status(400).json({ error: 'Invalid client ID' });
+  const client = await run('SELECT id FROM clients WHERE id=?', [clientId]);
+  if (!client.rows.length) return res.status(404).json({ error: 'Client not found' });
+  const [assigned, available] = await Promise.all([
+    getClientPlugs(clientId),
+    run('SELECT id,name,network,host_network,active FROM plugs WHERE active=1 ORDER BY name')
+  ]);
+  res.json({ ok: true, assigned, available: available.rows });
 });
 
 app.post('/api/admin/clients/:id/plugs', admin, async (req, res) => {
