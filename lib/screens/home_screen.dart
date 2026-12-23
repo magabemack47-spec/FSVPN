@@ -488,6 +488,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     final selected = i == vpn.selectedPlugIndex;
                     return InkWell(
                       onTap: () {
+                        if (vpn.isConnected || vpn.isConnecting) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Disconnect before switching plugs."),
+                            ),
+                          );
+                          return;
+                        }
                         vpn.selectPlug(i);
                         setState(() {});
                       },
