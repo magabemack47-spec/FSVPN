@@ -44,6 +44,14 @@ async function initDb() {
   ];
   for (const sql of statements) await run(sql);
 
+  // Backward-compatible migration for databases created before server protocols were stored.
+  // Existing server rows are preserved and receive the default protocol.
+  try { await run("ALTER TABLE servers ADD COLUMN protocol TEXT DEFAULT 'VLESS'"); }
+  catch (e) {
+    const message = String(e.message || '').toLowerCase();
+    if (!message.includes('duplicate column')) throw e;
+  }
+
   try { await run("ALTER TABLE plugs ADD COLUMN config TEXT DEFAULT ''"); }
   catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
   try { await run("ALTER TABLE clients ADD COLUMN plug_pin TEXT DEFAULT ''"); }
