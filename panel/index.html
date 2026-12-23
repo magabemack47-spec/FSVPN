@@ -351,8 +351,9 @@ input::placeholder{color:#7288a6}
   <section class="section" id="page-history"><div class="card"><div class="card-title">Admin activity history</div><div id="historyList" class="empty">Loading…</div></div></section>
   <section class="section" id="page-announcements">
    <div class="card"><div class="eyebrow">Broadcast</div><div class="card-title">Send announcement</div>
-    <input id="a_title" placeholder="Announcement title"><input id="a_body" placeholder="Message body"><div class="notice">This message will be visible to users through the client announcements API.</div><button class="btn block" id="sendAnnouncementBtn">Send announcement</button>
+    <input id="a_title" placeholder="Announcement title"><input id="a_body" placeholder="Message body"><div class="notice">Each announcement is automatically deleted after 5 hours. You can edit or delete it before it expires.</div><button class="btn block" id="sendAnnouncementBtn">Send announcement</button>
    </div>
+   <div class="card"><div class="row-between"><div class="card-title">Active announcements</div><button class="btn small secondary" id="refreshAnnouncementsBtn">Refresh</button></div><div id="announcementList" class="empty">Loading announcements…</div></div>
   </section>
   <section class="section" id="page-password">
    <div class="card"><div class="eyebrow">Account security</div><div class="card-title">Change admin password</div><input id="ap_new" type="password" autocomplete="new-password" placeholder="New password (minimum 8 characters)"><button class="btn block" id="changePasswordBtn">Save new password</button><p class="muted small-text">Only the administrator can change the administrator password or reset a reseller password.</p></div>
@@ -462,7 +463,7 @@ function loadPage(page){
  const jobs={
  dash:loadDashboard,servers:loadServers,resellers:loadResellers,plugs:loadPlugs,
  users:async()=>{await Promise.all([loadClients(),loadAdminPlugSelect()]);},
- history:loadHistory,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
+ history:loadHistory,announcements:loadAnnouncements,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
  };
  if(jobs[page])jobs[page]().catch(e=>toast(e.message,true));
 }
@@ -544,9 +545,15 @@ async function loadHistory(){
  const list=arrayData(await api("/api/admin/history"),"history");const el=$("historyList");if(!list.length)return empty(el);
  el.innerHTML=list.map(h=>`<div class="item"><div class="item-name">${esc(h.plug_name)} ${netTag(h.network)}</div><div class="item-meta">${esc(h.reseller_username||"")} · Device ${esc(String(h.device_id||"").slice(0,10))}…</div></div>`).join("");
 }
+async function loadAnnouncements(){
+ const data=await api("/api/admin/announcements");
+ const list=arrayData(data,"announcements"),el=$("announcementList");
+ if(!list.length)return empty(el,"No active announcements.");
+ el.innerHTML=list.map(a=>`<div class="item"><div class="row-between"><div class="item-name">${esc(a.title)}</div><div class="actions"><button class="btn small secondary" data-action="announcement-edit" data-id="${num(a.id)}" data-title="${esc(a.title)}" data-body="${esc(a.body)}">Edit</button><button class="btn small danger" data-action="announcement-delete" data-id="${num(a.id)}">Delete</button></div></div><div class="item-meta">${esc(a.body)}<br>Expires: ${a.expires_at?esc(new Date(a.expires_at+"Z").toLocaleString()):"Expiry time unavailable"}</div></div>`).join("");
+}
 async function sendAnnouncement(){
  const title=$("a_title").value.trim(),message=$("a_body").value.trim();if(!title||!message){toast("Enter an announcement title and message.",true);return;}
- await api("/api/admin/announcements",body({title,body:message}));$("a_title").value="";$("a_body").value="";toast("Announcement sent.");
+ await api("/api/admin/announcements",body({title,body:message}));$("a_title").value="";$("a_body").value="";toast("Announcement sent. It will expire in 5 hours.");await loadAnnouncements();
 }
 async function changeAdminPassword(){
  const password=$("ap_new").value;if(password.length<12){toast("Use at least 12 characters for the new password.",true);return;}
@@ -595,6 +602,19 @@ async function action(actionName,id,extra={}){
  "rclient-toggle":()=>api(`/api/reseller/clients/${id}`,put({status:extra.status})),
  "rclient-delete":()=>api(`/api/reseller/clients/${id}`,{method:"DELETE"})
  };
+ if(actionName==="announcement-edit"){
+  const item=document.querySelector(`[data-action="announcement-edit"][data-id="${CSS.escape(String(id))}"]`);
+  const title=prompt("Edit announcement title:",item?.dataset.title||"");if(title===null)return;
+  const message=prompt("Edit announcement message:",item?.dataset.body||"");if(message===null)return;
+  if(!title.trim()||!message.trim()){toast("Title and message cannot be empty.",true);return;}
+  await api(`/api/admin/announcements/${id}`,put({title:title.trim(),body:message.trim()}));
+  toast("Announcement updated.");await loadAnnouncements();return;
+ }
+ if(actionName==="announcement-delete"){
+  if(!confirm("Delete this announcement now?"))return;
+  await api(`/api/admin/announcements/${id}`,{method:"DELETE"});
+  toast("Announcement deleted.");await loadAnnouncements();return;
+ }
  if(actionName==="plug-edit"){
   const item=document.querySelector(`[data-action="plug-edit"][data-id="${CSS.escape(String(id))}"]`);
   const config=prompt("Paste the authorised VPN subscription URL or server configuration link:",item?.dataset.config||"");if(config===null)return;
@@ -654,7 +674,7 @@ $("password").addEventListener("keydown",e=>{if(e.key==="Enter")doLogin();});
 $("username").addEventListener("keydown",e=>{if(e.key==="Enter")$("password").focus();});
 $("createServerBtn").addEventListener("click",()=>run(createServer));$("createResellerBtn").addEventListener("click",()=>run(createReseller));
 $("createPlugBtn").addEventListener("click",()=>run(createPlug));$("adminPlugBtn").addEventListener("click",()=>run(adminPlugDevice));
-$("sendAnnouncementBtn").addEventListener("click",()=>run(sendAnnouncement));$("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
+$("sendAnnouncementBtn").addEventListener("click",()=>run(sendAnnouncement));$("refreshAnnouncementsBtn").addEventListener("click",()=>run(loadAnnouncements));$("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
 $("activateDeviceBtn").addEventListener("click",()=>run(activateDevice));$("refreshClients").addEventListener("click",()=>run(loadClients));
 $("userSearch").addEventListener("input",()=>run(loadClients));
 async function run(fn){try{await fn();}catch(e){toast(e.message||"Something went wrong.",true);}}
