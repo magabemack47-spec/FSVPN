@@ -305,48 +305,17 @@ Future<void> connect() async {
     addLog('Starting sing-box VPN tunnel...');
     await _engine.connect(engineConfiguration, requestPermission: true, waitUntilConnected: true);
     isTunnelConnected = true;
+    isConnected = true;
     if (serverName.isEmpty) serverName = _serverRemark(rawLink);
     pingMs = 0;
-    isVerifying = true;
-    statusMessage = 'CHECKING VPN SERVER...';
-    addLog('VPN tunnel started. Checking whether the selected VPN server responds...');
-
-    Object? lastProbeError;
-    for (var attempt = 1; attempt <= 3; attempt++) {
-      try {
-        final probe = await _engine
-            .pingCurrentServer(timeout: const Duration(seconds: 8))
-            .timeout(const Duration(seconds: 10));
-        if (probe.success) {
-          isConnected = true;
-          pingMs = probe.ping;
-          statusMessage = 'VPN SERVER REACHABLE';
-          addLog('VPN server responded (${probe.ping} ms). This check does not prove general internet access.');
-          return;
-        }
-        lastProbeError = probe.errorMessage ?? 'No HTTP response through the VPN.';
-        addLog('Internet verification attempt $attempt/3 failed: $lastProbeError');
-      } catch (error) {
-        lastProbeError = error;
-        addLog('Internet verification attempt $attempt/3 failed: $error');
-      }
-      if (attempt < 3) await Future.delayed(const Duration(seconds: 2));
-    }
-
-    addLog('VPN server did not respond to the connection check. Disconnecting the tunnel.');
-    try { await _engine.disconnect(); } catch (disconnectError) {
-      addLog('Tunnel cleanup warning: $disconnectError');
-    }
-    isTunnelConnected = false;
-    isConnected = false;
-    pingMs = 0;
-    statusMessage = 'VPN SERVER CHECK FAILED';
-    throw Exception('The VPN tunnel started, but the VPN server check failed. Check the authorised server configuration and your normal internet connection. Details: $lastProbeError');
+    statusMessage = 'VPN TUNNEL CONNECTED';
+    addLog('sing-box reported that the VPN tunnel connected. A separate ping test is optional and does not determine connection success.');
+    unawaited(measurePing());
   } catch (error) {
     isConnected = false;
     isTunnelConnected = false;
     pingMs = 0;
-    if (statusMessage != 'NO INTERNET THROUGH VPN') statusMessage = 'CONNECTION FAILED';
+    statusMessage = 'CONNECTION FAILED';
     addLog('Connection failed: $error');
     rethrow;
   } finally {
