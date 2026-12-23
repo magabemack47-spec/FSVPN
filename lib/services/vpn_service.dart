@@ -376,7 +376,7 @@ Future<void> refreshFromPanel() async {
         final rawDate = (item['date'] ?? '').toString();
         final date = DateTime.tryParse(rawDate);
         if (date != null) { final age = now.difference(date).inHours; if (age >= 5) continue; }
-        results.add(Announcement(title: 'From The Owner', body: (item['body'] ?? '').toString(), date: rawDate));
+        results.add(Announcement(title: (item['title'] ?? 'From The Owner').toString(), body: (item['body'] ?? '').toString(), date: rawDate));
       }
       announcements = results;
     } catch (error) { addLog('Announcements unavailable: $error'); }
@@ -384,7 +384,7 @@ Future<void> refreshFromPanel() async {
   Future<void> sendHeartbeat() async {
     try {
       final deviceId = await DeviceService.getDeviceId();
-      await http.post(Uri.parse('$panelApiUrl/api/client/heartbeat'),
+      final response = await http.post(Uri.parse('$panelApiUrl/api/client/heartbeat'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'device_id': deviceId,
@@ -392,6 +392,7 @@ Future<void> refreshFromPanel() async {
           'up_mb': uploadMB
         })
       ).timeout(requestTimeout);
+      if (response.statusCode != 200) addLog('Heartbeat rejected by panel: HTTP ${response.statusCode}');
     } catch (error) { addLog('Heartbeat unavailable: $error'); }
   }
   Future<bool> sendClientMessage(String message) async {
