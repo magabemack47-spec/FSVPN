@@ -46,9 +46,11 @@ class VpnService {
   bool _listenersStarted = false;
 
   bool isConnected = false;
+  bool isTunnelConnected = false;
   bool isLinked = false;
   bool isPanelConnected = false;
   bool isConnecting = false;
+  bool isVerifying = false;
   bool isBlocked = false;
   bool isExpired = false;
 
@@ -94,9 +96,13 @@ class VpnService {
     _listenersStarted = true;
     _statusSubscription = _engine.watchConnectionStatus().listen((status) {
       if (_disposed) return;
-      isConnected = status == SingBoxConnectionStatus.connected;
-      isConnecting = status == SingBoxConnectionStatus.connecting || status == SingBoxConnectionStatus.disconnecting;
-      if (!isConnected) pingMs = 0;
+      isTunnelConnected = status == SingBoxConnectionStatus.connected;
+      if (!isTunnelConnected) {
+        isConnected = false;
+        pingMs = 0;
+      }
+      isConnecting = isVerifying || status == SingBoxConnectionStatus.connecting || status == SingBoxConnectionStatus.disconnecting;
+      if (status == SingBoxConnectionStatus.disconnected && !isConnecting) statusMessage = 'DISCONNECTED';
       addLog('VPN engine status: ${status.name}');
     }, onError: (Object error) { addLog('VPN status stream error: $error'); });
     _statsSubscription = _engine.watchConnectionStats().listen((stats) {
@@ -272,8 +278,13 @@ void selectPlug(int index) {
 }
 Future<void> connect() async {
   if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) throw Exception('No active plug. Send your Device ID to your seller first.');
-  if (isConnecting || isConnected) return;
-  isConnecting = true; pingMs = 0;
+  if (isConnecting || isConnected || isTunnelConnected) return;
+  isConnecting = true;
+  isVerifying = false;
+  isConnected = false;
+  isTunnelConnected = false;
+  pingMs = 0;
+  statusMessage = 'CONNECTING...';
   addLog('Preparing VPN connection...');
   try {
     await _ensureEngineInitialized();
@@ -291,24 +302,65 @@ Future<void> connect() async {
     addLog('Requesting Android VPN permission...');
     final permissionGranted = await _engine.hasVpnPermission();
     if (!permissionGranted) { final granted = await _engine.requestVpnPermission(); if (!granted) throw Exception('VPN permission was denied.'); }
+    statusMessage = 'STARTING VPN TUNNEL...';
     addLog('Starting sing-box VPN tunnel...');
     await _engine.connect(engineConfiguration, requestPermission: true, waitUntilConnected: true);
-    isConnected = true;
+    isTunnelConnected = true;
     if (serverName.isEmpty) serverName = _serverRemark(rawLink);
     pingMs = 0;
-    addLog('VPN tunnel connected: $serverName');
-    await measurePing();
+    isVerifying = true;
+    statusMessage = 'VERIFYING INTERNET THROUGH VPN...';
+    addLog('VPN tunnel started. Verifying internet through the tunnel...');
+
+    Object? lastProbeError;
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      try {
+        final probe = await _engine
+            .pingCurrentServer(timeout: const Duration(seconds: 8))
+            .timeout(const Duration(seconds: 10));
+        if (probe.success) {
+          isConnected = true;
+          pingMs = probe.ping;
+          statusMessage = 'INTERNET VERIFIED';
+          addLog('Internet verified through VPN (${probe.ping} ms).');
+          return;
+        }
+        lastProbeError = probe.errorMessage ?? 'No HTTP response through the VPN.';
+        addLog('Internet verification attempt $attempt/3 failed: $lastProbeError');
+      } catch (error) {
+        lastProbeError = error;
+        addLog('Internet verification attempt $attempt/3 failed: $error');
+      }
+      if (attempt < 3) await Future.delayed(const Duration(seconds: 2));
+    }
+
+    addLog('Internet could not be verified. Disconnecting the VPN tunnel.');
+    try { await _engine.disconnect(); } catch (disconnectError) {
+      addLog('Tunnel cleanup warning: $disconnectError');
+    }
+    isTunnelConnected = false;
+    isConnected = false;
+    pingMs = 0;
+    statusMessage = 'NO INTERNET THROUGH VPN';
+    throw Exception('The VPN tunnel started, but internet access could not be verified. Check that your authorised server and normal internet connection are working. Details: $lastProbeError');
   } catch (error) {
-    isConnected = false; pingMs = 0;
+    isConnected = false;
+    isTunnelConnected = false;
+    pingMs = 0;
+    if (statusMessage != 'NO INTERNET THROUGH VPN') statusMessage = 'CONNECTION FAILED';
     addLog('Connection failed: $error');
     rethrow;
-  } finally { isConnecting = false; }
+  } finally {
+    isVerifying = false;
+    isConnecting = false;
+  }
 }
 Future<void> disconnect() async {
   addLog('Stopping VPN tunnel...');
   try { await _ensureEngineInitialized(); await _engine.disconnect(); }
   catch (error) { addLog('VPN stop warning: $error'); }
-  isConnected = false; isConnecting = false; pingMs = 0;
+  isConnected = false; isTunnelConnected = false; isConnecting = false; isVerifying = false; pingMs = 0;
+  statusMessage = 'DISCONNECTED';
   addLog('VPN disconnected');
 }
 Future<void> refreshFromPanel() async {
