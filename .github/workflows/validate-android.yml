@@ -4,6 +4,9 @@ on:
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - fix/in-app-updater-build7
   workflow_dispatch:
 
 permissions:
