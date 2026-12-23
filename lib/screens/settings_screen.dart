@@ -151,9 +151,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: const Text('CANCEL'),
             ),
             ElevatedButton(
-              onPressed: submitting || controller.text.trim().isEmpty
+              onPressed: submitting
                   ? null
                   : () async {
+                      if (controller.text.trim().isEmpty) {
+                        _showMessage('Enter a trial code first.');
+                        return;
+                      }
                       setDialogState(() => submitting = true);
                       try {
                         final result = await widget.vpnService.redeemTrialCode(controller.text);
