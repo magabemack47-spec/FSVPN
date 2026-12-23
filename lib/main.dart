@@ -7,7 +7,6 @@ import 'screens/home_screen.dart';
 import 'screens/usage_screen.dart';
 import 'screens/logs_screen.dart';
 import 'screens/settings_screen.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
