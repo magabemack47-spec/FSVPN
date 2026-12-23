@@ -112,32 +112,42 @@ class VpnService {
     liveLogs.add('[$time] $message');
     if (liveLogs.length > 200) liveLogs.removeAt(0);
     if (!_logController.isClosed) _logController.add(List<String>.from(liveLogs));
-  }static const Map<String, String> networkPingHost = {
-  'Telkom': 'www.telkom.co.za',
-  'Cell C': 'www.cellc.co.za',
-  'Vodacom': 'www.vodacom.co.za',
-  'MTN': 'www.mtn.co.za',
-  'Rain': 'www.rain.co.za',
-};
-String get _pingHost => networkPingHost[network] ?? 'www.gstatic.com/generate_204';
-String get _pingUrl => networkPingHost.containsKey(network)
-    ? 'https://$_pingHost'
-    : 'https://www.gstatic.com/generate_204';
+  }Future<void> measurePing() async {
+  if (!isConnected || _disposed || _measuringPing) {
+    if (!isConnected) pingMs = 0;
+    return;
+  }
 
-Future<void> measurePing() async {
-  if (!isConnected || _disposed || _measuringPing) { if (!isConnected) pingMs = 0; return; }
   _measuringPing = true;
-  final stopwatch = Stopwatch()..start();
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
   try {
-    final request = await client.getUrl(Uri.parse(_pingUrl)).timeout(const Duration(seconds: 7));
-    request.followRedirects = false;
-    final response = await request.close().timeout(const Duration(seconds: 7));
-    await response.drain().timeout(const Duration(seconds: 3));
-    stopwatch.stop();
-    if (isConnected && !_disposed) pingMs = stopwatch.elapsedMilliseconds;
-  } catch (_) { if (!_disposed) pingMs = 0; }
-  finally { client.close(force: true); _measuringPing = false; }
+    // Measure the active sing-box outbound, not a separate carrier-network request.
+    // proxyHead sends the probe through the selected VPN server and supports
+    // TCP and UDP-based proxy profiles.
+    final result = await _engine
+        .pingCurrentServer()
+        .timeout(const Duration(seconds: 10));
+
+    if (!_disposed && isConnected) {
+      if (result.success) {
+        pingMs = result.ping;
+      } else {
+        pingMs = 0;
+        addLog('VPN server ping failed: ' + (result.errorMessage ?? 'No response'));
+      }
+    }
+  } on TimeoutException {
+    if (!_disposed) {
+      pingMs = 0;
+      addLog('VPN server ping timed out.');
+    }
+  } catch (error) {
+    if (!_disposed) {
+      pingMs = 0;
+      addLog('VPN server ping unavailable: $error');
+    }
+  } finally {
+    _measuringPing = false;
+  }
 }
 void startRealTime({required VoidCallback onChanged}) {
   _refreshTimer?.cancel(); _heartbeatTimer?.cancel(); _pingTimer?.cancel();
