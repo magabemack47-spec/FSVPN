@@ -32,13 +32,14 @@ async function initDb() {
   const statements = [
     `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`,
     `CREATE TABLE IF NOT EXISTS servers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, network TEXT DEFAULT 'all', protocol TEXT DEFAULT 'VLESS', config TEXT DEFAULT '', subscription_url TEXT DEFAULT '', status TEXT DEFAULT 'up', created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
-    `CREATE TABLE IF NOT EXISTS resellers (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, allowed_networks TEXT DEFAULT 'all', status TEXT DEFAULT 'active', created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS resellers (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, allowed_networks TEXT DEFAULT 'all', daily_target INTEGER DEFAULT 50, monthly_target INTEGER DEFAULT 600, status TEXT DEFAULT 'active', created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS plugs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, network TEXT DEFAULT 'all', host_network TEXT DEFAULT 'all', data_limit_gb REAL DEFAULT 0, config TEXT DEFAULT '', active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
-    `CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT UNIQUE NOT NULL, nickname TEXT DEFAULT '', reseller_id INTEGER, plug_id INTEGER, network TEXT DEFAULT 'all', host_network TEXT DEFAULT 'all', plan_name TEXT DEFAULT '', days_left INTEGER DEFAULT 0, data_limit_gb REAL DEFAULT 0, data_used_gb REAL DEFAULT 0, expires_at TEXT, status TEXT DEFAULT 'active', plug_pin TEXT DEFAULT '', last_seen TEXT DEFAULT CURRENT_TIMESTAMP, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT UNIQUE NOT NULL, nickname TEXT DEFAULT '', reseller_id INTEGER, plug_id INTEGER, network TEXT DEFAULT 'all', host_network TEXT DEFAULT 'all', plan_name TEXT DEFAULT '', days_left INTEGER DEFAULT 0, data_limit_gb REAL DEFAULT 0, data_used_gb REAL DEFAULT 0, last_down_mb REAL DEFAULT 0, last_up_mb REAL DEFAULT 0, expires_at TEXT, status TEXT DEFAULT 'active', plug_pin TEXT DEFAULT '', last_seen TEXT DEFAULT CURRENT_TIMESTAMP, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS client_plugs (client_id INTEGER NOT NULL, plug_id INTEGER NOT NULL, PRIMARY KEY (client_id, plug_id))`,
     `CREATE TABLE IF NOT EXISTS reseller_plugs (reseller_id INTEGER NOT NULL, plug_id INTEGER NOT NULL, allowed INTEGER DEFAULT 1, PRIMARY KEY (reseller_id, plug_id))`,
     `CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, reseller_id INTEGER, device_id TEXT, plug_name TEXT, action TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
-    `CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, reseller_id INTEGER, title TEXT, body TEXT, date TEXT DEFAULT CURRENT_TIMESTAMP)`
+    `CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, reseller_id INTEGER, title TEXT, body TEXT, date TEXT DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS client_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`
   ];
   for (const sql of statements) await run(sql);
 
@@ -46,6 +47,10 @@ async function initDb() {
   catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
   try { await run("ALTER TABLE clients ADD COLUMN plug_pin TEXT DEFAULT ''"); }
   catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
+  for (const [table, column, definition] of [['resellers','daily_target','INTEGER DEFAULT 50'],['resellers','monthly_target','INTEGER DEFAULT 600'],['clients','last_down_mb','REAL DEFAULT 0'],['clients','last_up_mb','REAL DEFAULT 0']]) {
+    try { await run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`); }
+    catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
+  }
 
   const existing = await run("SELECT value FROM settings WHERE key='admin_hash'");
   if (!existing.rows.length) {
@@ -200,7 +205,7 @@ app.get('/api/admin/servers/health', admin, async (req, res) => {
 });
 
 app.get('/api/admin/resellers', admin, async (req, res) => {
-  const result = await run(`SELECT r.*, (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id) AS clients_count FROM resellers r ORDER BY r.id DESC`);
+  const result = await run(`SELECT r.*, (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id) AS clients_count, (SELECT COALESCE(SUM(c.data_used_gb),0) FROM clients c WHERE c.reseller_id=r.id) AS total_data_used FROM resellers r ORDER BY r.id DESC`);
   res.json(result.rows);
 });
 app.post('/api/admin/resellers', admin, async (req, res) => {
@@ -209,8 +214,8 @@ app.post('/api/admin/resellers', admin, async (req, res) => {
   const password = String(body.password || '');
   if (!username || password.length < 8) return res.status(400).json({ error: 'Username and password (8+ characters) required' });
   try {
-    const result = await run(`INSERT INTO resellers (username,password_hash,allowed_networks) VALUES (?,?,?)`,
-      [username, bcrypt.hashSync(password, 12), body.allowed_networks || 'all']);
+    const result = await run(`INSERT INTO resellers (username,password_hash,allowed_networks,daily_target,monthly_target) VALUES (?,?,?,?,?)`,
+      [username, bcrypt.hashSync(password, 12), body.allowed_networks || 'all', Math.max(0, Number(body.daily_target) || 50), Math.max(0, Number(body.monthly_target) || 600)]);
     const resellerId = Number(result.lastInsertRowid);
     const plugs = await run('SELECT id FROM plugs WHERE active=1');
     for (const plug of plugs.rows) {
@@ -226,7 +231,7 @@ app.put('/api/admin/resellers/:id', admin, async (req, res) => {
   const body = req.body;
   if (body.status && !['active','blocked'].includes(body.status)) return res.status(400).json({ error: 'Invalid reseller status' });
   if (body.password !== undefined && String(body.password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
-  await run(`UPDATE resellers SET status=?,allowed_networks=? WHERE id=?`, [body.status ?? old.status, body.allowed_networks ?? old.allowed_networks, old.id]);
+  await run(`UPDATE resellers SET status=?,allowed_networks=?,daily_target=?,monthly_target=? WHERE id=?`, [body.status ?? old.status, body.allowed_networks ?? old.allowed_networks, body.daily_target !== undefined ? Math.max(0, Number(body.daily_target) || 0) : Number(old.daily_target || 50), body.monthly_target !== undefined ? Math.max(0, Number(body.monthly_target) || 0) : Number(old.monthly_target || 600), old.id]);
   if (body.password) await run('UPDATE resellers SET password_hash=? WHERE id=?', [bcrypt.hashSync(String(body.password), 12), old.id]);
   res.json({ ok: true });
 });
@@ -298,7 +303,7 @@ app.get('/api/admin/plugs/:id/ping', admin, async (req, res) => {
   res.json({ id: plug.id, name: plug.name, latency_ms: latency, status: latency === null ? 'offline' : 'online' });
 });
 
-async function activate({ deviceId, nickname, resellerId = null, plugId, days, network = '', hostNetwork = '', allowExisting = false }) {
+async function activate({ deviceId, nickname, resellerId = null, plugId, days, network = '', hostNetwork = '', dataLimitGB, allowExisting = false }) {
   if (!deviceValid(deviceId)) throw new Error('Invalid device ID');
   plugId = Number(plugId);
   days = Number(days);
@@ -332,6 +337,8 @@ async function activate({ deviceId, nickname, resellerId = null, plugId, days, n
 
   if (client && !allowExisting) throw new Error('This device already has an account');
 
+  const requestedLimit = dataLimitGB === undefined || dataLimitGB === null || dataLimitGB === '' ? Number(plug.data_limit_gb || 0) : Number(dataLimitGB);
+  if (!Number.isFinite(requestedLimit) || requestedLimit < 0) throw new Error('Invalid data limit');
   const expiresAt = expiry(days);
   const pin = (client && client.plug_pin) ? client.plug_pin : generatePin();
 
@@ -341,7 +348,7 @@ async function activate({ deviceId, nickname, resellerId = null, plugId, days, n
        plan_name=?, days_left=?, data_limit_gb=?, data_used_gb=0, expires_at=?, status='active', plug_pin=?
        WHERE id=?`,
       [nickname || client.nickname || '', resellerId, plugId, network || plug.network || 'all',
-       hostNetwork || plug.host_network || 'all', plug.name, days, Number(plug.data_limit_gb || 0),
+       hostNetwork || plug.host_network || 'all', plug.name, days, requestedLimit,
        expiresAt, pin, client.id]
     );
     await run('DELETE FROM client_plugs WHERE client_id=?', [client.id]);
@@ -353,7 +360,7 @@ async function activate({ deviceId, nickname, resellerId = null, plugId, days, n
       `INSERT INTO clients (device_id,nickname,reseller_id,plug_id,network,host_network,plan_name,
        days_left,data_limit_gb,data_used_gb,expires_at,status,plug_pin) VALUES (?,?,?,?,?,?,?,?,?,0,?,'active',?)`,
       [deviceId, nickname || '', resellerId, plugId, network || plug.network || 'all',
-       hostNetwork || plug.host_network || 'all', plug.name, days, Number(plug.data_limit_gb || 0), expiresAt, pin]
+       hostNetwork || plug.host_network || 'all', plug.name, days, requestedLimit, expiresAt, pin]
     );
     client = { id: Number(inserted.lastInsertRowid), device_id: deviceId, expires_at: expiresAt, days_left: days, plug_pin: pin };
     await run('INSERT OR IGNORE INTO client_plugs (client_id,plug_id) VALUES (?,?)', [client.id, plugId]);
@@ -426,6 +433,7 @@ app.post('/api/admin/clients/activate', admin, async (req, res) => {
       days: req.body.days,
       network: req.body.network,
       hostNetwork: req.body.hostNetwork,
+      dataLimitGB: req.body.data_limit_gb ?? req.body.dataLimitGb,
       allowExisting: false
     });
     res.json({ ok: true, id: client.id, expires_at: client.expires_at, plug_pin: client.plug_pin });
@@ -539,7 +547,12 @@ app.get('/api/reseller/stats', resellerAuth, async (req, res) => {
     people_plugged: Number(clients.rows[0].total),
     total_data_used: Number(dataUsed.rows[0].total),
     today_sold: Number(today.rows[0].total),
-    month_generated: Number(month.rows[0].total)
+    today_count: Number(today.rows[0].total),
+    month_generated: Number(month.rows[0].total),
+    total_count: Number(clients.rows[0].total),
+    daily_target: Number(req.reseller.daily_target || 50),
+    monthly_target: Number(req.reseller.monthly_target || 600),
+    allowed_networks: req.reseller.allowed_networks || 'all'
   });
 });
 
@@ -558,6 +571,7 @@ app.post('/api/reseller/activate', resellerAuth, async (req, res) => {
       days: req.body.days,
       network: req.body.network,
       hostNetwork: req.body.hostNetwork,
+      dataLimitGB: req.body.data_limit_gb ?? req.body.dataLimitGb,
       allowExisting: false
     });
     res.json({ ok: true, id: client.id, expires_at: client.expires_at, plug_pin: client.plug_pin });
@@ -647,15 +661,23 @@ app.post('/api/client/heartbeat', async (req, res) => {
   const downMB = Number(req.body.down_mb || 0);
   const upMB = Number(req.body.up_mb || 0);
   if (!Number.isFinite(downMB) || !Number.isFinite(upMB) || downMB < 0 || upMB < 0) return res.status(400).json({ error: 'Invalid usage values' });
-  const usedGB = (downMB + upMB) / 1024;
-  await run(`UPDATE clients SET data_used_gb=data_used_gb+?, last_seen=CURRENT_TIMESTAMP WHERE id=?`, [usedGB, client.id]);
-  res.json({ ok: true });
+  const previousDown = Number(client.last_down_mb || 0);
+  const previousUp = Number(client.last_up_mb || 0);
+  const deltaDown = downMB >= previousDown ? downMB - previousDown : downMB;
+  const deltaUp = upMB >= previousUp ? upMB - previousUp : upMB;
+  const usedGB = (deltaDown + deltaUp) / 1024;
+  await run(`UPDATE clients SET data_used_gb=data_used_gb+?, last_down_mb=?, last_up_mb=?, last_seen=CURRENT_TIMESTAMP WHERE id=?`, [usedGB, downMB, upMB, client.id]);
+  res.json({ ok: true, added_gb: usedGB });
 });
 
 app.post('/api/client/message', async (req, res) => {
   const deviceId = req.body.device_id || req.body.deviceId;
   const message = String(req.body.text || '');
   if (!deviceValid(deviceId) || !message.trim()) return res.status(400).json({ error: 'device_id and text required' });
+  if (message.trim().length > 2000) return res.status(400).json({ error: 'Message is too long' });
+  const client = await run('SELECT id FROM clients WHERE device_id=?', [deviceId]);
+  if (!client.rows.length) return res.status(404).json({ error: 'Device is not registered' });
+  await run('INSERT INTO client_messages (device_id,message) VALUES (?,?)', [deviceId, message.trim()]);
   res.json({ ok: true });
 });
 
