@@ -129,6 +129,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _enterTrialCode() async {
+    final controller = TextEditingController();
+    var submitting = false;
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('ENTER TRIAL CODE'),
+          content: TextField(
+            controller: controller,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(
+              hintText: 'Enter your trial code',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(dialogContext),
+              child: const Text('CANCEL'),
+            ),
+            ElevatedButton(
+              onPressed: submitting || controller.text.trim().isEmpty
+                  ? null
+                  : () async {
+                      setDialogState(() => submitting = true);
+                      try {
+                        final result = await widget.vpnService.redeemTrialCode(controller.text);
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        _showMessage('Trial activated for ${result['network']}. Refreshing your account.');
+                      } catch (error) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => submitting = false);
+                          _showMessage('Trial code rejected: $error');
+                        }
+                      }
+                    },
+              child: Text(submitting ? 'REDEEMING...' : 'REDEEM'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+  }
+
   Future<void> _checkForUpdates() async {
     if (_checkingUpdates) return;
 
