@@ -130,7 +130,11 @@ class _MainShellState extends State<MainShell> {
                 : () async {
                     Navigator.pop(dialogContext);
                     try {
-                      await _vpn.openUpdateUrl(apkUrl);
+                      await _vpn.openUpdateUrl(
+                        apkUrl,
+                        expectedSha256: update['sha256']?.toString() ?? '',
+                        onProgress: (received, total) {},
+                      );
                     } catch (error) {
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
