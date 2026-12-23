@@ -16,6 +16,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String _deviceId = "Loading...";
+  String _plugSearch = "";
 
   @override
   void initState() {
@@ -172,6 +173,14 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final vpn = widget.vpnService;
+    final visiblePlugs = vpn.plugs.asMap().entries.where((entry) {
+      final query = _plugSearch.trim().toLowerCase();
+      if (query.isEmpty) return true;
+      final plug = entry.value;
+      return plug.plugName.toLowerCase().contains(query) ||
+          plug.network.toLowerCase().contains(query) ||
+          plug.hostNetwork.toLowerCase().contains(query);
+    }).toList();
     final bool showBlocked = vpn.isBlocked;
     final bool showExpired = vpn.isExpired;
     final Color statusColor = showBlocked
@@ -455,8 +464,27 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  ...List.generate(vpn.plugs.length, (i) {
-                    final p = vpn.plugs[i];
+                  if (vpn.plugs.length > 2)
+                    TextField(
+                      onChanged: (value) => setState(() => _plugSearch = value),
+                      decoration: InputDecoration(
+                        hintText: "Search your plugs",
+                        prefixIcon: const Icon(Icons.search),
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  if (vpn.plugs.length > 2) const SizedBox(height: 10),
+                  if (visiblePlugs.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Text("No matching plugs found."),
+                    ),
+                  ...visiblePlugs.map((entry) {
+                    final i = entry.key;
+                    final p = entry.value;
                     final selected = i == vpn.selectedPlugIndex;
                     return InkWell(
                       onTap: () {
