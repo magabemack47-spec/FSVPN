@@ -121,7 +121,7 @@ async function resellerActive(id) {
   return r && r.status === 'active' ? r : null;
 }
 async function getClientPlugs(id) {
-  const result = await run(`SELECT p.* FROM client_plugs cp JOIN plugs p ON p.id=cp.plug_id WHERE cp.client_id=? ORDER BY p.id`, [id]);
+  const result = await run(`SELECT p.* FROM client_plugs cp JOIN plugs p ON p.id=cp.plug_id WHERE cp.client_id=? AND p.active=1 ORDER BY p.id`, [id]);
   return result.rows;
 }
 async function canUsePlug(resellerId, plugId) {
