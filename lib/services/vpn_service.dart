@@ -38,6 +38,7 @@ class VpnService {
   static const String adminWhatsApp = 'https://wa.me/27622686991';
   static const String adminTelegram = 'https://t.me/FourSeven4d7';
   static const Duration requestTimeout = Duration(seconds: 20);
+  static final http.Client _httpClient = http.Client();
   static Future<void>? _engineInitialization;
 
   StreamSubscription<SingBoxConnectionStatus>? _statusSubscription;
@@ -200,7 +201,7 @@ Future<String> _fetchSubscription(String value) async {
   if (_isDirectProxyUri(uri)) return trimmed;
   if (uri.scheme != 'https' && uri.scheme != 'http') return trimmed;
   addLog('Downloading subscription configuration...');
-  final response = await http.get(uri, headers: {'Accept': 'text/plain, application/json, */*', 'User-Agent': 'FS-VPN-Android'}).timeout(requestTimeout);
+  final response = await _httpClient.get(uri, headers: {'Accept': 'text/plain, application/json, */*', 'User-Agent': 'FS-VPN-Android'}).timeout(requestTimeout);
   if (response.statusCode != 200) throw Exception('Subscription download failed. HTTP ${response.statusCode}');
   String body = response.body.trim();
   if (body.isEmpty) throw Exception('The subscription returned an empty response.');
@@ -306,7 +307,7 @@ Future<void> refreshFromPanel() async {
   try {
     final deviceId = await DeviceService.getDeviceId();
     final uri = Uri.parse('$panelApiUrl/api/client/profile').replace(queryParameters: {'device_id': deviceId});
-    final response = await http.get(uri, headers: {'Accept': 'application/json'}).timeout(requestTimeout);
+    final response = await _httpClient.get(uri, headers: {'Accept': 'application/json'}).timeout(requestTimeout);
     if (response.statusCode == 404) { _setInactive('NO ACTIVE PLUG'); return; }
     if (response.statusCode != 200) { addLog('Panel returned HTTP ${response.statusCode}'); return; }
     final decoded = jsonDecode(response.body);
@@ -372,7 +373,7 @@ Future<void> refreshFromPanel() async {
 
   Future<void> fetchAnnouncements() async {
     try {
-      final response = await http.get(Uri.parse('$panelApiUrl/api/client/announcements')).timeout(requestTimeout);
+      final response = await _httpClient.get(Uri.parse('$panelApiUrl/api/client/announcements')).timeout(requestTimeout);
       if (response.statusCode != 200) return;
       final decoded = jsonDecode(response.body);
       if (decoded is! List) return;
@@ -391,7 +392,7 @@ Future<void> refreshFromPanel() async {
   Future<void> sendHeartbeat() async {
     try {
       final deviceId = await DeviceService.getDeviceId();
-      final response = await http.post(Uri.parse('$panelApiUrl/api/client/heartbeat'),
+      final response = await _httpClient.post(Uri.parse('$panelApiUrl/api/client/heartbeat'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'device_id': deviceId,
@@ -405,7 +406,7 @@ Future<void> refreshFromPanel() async {
   Future<bool> sendClientMessage(String message) async {
     try {
       final deviceId = await DeviceService.getDeviceId();
-      final response = await http.post(Uri.parse('$panelApiUrl/api/client/message'),
+      final response = await _httpClient.post(Uri.parse('$panelApiUrl/api/client/message'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'device_id': deviceId, 'text': message})
       ).timeout(requestTimeout);
@@ -419,7 +420,7 @@ Future<void> refreshFromPanel() async {
       addLog('Installed version: ${info.version} (build ${info.buildNumber})');
       final manifestUri = Uri.parse('https://raw.githubusercontent.com/magabemack47-spec/FSVPN/main/update.json')
           .replace(queryParameters: {'cache_bust': DateTime.now().millisecondsSinceEpoch.toString()});
-      final response = await http.get(manifestUri,
+      final response = await _httpClient.get(manifestUri,
         headers: {'Accept': 'application/json', 'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}).timeout(requestTimeout);
       if (response.statusCode != 200) { addLog('Update manifest returned HTTP ${response.statusCode}.'); return null; }
       final decoded = jsonDecode(response.body);
