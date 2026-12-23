@@ -34,9 +34,6 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install dependencies
-        run: flutter pub get
-
       - name: Prepare app icon
         run: |
           sudo apt-get update -qq
@@ -64,6 +61,9 @@ jobs:
               -pointsize 150 -annotate +0+0 "FS VPN" \
               assets/icon.png
           fi
+
+      - name: Install dependencies
+        run: flutter pub get
 
       - name: Generate Android project
         run: |
@@ -241,23 +241,40 @@ jobs:
           test -n "$KEY_ALIAS"
           echo "Signing secrets are present."
 
-      - name: Build release APK
+      - name: Build universal release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: flutter build apk --release
 
-      - name: Prepare release APK
+      - name: Build smaller per-architecture APKs
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: flutter build apk --release --split-per-abi
+
+      - name: Prepare release APKs and report sizes
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk FS-VPN.apk
+          mkdir -p split-apks
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk split-apks/ 2>/dev/null || true
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk split-apks/ 2>/dev/null || true
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk split-apks/ 2>/dev/null || true
           test -s FS-VPN.apk
+          echo "Universal APK:"
+          du -h FS-VPN.apk
+          echo "Architecture-specific APKs:"
+          du -h split-apks/* 2>/dev/null || true
 
       - name: Upload FS VPN APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: FS-VPN-APK
-          path: FS-VPN.apk
+          path: |
+            FS-VPN.apk
+            split-apks/*.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -267,4 +284,6 @@ jobs:
           name: FS VPN ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
-          files: FS-VPN.apk
+          files: |
+            FS-VPN.apk
+            split-apks/*.apk
