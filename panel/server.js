@@ -379,15 +379,17 @@ async function editClient(req, res, resellerScoped) {
 
   const b = req.body;
   const sets = []; const args = [];
-  if (b.days !== undefined) {
-    const days = Number(b.days);
-    if (!Number.isInteger(days) || days < 1 || days > 365) return res.status(400).json({ error: 'days 1-365' });
-    sets.push('days_left=?', 'expires_at=?'); args.push(days, expiry(days));
-  }
-  if (b.days_left !== undefined) {
-    const days = Number(b.days_left);
-    if (!Number.isInteger(days) || days < 0 || days > 365) return res.status(400).json({ error: 'days_left 0-365' });
-    sets.push('days_left=?', 'expires_at=?'); args.push(days, expiry(days));
+  const requestedDays = b.days_left !== undefined ? b.days_left : b.days;
+  if (requestedDays !== undefined) {
+    const days = Number(requestedDays);
+    if (!Number.isInteger(days) || days < 0 || days > 365) return res.status(400).json({ error: 'days must be a whole number from 0 to 365' });
+    sets.push('days_left=?', 'expires_at=?');
+    args.push(days, expiry(days));
+    if (days === 0) {
+      sets.push("status='expired'");
+    } else if (client.status === 'expired') {
+      sets.push("status='active'");
+    }
   }
   if (b.nickname !== undefined) { sets.push('nickname=?'); args.push(textValue(b.nickname) || ''); }
   if (b.data_limit_gb !== undefined) {
@@ -420,7 +422,8 @@ app.post('/api/reseller/change-password', auth('reseller'), async (req, res) => 
 
 app.get('/api/admin/clients', admin, async (req, res) => {
   const result = await run(`SELECT c.*, r.username AS reseller_username FROM clients c LEFT JOIN resellers r ON r.id=c.reseller_id ORDER BY c.id DESC`);
-  res.json({ ok: true, clients: result.rows });
+  const clients = result.rows.map(c => ({ ...c, days_left: remainingDays(c.expires_at), expires_at: c.expires_at || null }));
+  res.json({ ok: true, clients });
 });
 
 app.post('/api/admin/clients/activate', admin, async (req, res) => {
@@ -560,7 +563,8 @@ app.get('/api/reseller/stats', resellerAuth, async (req, res) => {
 
 app.get('/api/reseller/clients', resellerAuth, async (req, res) => {
   const result = await run('SELECT * FROM clients WHERE reseller_id=? ORDER BY id DESC', [req.reseller.id]);
-  res.json({ ok: true, clients: result.rows });
+  const clients = result.rows.map(c => ({ ...c, days_left: remainingDays(c.expires_at), expires_at: c.expires_at || null }));
+  res.json({ ok: true, clients });
 });
 
 app.post('/api/reseller/activate', resellerAuth, async (req, res) => {
