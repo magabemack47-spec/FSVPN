@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const net = require('net');
 const tls = require('tls');
+const crypto = require('crypto');
 const { createClient } = require('@libsql/client');
 
 const app = express();
@@ -40,7 +41,8 @@ async function initDb() {
     `CREATE TABLE IF NOT EXISTS reseller_plugs (reseller_id INTEGER NOT NULL, plug_id INTEGER NOT NULL, allowed INTEGER DEFAULT 1, PRIMARY KEY (reseller_id, plug_id))`,
     `CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, reseller_id INTEGER, device_id TEXT, plug_name TEXT, action TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, reseller_id INTEGER, title TEXT, body TEXT, date TEXT DEFAULT CURRENT_TIMESTAMP)`,
-    `CREATE TABLE IF NOT EXISTS client_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`
+    `CREATE TABLE IF NOT EXISTS client_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS trial_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE NOT NULL, plug_id INTEGER NOT NULL, network TEXT NOT NULL, duration_seconds INTEGER NOT NULL, expires_at TEXT NOT NULL, status TEXT DEFAULT 'unused', redeemed_at TEXT, redeemed_device_id TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`
   ];
   for (const sql of statements) await run(sql);
 
@@ -264,7 +266,98 @@ app.put('/api/admin/resellers/:id/plugs/:plugId', admin, async (req, res) => {
   await run(`INSERT INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,?) ON CONFLICT(reseller_id,plug_id) DO UPDATE SET allowed=excluded.allowed`,
     [req.params.id, req.params.plugId, allowed]);
   res.json({ ok: true });
-});app.get('/api/admin/plugs', admin, async (req, res) => {
+});app.post('/api/admin/trial-codes', admin, async (req, res) => {
+  const plugId = Number(req.body.plug_id);
+  const network = String(req.body.network || '').trim();
+  const days = Number(req.body.days || 0);
+  const hours = Number(req.body.hours || 0);
+  const quantity = Number(req.body.quantity || 1);
+  const allowedNetworks = ['Cell C', 'Vodacom', 'MTN', 'Telkom'];
+  if (!Number.isInteger(plugId) || plugId <= 0 ||
+      !allowedNetworks.includes(network) ||
+      !Number.isInteger(days) || days < 0 || days > 30 ||
+      !Number.isInteger(hours) || hours < 0 || hours > 23 ||
+      days * 24 + hours < 1 ||
+      !Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
+    return res.status(400).json({ error: 'Choose a valid plug, network, duration (1 hour to 30 days), and quantity (1–100).' });
+  }
+  const found = await run('SELECT * FROM plugs WHERE id=? AND active=1', [plugId]);
+  const plug = found.rows[0];
+  if (!plug || !String(plug.config || '').trim()) {
+    return res.status(400).json({ error: 'The selected plug is missing or has no active VPN configuration.' });
+  }
+  if (String(plug.network || '').toLowerCase() !== 'all' &&
+      String(plug.network || '').toLowerCase() !== network.toLowerCase()) {
+    return res.status(400).json({ error: 'Selected network does not match this plug.' });
+  }
+  const durationSeconds = (days * 24 + hours) * 3600;
+  const expiresAt = new Date(Date.now() + durationSeconds * 1000).toISOString();
+  const codes = [];
+  for (let i = 0; i < quantity; i++) {
+    const code = crypto.randomBytes(6).toString('hex').toUpperCase();
+    await run('INSERT INTO trial_codes (code,plug_id,network,duration_seconds,expires_at,status) VALUES (?,?,?,?,?,?)',
+      [code, plugId, network, durationSeconds, expiresAt, 'unused']);
+    codes.push(code);
+  }
+  await logAction(null, 'admin', plug.name, 'trial_codes_created');
+  res.json({ ok: true, codes, expires_at: expiresAt, duration_seconds: durationSeconds });
+});
+
+app.get('/api/admin/trial-codes', admin, async (req, res) => {
+  const result = await run(
+    `SELECT t.id,t.code,t.plug_id,t.network,t.duration_seconds,t.expires_at,t.status,t.redeemed_at,t.redeemed_device_id,t.created_at,p.name AS plug_name
+     FROM trial_codes t LEFT JOIN plugs p ON p.id=t.plug_id ORDER BY t.id DESC LIMIT 500`);
+  res.json({ ok: true, trial_codes: result.rows });
+});
+
+app.post('/api/admin/trial-codes/:id/revoke', admin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid trial code ID.' });
+  const result = await run("UPDATE trial_codes SET status='revoked' WHERE id=? AND status='unused' AND expires_at>?",
+    [id, new Date().toISOString()]);
+  if (Number(result.rowsAffected || 0) !== 1) return res.status(409).json({ error: 'Only unused, unexpired codes can be revoked.' });
+  res.json({ ok: true });
+});
+
+app.post('/api/client/redeem-trial', async (req, res) => {
+  const deviceId = req.body.device_id || req.body.deviceId;
+  const code = String(req.body.code || '').trim().toUpperCase();
+  if (!deviceValid(deviceId) || !/^[A-F0-9]{12}$/.test(code)) {
+    return res.status(400).json({ error: 'Enter a valid device ID and trial code.' });
+  }
+  const existing = await run('SELECT id FROM clients WHERE device_id=?', [deviceId]);
+  if (existing.rows.length) return res.status(409).json({ error: 'This device already has an account. Contact support to change its subscription.' });
+  const found = await run('SELECT * FROM trial_codes WHERE code=?', [code]);
+  const trial = found.rows[0];
+  if (!trial) return res.status(404).json({ error: 'Trial code not found.' });
+  if (trial.status !== 'unused') return res.status(409).json({ error: 'This trial code has already been used or revoked.' });
+  if (new Date(trial.expires_at).getTime() <= Date.now()) return res.status(410).json({ error: 'This trial code has expired.' });
+  const plugResult = await run('SELECT * FROM plugs WHERE id=? AND active=1', [trial.plug_id]);
+  const plug = plugResult.rows[0];
+  if (!plug || !String(plug.config || '').trim()) return res.status(409).json({ error: 'The trial subscription is currently unavailable.' });
+  const claimed = await run("UPDATE trial_codes SET status='redeemed',redeemed_at=?,redeemed_device_id=? WHERE id=? AND status='unused' AND expires_at>?",
+    [new Date().toISOString(), deviceId, trial.id, new Date().toISOString()]);
+  if (Number(claimed.rowsAffected || 0) !== 1) return res.status(409).json({ error: 'This trial code was just redeemed or expired. Try another code.' });
+  try {
+    const expiresAt = new Date(Date.now() + Number(trial.duration_seconds) * 1000).toISOString();
+    const daysLeft = remainingDays(expiresAt);
+    const pin = generatePin();
+    const inserted = await run(
+      `INSERT INTO clients (device_id,nickname,reseller_id,plug_id,network,host_network,plan_name,days_left,data_limit_gb,data_used_gb,expires_at,status,plug_pin)
+       VALUES (?, 'Trial', NULL, ?, ?, ?, ?, ?, ?, 0, ?, 'active', ?)`,
+      [deviceId, plug.id, trial.network, plug.host_network || trial.network, plug.name, daysLeft, Number(plug.data_limit_gb || 0), expiresAt, pin]);
+    const clientId = Number(inserted.lastInsertRowid);
+    await run('INSERT INTO client_plugs (client_id,plug_id) VALUES (?,?)', [clientId, plug.id]);
+    await logAction(null, deviceId, plug.name, 'trial_redeemed');
+    return res.json({ ok: true, expires_at: expiresAt, network: trial.network, plug_name: plug.name });
+  } catch (error) {
+    await run("UPDATE trial_codes SET status='unused',redeemed_at=NULL,redeemed_device_id=NULL WHERE id=? AND redeemed_device_id=?",
+      [trial.id, deviceId]);
+    throw error;
+  }
+});
+
+app.get('/api/admin/plugs', admin, async (req, res) => {
   const result = await run('SELECT * FROM plugs ORDER BY id DESC');
   res.json({ ok: true, plugs: result.rows });
 });
