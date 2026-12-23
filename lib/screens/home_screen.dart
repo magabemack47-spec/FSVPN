@@ -437,10 +437,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     : "Starting VPN tunnel...")
                 : (vpn.isConnected
                     ? (vpn.pingMs > 0
-                        ? "VPN SERVER REACHABLE · ${vpn.pingMs} ms"
-                        : "VPN SERVER REACHABLE")
-                    : (vpn.statusMessage == "VPN SERVER CHECK FAILED"
-                        ? "Tunnel stopped because the VPN server check failed."
+                        ? "VPN TUNNEL CONNECTED · ${vpn.pingMs} ms"
+                        : "VPN TUNNEL CONNECTED")
+                    : (vpn.statusMessage == "CONNECTION FAILED"
+                        ? "The VPN tunnel could not be started."
                         : (showBlocked
                             ? "Contact seller on WhatsApp"
                             : showExpired
