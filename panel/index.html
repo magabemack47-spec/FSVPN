@@ -400,7 +400,12 @@ function netTag(n){return `<span class="net ${netClass(n)}">${esc(n||"Telkom")}<
 function statusTag(s){const v=String(s||"unknown").toLowerCase();return `<span class="status ${/up|active/.test(v)?"up":"down"}">${esc(v)}</span>`;}
 function headers(){return{"Content-Type":"application/json","Authorization":"Bearer "+token};}
 async function api(path,options={}){
- const res=await fetch(API+path,{...options,headers:{...headers(),...(options.headers||{})}});
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),15000);
+ let res;
+ try{res=await fetch(API+path,{...options,signal:controller.signal,headers:{...headers(),...(options.headers||{})}});}
+ catch(e){if(e.name==="AbortError")throw new Error("Panel API timed out after 15 seconds. Check Vercel and the database connection.");throw new Error("Could not reach the panel API. Check your internet connection and deployment.");}
+ finally{clearTimeout(timer);}
  let data={};try{data=await res.json();}catch(_){}
  if(res.status===401){logout("Your session has expired. Please sign in again.");throw new Error(data.error||"Session expired");}
  if(!res.ok)throw new Error(data.error||data.message||`Request failed (${res.status})`);
@@ -460,6 +465,7 @@ function loadPage(page){
 }
 async function loadServerHealth(targetId){
  const el=$(targetId);if(!el)return;
+ el.textContent="Checking configured servers…";
  try{
   const data=await api("/api/admin/servers/health");
   const list=arrayData(data,"servers");
@@ -468,16 +474,24 @@ async function loadServerHealth(targetId){
    const online=String(s.status||"").toLowerCase()==="online";
    const ping=s.latency_ms===null||s.latency_ms===undefined?"—":`${num(s.latency_ms)} ms`;
    const label=online?"ONLINE":"OFFLINE";
-   return `<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><span class="status ${online?"up":"down"}">${label}</span></div><div class="item-meta">Response: <b>${esc(ping)}</b> · HTTP: ${esc(s.http_status??"—")} · Checked: ${esc(s.checked_at||"now")}<br>${esc(s.message||"")}</div></div>`;
+   return `<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><span class="status ${online?"up":"down"}">${label}</span></div><div class="item-meta">Response: <b>${esc(ping)}</b> · Checked: ${esc(data.checked_at||"now")}<br>${esc(s.message||"")}</div></div>`;
   }).join("");
  }catch(e){empty(el,e.message||"Unable to check server health.");}
 }
 async function loadDashboard(){
- const d=await api("/api/admin/dashboard");
+ $("dashStats").textContent="Loading dashboard…";
+ $("dashServer").textContent="Loading server overview…";
+ try{
+  const d=await api("/api/admin/dashboard");
+  const stats=[["Devices",d.devices,`${num(d.online)} active`],["Data Used",`${fmt(d.data_used_gb)} GB`,"All devices"],["Expired",d.expired,"Out of time"],["Blocked",d.blocked,"Devices"],["Servers",d.servers,`${d.server_status||"Unknown"} status`]];
+  $("dashStats").innerHTML=stats.map(([a,b,c])=>`<div class="stat"><div class="stat-label">${esc(a)}</div><div class="stat-value">${esc(b??0)}</div><div class="stat-sub">${esc(c)}</div></div>`).join("");
+  $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Infrastructure</div><div class="item-name">Overall server status</div></div>${statusTag(d.server_status)}</div><p class="item-meta">Server count: ${esc(d.servers??0)}. Use Server Manager to update server records and status.</p>`;
+ }catch(e){
+  empty($("dashStats"),e.message||"Dashboard data could not be loaded.");
+  empty($("dashServer"),"Dashboard overview unavailable. "+(e.message||"Check the panel API."));
+  throw e;
+ }
  await loadServerHealth("dashHealth");
- const stats=[["Devices",d.devices,`${num(d.online)} online now`],["Data Used",`${fmt(d.data_used_gb)} GB`,"All devices"],["Expired",d.expired,"Out of time"],["Blocked",d.blocked,"Devices"],["Servers",d.servers,`${d.server_status||"Unknown"} status`]];
- $("dashStats").innerHTML=stats.map(([a,b,c])=>`<div class="stat"><div class="stat-label">${esc(a)}</div><div class="stat-value">${esc(b??0)}</div><div class="stat-sub">${esc(c)}</div></div>`).join("");
- $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Infrastructure</div><div class="item-name">Overall server status</div></div>${statusTag(d.server_status)}</div><p class="item-meta">Server count: ${esc(d.servers??0)}. Use Server Manager to update server records and status.</p>`;
 }
 async function loadServers(){
  await loadServerHealth("serverHealth");
@@ -520,7 +534,7 @@ async function loadClients(){
  const list=arrayData(await api("/api/admin/clients"),"clients");const q=$("userSearch").value.trim().toLowerCase();
  const filtered=list.filter(c=>[c.device_id,c.nickname,c.network].some(v=>String(v||"").toLowerCase().includes(q)));
  const el=$("clientsList");if(!filtered.length)return empty(el,"No matching customers.");
- el.innerHTML=filtered.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div></div>`).join("");
+ el.innerHTML=filtered.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="client-edit" data-id="${num(c.id)}" data-nickname="${esc(c.nickname||"")}" data-days="${num(c.days_left)}" data-limit="${num(c.data_limit_gb)}">Edit</button><button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div></div>`).join("");
 }
 async function loadHistory(){
  const list=arrayData(await api("/api/admin/history"),"history");const el=$("historyList");if(!list.length)return empty(el);
@@ -577,6 +591,16 @@ async function action(actionName,id,extra={}){
  "rclient-toggle":()=>api(`/api/reseller/clients/${id}`,put({status:extra.status})),
  "rclient-delete":()=>api(`/api/reseller/clients/${id}`,{method:"DELETE"})
  };
+ if(actionName==="client-edit"){
+  const item=document.querySelector(`[data-action="client-edit"][data-id="${CSS.escape(String(id))}"]`);
+  const nickname=prompt("Customer nickname:",item?.dataset.nickname||"");if(nickname===null)return;
+  const daysText=prompt("Days remaining (0–365):",item?.dataset.days||"0");if(daysText===null)return;
+  const days=Number(daysText);if(!Number.isInteger(days)||days<0||days>365){toast("Enter a whole number from 0 to 365.",true);return;}
+  const limitText=prompt("Data limit in GB (0 means unlimited):",item?.dataset.limit||"0");if(limitText===null)return;
+  const limit=Number(limitText);if(!Number.isFinite(limit)||limit<0){toast("Enter a valid data limit.",true);return;}
+  await api(`/api/admin/clients/${id}`,{method:"PATCH",body:JSON.stringify({nickname,days_left:days,data_limit_gb:limit})});
+  toast("Customer details updated.");await loadClients();return;
+ }
  if(actionName==="reseller-pass"){
   const np=prompt("Enter a new reseller password (minimum 8 characters):");if(!np)return;if(np.length<8){toast("Password must be at least 8 characters.",true);return;}
   await api(`/api/admin/resellers/${id}`,put({password:np}));toast("Reseller password updated.");return;
