@@ -48,6 +48,9 @@ async function initDb() {
   catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
   try { await run("ALTER TABLE clients ADD COLUMN plug_pin TEXT DEFAULT ''"); }
   catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
+  try { await run("ALTER TABLE announcements ADD COLUMN expires_at TEXT"); }
+  catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
+  await run("UPDATE announcements SET expires_at=datetime(date, '+5 hours') WHERE expires_at IS NULL");
   for (const [table, column, definition] of [['resellers','daily_target','INTEGER DEFAULT 50'],['resellers','monthly_target','INTEGER DEFAULT 600'],['clients','last_down_mb','REAL DEFAULT 0'],['clients','last_up_mb','REAL DEFAULT 0']]) {
     try { await run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`); }
     catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
