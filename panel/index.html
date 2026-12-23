@@ -538,7 +538,7 @@ async function loadClients(){
  const list=arrayData(await api("/api/admin/clients"),"clients");const q=$("userSearch").value.trim().toLowerCase();
  const filtered=list.filter(c=>[c.device_id,c.nickname,c.network].some(v=>String(v||"").toLowerCase().includes(q)));
  const el=$("clientsList");if(!filtered.length)return empty(el,"No matching customers.");
- el.innerHTML=filtered.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="client-edit" data-id="${num(c.id)}" data-nickname="${esc(c.nickname||"")}" data-days="${num(c.days_left)}" data-limit="${num(c.data_limit_gb)}">Edit</button><button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left · Expires: ${c.expires_at?esc(new Date(c.expires_at).toLocaleString()):"Not set"}<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${num(c.data_limit_gb)===0?"Unlimited": "Limited"} · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div></div>`).join("");
+ el.innerHTML=filtered.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="client-edit" data-id="${num(c.id)}" data-nickname="${esc(c.nickname||"")}" data-days="${num(c.days_left)}" data-limit="${num(c.data_limit_gb)}">Edit</button><button class="btn small secondary" data-action="client-plugs" data-id="${num(c.id)}">Manage plugs</button><button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left · Expires: ${c.expires_at?esc(new Date(c.expires_at).toLocaleString()):"Not set"}<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${num(c.data_limit_gb)===0?"Unlimited": "Limited"} · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div></div>`).join("");
 }
 async function loadHistory(){
  const list=arrayData(await api("/api/admin/history"),"history");const el=$("historyList");if(!list.length)return empty(el);
@@ -601,6 +601,29 @@ async function action(actionName,id,extra={}){
   if(!config.trim()){toast("Configuration cannot be empty.",true);return;}
   await api(`/api/admin/plugs/${id}`,put({config:config.trim()}));
   toast("Plug configuration updated.");await loadPlugs();return;
+ }
+ if(actionName==="client-plugs"){
+  const data=await api(`/api/admin/clients/${id}/plugs`);
+  const assigned=Array.isArray(data.assigned)?data.assigned:[];
+  const available=Array.isArray(data.available)?data.available:[];
+  const current=assigned.map(p=>`${p.id}: ${p.name} (${p.network||"all"})`).join("\n")||"None";
+  const choices=available.filter(p=>!assigned.some(a=>Number(a.id)===Number(p.id))).map(p=>`${p.id}: ${p.name} (${p.network||"all"})`).join("\n");
+  const add=choices?confirm(`Customer's current plugs:\n${current}\n\nAvailable plugs to add:\n${choices}\n\nPress OK to add a plug, or Cancel to remove one.`):false;
+  if(add){
+   const plugId=Number(prompt(`Enter the ID of the plug to add:\n${choices}`,""));
+   if(!Number.isInteger(plugId)||!available.some(p=>Number(p.id)===plugId)||assigned.some(p=>Number(p.id)===plugId)){toast("Choose an available plug ID.",true);return;}
+   await api(`/api/admin/clients/${id}/plugs`,body({plug_id:plugId}));
+   toast("Plug added to customer.");
+  }else{
+   if(!assigned.length){toast("This customer has no assigned plugs.",true);return;}
+   const removable=assigned.map(p=>`${p.id}: ${p.name}`).join("\n");
+   const plugId=Number(prompt(`Enter the ID of the plug to remove:\n${removable}`,""));
+   if(!Number.isInteger(plugId)||!assigned.some(p=>Number(p.id)===plugId)){toast("Choose an assigned plug ID.",true);return;}
+   if(assigned.length===1){toast("A customer must keep at least one plug. Add another before removing this one.",true);return;}
+   await api(`/api/admin/clients/${id}/plugs/${plugId}`,{method:"DELETE"});
+   toast("Plug removed from customer.");
+  }
+  await loadClients();return;
  }
  if(actionName==="client-edit"){
   const item=document.querySelector(`[data-action="client-edit"][data-id="${CSS.escape(String(id))}"]`);
