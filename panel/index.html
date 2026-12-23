@@ -332,7 +332,10 @@ input::placeholder{color:#7288a6}
   <section class="section" id="page-plugs">
    <div class="card"><div class="eyebrow">Plans</div><div class="card-title">Create plug</div>
     <input id="p_name" placeholder="Plug name"><div class="grid2"><select id="p_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select><select id="p_host"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select></div>
-    <input id="p_limit" type="number" min="0" placeholder="Default data limit GB (optional)"><button class="btn block" id="createPlugBtn">Create plug</button>
+    <input id="p_limit" type="number" min="0" placeholder="Default data limit GB (optional)">
+    <textarea id="p_config" rows="4" placeholder="Paste an authorised VPN subscription URL or server configuration link here"></textarea>
+    <p class="item-meta">Use a server configuration you own or are authorised to access.</p>
+    <button class="btn block" id="createPlugBtn">Create plug</button>
    </div><div class="card"><div class="card-title">Available plugs</div><div id="plugList" class="empty">Loading…</div></div>
   </section>
 
@@ -515,12 +518,13 @@ async function createReseller(){
 }
 async function loadPlugs(){
  const list=arrayData(await api("/api/admin/plugs"),"plugs");const el=$("plugList");if(!list.length)return empty(el);
- el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div><div class="item-meta">Host network: ${esc(p.host_network||p.network||"Telkom")} · Default limit: ${num(p.data_limit_gb)} GB</div></div>`).join("");
+ el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><div class="actions"><button class="btn small secondary" data-action="plug-edit" data-id="${num(p.id)}" data-config="${esc(p.config||"")}">Edit config</button><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div></div><div class="item-meta">Host network: ${esc(p.host_network||p.network||"Telkom")} · Default limit: ${num(p.data_limit_gb)} GB · ${p.config?"Configuration saved":"Configuration missing"}</div></div>`).join("");
 }
 async function createPlug(){
- const name=$("p_name").value.trim();if(!name){toast("Enter a plug name.",true);return;}
- await api("/api/admin/plugs",body({name,network:$("p_network").value,host_network:$("p_host").value,data_limit_gb:$("p_limit").value.trim()===""?0:num($("p_limit").value)}));
- $("p_name").value="";$("p_limit").value="";toast("Plug created.");loadPlugs();
+ const name=$("p_name").value.trim(),config=$("p_config").value.trim();if(!name){toast("Enter a plug name.",true);return;}
+ if(!config){toast("Add an authorised VPN subscription URL or server link before creating this plug.",true);return;}
+ await api("/api/admin/plugs",body({name,network:$("p_network").value,host_network:$("p_host").value,data_limit_gb:$("p_limit").value.trim()===""?0:num($("p_limit").value),config}));
+ $("p_name").value="";$("p_limit").value="";$("p_config").value="";toast("Plug created with server configuration.");await loadPlugs();
 }
 async function loadAdminPlugSelect(){
  const plugs=arrayData(await api("/api/admin/plugs"),"plugs");$("a_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"Telkom")})</option>`).join("");
@@ -591,6 +595,13 @@ async function action(actionName,id,extra={}){
  "rclient-toggle":()=>api(`/api/reseller/clients/${id}`,put({status:extra.status})),
  "rclient-delete":()=>api(`/api/reseller/clients/${id}`,{method:"DELETE"})
  };
+ if(actionName==="plug-edit"){
+  const item=document.querySelector(`[data-action="plug-edit"][data-id="${CSS.escape(String(id))}"]`);
+  const config=prompt("Paste the authorised VPN subscription URL or server configuration link:",item?.dataset.config||"");if(config===null)return;
+  if(!config.trim()){toast("Configuration cannot be empty.",true);return;}
+  await api(`/api/admin/plugs/${id}`,put({config:config.trim()}));
+  toast("Plug configuration updated.");await loadPlugs();return;
+ }
  if(actionName==="client-edit"){
   const item=document.querySelector(`[data-action="client-edit"][data-id="${CSS.escape(String(id))}"]`);
   const nickname=prompt("Customer nickname:",item?.dataset.nickname||"");if(nickname===null)return;
