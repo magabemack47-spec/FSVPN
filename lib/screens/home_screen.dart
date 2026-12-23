@@ -79,9 +79,13 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {});
     try {
       if (widget.vpnService.isConnected) {
-        await widget.vpnService.disconnect();
+        final disconnectFuture = widget.vpnService.disconnect();
+        if (mounted) setState(() {});
+        await disconnectFuture;
       } else {
-        await widget.vpnService.connect();
+        final connectFuture = widget.vpnService.connect();
+        if (mounted) setState(() {});
+        await connectFuture;
       }
     } catch (e) {
       if (mounted) {
