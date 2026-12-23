@@ -46,6 +46,7 @@ class VpnService {
 
   bool isConnected = false;
   bool isLinked = false;
+  bool isPanelConnected = false;
   bool isConnecting = false;
   bool isBlocked = false;
   bool isExpired = false;
