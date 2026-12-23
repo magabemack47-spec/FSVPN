@@ -1,6 +1,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:apk_sideload/install_apk.dart';
@@ -461,7 +462,8 @@ Future<void> refreshFromPanel() async {
       final releasePage = (decoded['release_page'] ?? '').toString();
       final apkUri = Uri.tryParse(apkUrl);
       final releaseUri = Uri.tryParse(releasePage);
-      if (latestBuild <= 0 || minimumBuild < 0 || minimumBuild > latestBuild || apkUri == null || apkUri.scheme != 'https' || releaseUri == null || releaseUri.scheme != 'https') {
+      final checksum = (decoded['sha256'] ?? '').toString().toLowerCase();
+      if (latestBuild <= 0 || minimumBuild < 0 || minimumBuild > latestBuild || apkUri == null || apkUri.scheme != 'https' || apkUri.host.toLowerCase() != 'github.com' || !apkUri.path.contains('/releases/download/') || releaseUri == null || releaseUri.scheme != 'https' || !RegExp(r'^[a-f0-9]{64}
         addLog('Update manifest contains invalid release information.'); return null;
       }
       if (latestBuild <= installedBuild) { addLog('FS VPN is up to date.'); return null; }
@@ -473,6 +475,256 @@ Future<void> refreshFromPanel() async {
         'minimum_supported_build': minimumBuild,
         'apk_url': apkUrl, 'release_page': releasePage,
         'release_notes': (decoded['release_notes'] ?? '').toString(),
+        'sha256': (decoded['sha256'] ?? '').toString().toLowerCase(),
+        'update_required': installedBuild < minimumBuild,
+      };
+    } catch (error) { addLog('Update check unavailable: $error'); return null; }
+  }
+  Future<void> openUpdateUrl(String url, {required String expectedSha256, required void Function(int received, int total) onProgress}) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.toLowerCase() != 'github.com' ||
+        !uri.path.contains('/releases/download/') ||
+        !RegExp(r'^[a-f0-9]{64}
+      throw Exception('Invalid update URL. Use the official GitHub release APK link.');
+    }
+
+    addLog('Downloading FS VPN update inside the app...');
+    final client = http.Client();
+    final directory = await getTemporaryDirectory();
+    final apkFile = File('${directory.path}/fs_vpn_update.apk');
+
+    try {
+      if (await apkFile.exists()) await apkFile.delete();
+
+      final request = http.Request('GET', uri)
+        ..headers.addAll({
+          'Accept': 'application/vnd.android.package-archive, */*',
+          'User-Agent': 'FS-VPN-Android',
+        });
+
+      final streamed = await client
+          .send(request)
+          .timeout(const Duration(minutes: 8));
+
+      if (streamed.statusCode != 200) {
+        throw Exception('APK download failed. HTTP ${streamed.statusCode}.');
+      }
+
+      final expected = streamed.contentLength ?? -1;
+      var received = 0;
+      final sink = apkFile.openWrite();
+
+      try {
+        await for (final chunk in streamed.stream.timeout(const Duration(minutes: 3))) {
+          sink.add(chunk);
+          received += chunk.length;
+          onProgress(received, expected);
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+
+      if (received < 4 || (expected > 0 && received != expected)) {
+        throw Exception('APK download incomplete. Received $received of $expected bytes.');
+      }
+
+      final file = await apkFile.open();
+      final header = await file.read(4);
+      await file.close();
+
+      if (header.length < 4 ||
+          header[0] != 0x50 ||
+          header[1] != 0x4B) {
+        throw Exception('The downloaded file is not a valid APK archive.');
+      }
+
+      final digest = await sha256.bind(apkFile.openRead()).first;
+      if (digest.toString().toLowerCase() != expectedSha256.toLowerCase()) {
+        throw Exception('APK checksum verification failed. The update file was not installed.');
+      }
+
+      addLog('APK downloaded and SHA-256 verified ($received bytes).');
+      addLog('Opening Android installation confirmation...');
+      await InstallApk().installApk(apkFile.path);
+      addLog('Android installer opened. Approve the update to continue.');
+    } catch (error) {
+      addLog('Update download/install failed: $error');
+      if (await apkFile.exists()) await apkFile.delete();
+      rethrow;
+    } finally {
+      client.close();
+    }
+  }
+}).hasMatch(checksum)) {
+        addLog('Update manifest contains invalid release information.'); return null;
+      }
+      if (latestBuild <= installedBuild) { addLog('FS VPN is up to date.'); return null; }
+      addLog('A new FS VPN version is available.');
+      return {
+        'app_name': (decoded['app_name'] ?? 'FS VPN').toString(),
+        'latest_version': (decoded['latest_version'] ?? '').toString(),
+        'latest_build': latestBuild,
+        'minimum_supported_build': minimumBuild,
+        'apk_url': apkUrl, 'release_page': releasePage,
+        'release_notes': (decoded['release_notes'] ?? '').toString(),
+        'sha256': (decoded['sha256'] ?? '').toString().toLowerCase(),
+        'update_required': installedBuild < minimumBuild,
+      };
+    } catch (error) { addLog('Update check unavailable: $error'); return null; }
+  }
+  Future<void> openUpdateUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.toLowerCase() != 'github.com' ||
+        !uri.path.contains('/releases/download/')) {
+      throw Exception('Invalid update URL. Use the official GitHub release APK link.');
+    }
+
+    addLog('Downloading FS VPN update inside the app...');
+    final client = http.Client();
+    final directory = await getTemporaryDirectory();
+    final apkFile = File('${directory.path}/fs_vpn_update.apk');
+
+    try {
+      if (await apkFile.exists()) await apkFile.delete();
+
+      final request = http.Request('GET', uri)
+        ..headers.addAll({
+          'Accept': 'application/vnd.android.package-archive, */*',
+          'User-Agent': 'FS-VPN-Android',
+        });
+
+      final streamed = await client
+          .send(request)
+          .timeout(const Duration(minutes: 8));
+
+      if (streamed.statusCode != 200) {
+        throw Exception('APK download failed. HTTP ${streamed.statusCode}.');
+      }
+
+      final expected = streamed.contentLength ?? -1;
+      var received = 0;
+      final sink = apkFile.openWrite();
+
+      try {
+        await for (final chunk in streamed.stream.timeout(const Duration(minutes: 3))) {
+          sink.add(chunk);
+          received += chunk.length;
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+
+      if (received < 4 || (expected > 0 && received != expected)) {
+        throw Exception('APK download incomplete. Received $received of $expected bytes.');
+      }
+
+      final file = await apkFile.open();
+      final header = await file.read(4);
+      await file.close();
+
+      if (header.length < 4 ||
+          header[0] != 0x50 ||
+          header[1] != 0x4B) {
+        throw Exception('The downloaded file is not a valid APK archive.');
+      }
+
+      addLog('APK downloaded successfully ($received bytes).');
+      addLog('Opening Android installation confirmation...');
+      await InstallApk().installApk(apkFile.path);
+      addLog('Android installer opened. Approve the update to continue.');
+    } catch (error) {
+      addLog('Update download/install failed: $error');
+      if (await apkFile.exists()) await apkFile.delete();
+      rethrow;
+    } finally {
+      client.close();
+    }
+  }
+}).hasMatch(expectedSha256.toLowerCase())) {
+      throw Exception('Invalid update URL. Use the official GitHub release APK link.');
+    }
+
+    addLog('Downloading FS VPN update inside the app...');
+    final client = http.Client();
+    final directory = await getTemporaryDirectory();
+    final apkFile = File('${directory.path}/fs_vpn_update.apk');
+
+    try {
+      if (await apkFile.exists()) await apkFile.delete();
+
+      final request = http.Request('GET', uri)
+        ..headers.addAll({
+          'Accept': 'application/vnd.android.package-archive, */*',
+          'User-Agent': 'FS-VPN-Android',
+        });
+
+      final streamed = await client
+          .send(request)
+          .timeout(const Duration(minutes: 8));
+
+      if (streamed.statusCode != 200) {
+        throw Exception('APK download failed. HTTP ${streamed.statusCode}.');
+      }
+
+      final expected = streamed.contentLength ?? -1;
+      var received = 0;
+      final sink = apkFile.openWrite();
+
+      try {
+        await for (final chunk in streamed.stream.timeout(const Duration(minutes: 3))) {
+          sink.add(chunk);
+          received += chunk.length;
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+
+      if (received < 4 || (expected > 0 && received != expected)) {
+        throw Exception('APK download incomplete. Received $received of $expected bytes.');
+      }
+
+      final file = await apkFile.open();
+      final header = await file.read(4);
+      await file.close();
+
+      if (header.length < 4 ||
+          header[0] != 0x50 ||
+          header[1] != 0x4B) {
+        throw Exception('The downloaded file is not a valid APK archive.');
+      }
+
+      addLog('APK downloaded successfully ($received bytes).');
+      addLog('Opening Android installation confirmation...');
+      await InstallApk().installApk(apkFile.path);
+      addLog('Android installer opened. Approve the update to continue.');
+    } catch (error) {
+      addLog('Update download/install failed: $error');
+      if (await apkFile.exists()) await apkFile.delete();
+      rethrow;
+    } finally {
+      client.close();
+    }
+  }
+}).hasMatch(checksum)) {
+        addLog('Update manifest contains invalid release information.'); return null;
+      }
+      if (latestBuild <= installedBuild) { addLog('FS VPN is up to date.'); return null; }
+      addLog('A new FS VPN version is available.');
+      return {
+        'app_name': (decoded['app_name'] ?? 'FS VPN').toString(),
+        'latest_version': (decoded['latest_version'] ?? '').toString(),
+        'latest_build': latestBuild,
+        'minimum_supported_build': minimumBuild,
+        'apk_url': apkUrl, 'release_page': releasePage,
+        'release_notes': (decoded['release_notes'] ?? '').toString(),
+        'sha256': (decoded['sha256'] ?? '').toString().toLowerCase(),
         'update_required': installedBuild < minimumBuild,
       };
     } catch (error) { addLog('Update check unavailable: $error'); return null; }
