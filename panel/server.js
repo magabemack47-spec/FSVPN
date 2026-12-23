@@ -537,7 +537,11 @@ app.get('/api/admin/history', admin, async (req, res) => {
   res.json({ ok: true, history: result.rows });
 });
 
+async function removeExpiredAnnouncements() {
+  await run("DELETE FROM announcements WHERE expires_at IS NOT NULL AND datetime(expires_at) <= datetime('now')");
+}
 app.get('/api/admin/announcements', admin, async (req, res) => {
+  await removeExpiredAnnouncements();
   const result = await run('SELECT * FROM announcements ORDER BY id DESC');
   res.json({ ok: true, announcements: result.rows });
 });
@@ -545,9 +549,22 @@ app.post('/api/admin/announcements', admin, async (req, res) => {
   const title = textValue(req.body.title, 200);
   const body = textValue(req.body.body, 5000) ? req.body.body.trim() : textValue(req.body.message, 5000) ? req.body.message.trim() : '';
   if (!title || !body) return res.status(400).json({ error: 'Title and message are required' });
-  const result = await run('INSERT INTO announcements (title,body) VALUES (?,?)', [title, body]);
+  const result = await run("INSERT INTO announcements (title,body,expires_at) VALUES (?,?,datetime('now','+5 hours'))", [title, body]);
   await logAction(null, 'admin', title, 'announcement_created');
   res.json({ ok: true, id: Number(result.lastInsertRowid) });
+});
+app.put('/api/admin/announcements/:id', admin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid announcement ID' });
+  const found = await run('SELECT * FROM announcements WHERE id=?', [id]);
+  const old = found.rows[0];
+  if (!old) return res.status(404).json({ error: 'Announcement not found or expired' });
+  const title = req.body.title !== undefined ? textValue(req.body.title, 200) : old.title;
+  const body = req.body.body !== undefined ? textValue(req.body.body, 5000) : old.body;
+  if (!title || !body) return res.status(400).json({ error: 'Title and message are required' });
+  await run('UPDATE announcements SET title=?,body=? WHERE id=?', [title, body, id]);
+  await logAction(null, 'admin', title, 'announcement_updated');
+  res.json({ ok: true });
 });
 app.delete('/api/admin/announcements/:id', admin, async (req, res) => {
   const id = Number(req.params.id);
@@ -642,6 +659,7 @@ app.get('/api/reseller/history', resellerAuth, async (req, res) => {
 });
 
 app.get('/api/reseller/announcements', resellerAuth, async (req, res) => {
+  await removeExpiredAnnouncements();
   const result = await run('SELECT * FROM announcements ORDER BY id DESC LIMIT 100');
   res.json({ ok: true, announcements: result.rows });
 });
@@ -691,6 +709,7 @@ app.get('/api/client/profile', async (req, res) => {
 });
 
 app.get('/api/client/announcements', async (req, res) => {
+  await removeExpiredAnnouncements();
   const result = await run(`SELECT title,body,date FROM announcements ORDER BY id DESC LIMIT 20`);
   res.json(result.rows);
 });
