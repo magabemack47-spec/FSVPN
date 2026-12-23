@@ -25,6 +25,25 @@ jobs:
           distribution: zulu
           java-version: '17'
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate panel and backend JavaScript
+        run: |
+          node --check panel/server.js
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("panel/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>([\\s\\S]*?)</script>", html, flags=re.I)
+          if not scripts:
+              raise SystemExit("No inline panel script found")
+          Path("/tmp/fs-vpn-panel.js").write_text(scripts[-1], encoding="utf-8")
+          PY
+          node --check /tmp/fs-vpn-panel.js
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
