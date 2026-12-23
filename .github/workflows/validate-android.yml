@@ -32,5 +32,19 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Format Dart source
+        run: dart format lib
+
+      - name: Generate Android project
+        run: |
+          rm -rf android
+          flutter create \
+            --platforms=android \
+            --project-name=fs_vpn \
+            --org=com.fourseven .
+
       - name: Build Android debug APK
         run: flutter build apk --debug
+
+      - name: Verify APK output
+        run: test -s build/app/outputs/flutter-apk/app-debug.apk
