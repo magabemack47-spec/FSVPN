@@ -316,6 +316,9 @@ async function activate({ deviceId, nickname, resellerId = null, plugId, days, n
   const plugResult = await run('SELECT * FROM plugs WHERE id=? AND active=1', [plugId]);
   const plug = plugResult.rows[0];
   if (!plug) throw new Error('Plug not found or inactive');
+  if (!String(plug.config || '').trim()) {
+    throw new Error('This plug has no VPN configuration yet. Ask the administrator to add its server configuration before activation.');
+  }
 
   if (resellerId) {
     if (!(await resellerActive(resellerId))) throw new Error('Reseller account is inactive');
@@ -326,15 +329,13 @@ async function activate({ deviceId, nickname, resellerId = null, plugId, days, n
   let client = existingResult.rows[0];
 
   if (client) {
-    const stillActive = remainingDays(client.expires_at) > 0 && client.status === 'active';
-    if (stillActive) {
-      if (resellerId && Number(client.reseller_id) !== Number(resellerId)) {
-        throw new Error(`Device already plugged by another reseller until ${client.expires_at}`);
-      }
-      allowExisting = true;
+    if (resellerId && Number(client.reseller_id || 0) !== Number(resellerId)) {
+      throw new Error('This device ID is already assigned to another account. A second reseller cannot activate or take it over.');
     }
-  } else if (allowExisting) {
-    allowExisting = false;
+    if (!resellerId && client.reseller_id) {
+      resellerId = Number(client.reseller_id);
+    }
+    allowExisting = true;
   }
 
   if (client && !allowExisting) throw new Error('This device already has an account');
