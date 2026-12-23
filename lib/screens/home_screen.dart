@@ -211,7 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? "BLOCKED"
                       : showExpired
                           ? "RENEW UR PLUG"
-                          : (vpn.isLinked ? "ACTIVE" : "NOT LINKED"),
+                          : (vpn.isLinked ? "ACTIVE" : (vpn.isPanelConnected ? "PANEL LINKED · CONFIG NEEDED" : "NOT LINKED")),
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     color: statusColor,
@@ -424,7 +424,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? "Renew your plug to continue"
                         : (vpn.isLinked
                             ? "Tap power to connect"
-                            : "Send Device ID to seller to activate")),
+                            : (vpn.isPanelConnected
+                                 ? "Your account is active, but the plug configuration is missing. Contact the panel administrator."
+                                 : "Send Device ID to seller to activate"))),
             style: TextStyle(
               color: vpn.isConnected
                   ? AppColors.neonGreen
