@@ -444,6 +444,24 @@ Future<void> refreshFromPanel() async {
       return response.statusCode == 200;
     } catch (error) { addLog('Message could not be sent: $error'); return false; }
   }
+  Future<Map<String, dynamic>> redeemTrialCode(String code) async {
+    final deviceId = await DeviceService.getDeviceId();
+    final response = await _httpClient.post(
+      Uri.parse('$panelApiUrl/api/client/redeem-trial'),
+      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode({'device_id': deviceId, 'code': code.trim().toUpperCase()}),
+    ).timeout(requestTimeout);
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw Exception('The panel returned an invalid response.');
+    }
+    if (response.statusCode != 200 || decoded['ok'] != true) {
+      throw Exception((decoded['error'] ?? 'Trial code redemption failed.').toString());
+    }
+    await refreshFromPanel();
+    return decoded;
+  }
+
   Future<Map<String, dynamic>?> checkForUpdate() async {
     try {
       final info = await PackageInfo.fromPlatform();
