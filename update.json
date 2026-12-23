@@ -1,9 +1,9 @@
 {
   "app_name": "FS VPN",
-  "latest_version": "1.0.2",
-  "latest_build": 3,
+  "latest_version": "1.0.3",
+  "latest_build": 4,
   "minimum_supported_build": 2,
   "apk_url": "https://github.com/magabemack47-spec/FSVPN/releases/latest/download/FS-VPN.apk",
   "release_page": "https://github.com/magabemack47-spec/FSVPN/releases",
-  "release_notes": "FS VPN 1.0.2: Improved app update and APK installation support."
+  "release_notes": "FS VPN 1.0.3: Multi-plug support, PIN display, per-network ping, live panel link."
 }
