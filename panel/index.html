@@ -709,6 +709,8 @@ $("activateDeviceBtn").addEventListener("click",()=>run(activateDevice));$("refr
 $("userSearch").addEventListener("input",()=>run(loadClients));
 async function run(fn){try{await fn();}catch(e){toast(e.message||"Something went wrong.",true);}}
 document.addEventListener("click",e=>{
+ if(e.target.closest("#createTrialBtn")){run(createTrialCodes);return;}
+ if(e.target.closest("#refreshTrials")){run(loadTrials);return;}
  const page=e.target.closest("[data-page]");if(page){navigate(page.dataset.page);return;}
  const go=e.target.closest("[data-go]");if(go){navigate(go.dataset.go);return;}
  const act=e.target.closest("[data-action]");if(act){run(()=>action(act.dataset.action,act.dataset.id,{status:act.dataset.status,code:act.dataset.code}));}
