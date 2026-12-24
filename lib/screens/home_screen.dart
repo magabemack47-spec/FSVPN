@@ -40,6 +40,11 @@ class _HomeScreenState extends State<HomeScreen> {
     // wait for a network request when the customer is offline.
     if (mounted) setState(() {});
     await widget.vpnService.refreshFromPanel();
+    try {
+      await widget.vpnService.loadServerProfiles();
+    } catch (error) {
+      widget.vpnService.addLog('Saved server profiles could not be loaded: $error');
+    }
     if (widget.vpnService.autoConnect &&
         widget.vpnService.isPanelConnected &&
         widget.vpnService.isLinked &&
@@ -463,7 +468,148 @@ class _HomeScreenState extends State<HomeScreen> {
               fontWeight: FontWeight.w700,
             ),
           ),
+          if (vpn.isLinked && !vpn.isConnected && !vpn.isConnecting)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  try {
+                    setState(() {});
+                    await vpn.reconnect();
+                  } catch (error) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text("Reconnect failed: $error"),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  } finally {
+                    if (mounted) setState(() {});
+                  }
+                },
+                icon: const Icon(Icons.refresh),
+                label: const Text("RETRY CONNECTION"),
+              ),
+            ),
           const SizedBox(height: 22),
+          if (vpn.isLinked && vpn.serverProfiles.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    "VPN SERVER",
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: vpn.selectedServerId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: "Choose an authorised server",
+                      border: OutlineInputBorder(),
+                    ),
+                    items: vpn.serverProfiles.map((server) {
+                      final latency = vpn.serverLatencyMs[server.id];
+                      return DropdownMenuItem<String>(
+                        value: server.id,
+                        child: Text(
+                          latency == null
+                              ? server.name
+                              : "${server.name} · ${latency} ms",
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (id) async {
+                      if (id == null || vpn.isConnecting) return;
+                      try {
+                        await vpn.selectServerProfile(id);
+                        if (mounted) setState(() {});
+                      } catch (error) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text("Server switch failed: $error"),
+                              backgroundColor: AppColors.danger,
+                            ),
+                          );
+                        }
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: vpn.isConnecting
+                            ? null
+                            : () async {
+                                try {
+                                  await vpn.connectWithBestServer(vpn.serverProfiles);
+                                  if (mounted) setState(() {});
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text("Best responsive server selected.")),
+                                  );
+                                } catch (error) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text("Server test failed: $error"),
+                                        backgroundColor: AppColors.danger,
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.speed),
+                        label: const Text("TEST BEST SERVER"),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: vpn.isConnecting
+                            ? null
+                            : () async {
+                                try {
+                                  await vpn.refreshSubscription();
+                                  await vpn.loadServerProfiles();
+                                  if (mounted) setState(() {});
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text("Subscription refreshed.")),
+                                  );
+                                } catch (error) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text("Subscription refresh failed: $error"),
+                                        backgroundColor: AppColors.danger,
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.sync),
+                        label: const Text("REFRESH SUBSCRIPTION"),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           if (vpn.isLinked && vpn.plugs.length > 1)
             Container(
               padding: const EdgeInsets.all(14),
