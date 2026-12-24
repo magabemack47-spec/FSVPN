@@ -123,7 +123,7 @@ jobs:
                   s = s.replace("    buildTypes {", "    " + signing + "    buildTypes {", 1)
               s = s.replace("signingConfig signingConfigs.debug",
                             "signingConfig signingConfigs.release")
-          if "signingConfigs" not in s or "signingConfigs.release" not in s and 'getByName("release")' not in s:
+          if "signingConfigs" not in s or ("signingConfigs.release" not in s and 'getByName("release")' not in s and 'create("release")' not in s):
               raise SystemExit("Release signing configuration was not applied")
           gradle.write_text(s)
           print(f"Configured signing in {gradle}")
