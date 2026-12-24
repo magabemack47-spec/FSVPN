@@ -75,6 +75,10 @@ class VpnService {
   String plugPin = '';
   List<PlugInfo> plugs = [];
   int selectedPlugIndex = 0;
+  List<SingBoxServerConfig> serverProfiles = [];
+  String? selectedServerId;
+  final Map<String, int> serverLatencyMs = {};
+  bool autoSelectBestServer = true;
 
   List<Announcement> announcements = [];
   final List<String> liveLogs = [];
@@ -351,6 +355,63 @@ String _serverRemark(String rawLink) {
   if (fragment.isNotEmpty) { try { return Uri.decodeComponent(fragment); } catch (_) { return fragment; } }
   return uri.host.isNotEmpty ? uri.host : 'FS VPN Server';
 }
+Future<void> loadServerProfiles() async {
+  await _ensureEngineInitialized();
+  serverProfiles = await _engine.getServerConfigs();
+  final prefs = await SharedPreferences.getInstance();
+  selectedServerId ??= prefs.getString('fs_vpn_selected_server');
+  if (selectedServerId != null &&
+      !serverProfiles.any((server) => server.id == selectedServerId)) {
+    selectedServerId = null;
+    await prefs.remove('fs_vpn_selected_server');
+  }
+}
+
+Future<void> selectServerProfile(String id) async {
+  await _ensureEngineInitialized();
+  final server = serverProfiles.where((item) => item.id == id).firstOrNull;
+  if (server == null) throw Exception('Selected server profile is no longer available. Refresh the subscription.');
+  selectedServerId = id;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString('fs_vpn_selected_server', id);
+  if (isConnected || isTunnelConnected) {
+    statusMessage = 'SWITCHING SERVER...';
+    await _engine.connectToServer(server, requestPermission: true, waitUntilConnected: true);
+    isConnected = true;
+    isTunnelConnected = true;
+    pingMs = 0;
+    addLog('Switched to server profile: ${server.name}');
+    unawaited(measurePing());
+  } else {
+    await _engine.setActiveServerConfig(id);
+    addLog('Selected server profile: ${server.name}');
+  }
+}
+
+Future<void> refreshServerLatency() async {
+  await _ensureEngineInitialized();
+  if (serverProfiles.isEmpty) await loadServerProfiles();
+  serverLatencyMs.clear();
+  final results = await _engine.pingServers(serverProfiles, concurrency: 4).toList();
+  for (final result in results) {
+    if (result.serverId != null && result.success) {
+      serverLatencyMs[result.serverId!] = result.ping;
+    }
+  }
+  addLog('Latency test completed for ${results.length} server profiles.');
+}
+
+Future<void> connectWithBestServer(List<SingBoxServerConfig> profiles) async {
+  if (profiles.isEmpty) throw Exception('No supported server profiles were imported.');
+  await refreshServerLatency();
+  final best = profiles
+      .where((server) => serverLatencyMs.containsKey(server.id))
+      .toList()
+    ..sort((a, b) => serverLatencyMs[a.id]!.compareTo(serverLatencyMs[b.id]!));
+  if (best.isEmpty) throw Exception('No server responded to the latency test. Choose a server manually or retry.');
+  await selectServerProfile(best.first.id);
+}
+
 void selectPlug(int index) {
   if (index >= 0 && index < plugs.length) {
     selectedPlugIndex = index;
@@ -367,7 +428,9 @@ void selectPlug(int index) {
   }
 }
 Future<void> connect() async {
-  if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) throw Exception('No active plug. Send your Device ID to your seller first.');
+  if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
+    throw Exception('No active plug. Send your Device ID to your seller first.');
+  }
   if (isConnecting || isConnected || isTunnelConnected) return;
   isConnecting = true;
   isVerifying = false;
@@ -379,25 +442,68 @@ Future<void> connect() async {
   try {
     await _ensureEngineInitialized();
     final body = await _fetchSubscription(linkedSubUrl!);
-    final links = _parseConfigurationLinks(body);
     if (body.trim().isEmpty) throw Exception('The subscription returned no configuration data.');
-    final rawLink = links.isNotEmpty ? links.first : body.trim();
-    addLog(links.length > 1
-        ? 'Preparing subscription with ${links.length} supported server profiles...'
-        : 'Preparing VPN subscription configuration...');
-    final engineConfiguration = body.trim();
+
+    addLog('Importing and validating subscription profiles...');
+    final imported = await _engine.importServerConfigs(body);
+    if (imported.isNotEmpty) {
+      serverProfiles = imported;
+      final prefs = await SharedPreferences.getInstance();
+      final savedId = prefs.getString('fs_vpn_selected_server');
+      selectedServerId = imported.any((server) => server.id == savedId)
+          ? savedId
+          : null;
+
+      if (selectedServerId == null && autoSelectBestServer) {
+        addLog('Testing authorised server profiles to select a responsive server...');
+        final results = await _engine.pingServers(imported, concurrency: 4).toList();
+        serverLatencyMs.clear();
+        for (final result in results) {
+          if (result.serverId != null && result.success) {
+            serverLatencyMs[result.serverId!] = result.ping;
+          }
+        }
+        final responsive = imported
+            .where((server) => serverLatencyMs.containsKey(server.id))
+            .toList()
+          ..sort((a, b) => serverLatencyMs[a.id]!.compareTo(serverLatencyMs[b.id]!));
+        if (responsive.isNotEmpty) selectedServerId = responsive.first.id;
+      }
+
+      if (selectedServerId == null) selectedServerId = imported.first.id;
+      await _engine.setActiveServerConfig(selectedServerId);
+      addLog('Imported ${imported.length} server profiles. Selected ${imported.firstWhere((server) => server.id == selectedServerId).name}.');
+    } else {
+      final generated = await _engine.buildConfig(body);
+      await _engine.checkConfig(generated);
+      addLog('Subscription configuration passed sing-box validation.');
+    }
+
     addLog('Requesting Android VPN permission...');
     final permissionGranted = await _engine.hasVpnPermission();
-    if (!permissionGranted) { final granted = await _engine.requestVpnPermission(); if (!granted) throw Exception('VPN permission was denied.'); }
+    if (!permissionGranted) {
+      final granted = await _engine.requestVpnPermission();
+      if (!granted) throw Exception('VPN permission was denied.');
+    }
     statusMessage = 'STARTING VPN TUNNEL...';
     addLog('Starting sing-box VPN tunnel...');
-    await _engine.connect(engineConfiguration, requestPermission: true, waitUntilConnected: true);
+    if (imported.length > 1) {
+      await _engine.connectToServers(
+        imported,
+        selectedId: selectedServerId,
+        requestPermission: true,
+        waitUntilConnected: true,
+      );
+    } else if (imported.length == 1) {
+      await _engine.connectToServer(imported.first, requestPermission: true, waitUntilConnected: true);
+    } else {
+      await _engine.connect(body, requestPermission: true, waitUntilConnected: true);
+    }
     isTunnelConnected = true;
     isConnected = true;
-    if (serverName.isEmpty) serverName = _serverRemark(rawLink);
     pingMs = 0;
     statusMessage = 'VPN TUNNEL CONNECTED';
-    addLog('sing-box reported that the VPN tunnel connected. A separate ping test is optional and does not determine connection success.');
+    addLog('sing-box reported that the VPN tunnel connected.');
     unawaited(measurePing());
   } catch (error) {
     isConnected = false;
