@@ -468,11 +468,17 @@ void selectPlug(int index) {
     network = plug.network;
     hostNetwork = plug.hostNetwork;
     plugPin = plug.pin;
+    // Profiles belong to one plug only. Clear them when the plug changes so
+    // the UI cannot offer servers imported from the previous network.
+    serverProfiles = [];
+    selectedServerId = null;
+    serverLatencyMs.clear();
     if (linkedSubUrl!.isEmpty) {
       addLog('Selected plug has no subscription URL configured in the panel.');
       statusMessage = 'PLUG CONFIGURATION MISSING';
     } else {
-      addLog('Selected plug: ${plug.plugName}');
+      statusMessage = 'SUBSCRIPTION READY';
+      addLog('Selected plug: ${plug.plugName}. Its profiles will load from its own subscription.');
     }
   }
 }
@@ -603,7 +609,13 @@ Future<void> refreshSubscription() async {
   addLog('Refreshing subscription profiles...');
   final body = await _fetchSubscription(linkedSubUrl!);
   final imported = await _engine.importServerConfigs(body);
+  // Never leave profiles from the previous plug visible after a refresh.
+  serverProfiles = imported;
   if (imported.isEmpty) {
+    selectedServerId = null;
+    serverLatencyMs.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('fs_vpn_selected_server');
     final config = await _engine.buildConfig(body);
     await _engine.checkConfig(config);
     addLog('Subscription configuration validated. The engine will load it on next connection.');
