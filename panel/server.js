@@ -181,7 +181,28 @@ function parseSupportedSubscription(raw) {
       if (!allowedProxySchemes.has(scheme)) {
         throw new Error('Unsupported protocol "' + scheme + '". Only VLESS, VMess, Trojan, Shadowsocks, SOCKS and HTTP are accepted.');
       }
-      links.push({ type: scheme, server: u.hostname, port: Number(u.port) || (scheme === 'http' ? 80 : 0) });
+
+      let server = u.hostname;
+      let port = Number(u.port) || (scheme === 'http' ? 80 : 0);
+      if (scheme === 'vmess' && !server) {
+        const payload = line.slice(line.indexOf('://') + 3).split('#')[0].split('?')[0];
+        try {
+          const decoded = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+          const config = JSON.parse(decoded);
+          server = String(config.add || config.server || '');
+          port = Number(config.port || 0);
+        } catch {
+          throw new Error('VMess profile is not valid base64 JSON.');
+        }
+      } else if (scheme === 'ss' && !server) {
+        const payload = line.slice(line.indexOf('://') + 3).split('#')[0].split('?')[0];
+        try {
+          const decoded = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+          const match = decoded.match(/@?\[?([^:@\]]+)\]?:([0-9]+)$/);
+          if (match) { server = match[1]; port = Number(match[2]); }
+        } catch {}
+      }
+      links.push({ type: scheme, server, port });
     }
   }
 
