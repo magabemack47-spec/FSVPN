@@ -398,13 +398,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _openVpnInformation() {
-    _showDialog(
-      'ANDROID VPN SETTINGS',
-      'Android controls VPN permissions and active VPN connections.\n\n'
-          'To manage FS VPN, open your phone Settings and search for '
-          '"VPN". Select FS VPN to view its connection information.',
-    );
+  Future<void> _openVpnInformation() async {
+    try {
+      await widget.vpnService.openVpnSafetySettings();
+    } catch (error) {
+      _showMessage('Could not open Android VPN settings: $error');
+    }
   }
 
   void _openHotspotSettings() {
@@ -490,7 +489,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: _tile(
               Icons.shield_outlined,
               'ANDROID VPN SETTINGS',
-              'View VPN permissions and connection information',
+              'Open Android VPN controls and review Always-on VPN / block-without-VPN options',
             ),
           ),
 
