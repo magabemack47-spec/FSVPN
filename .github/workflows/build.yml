@@ -289,7 +289,7 @@ jobs:
           import subprocess
 
           pubspec = Path("pubspec.yaml").read_text(encoding="utf-8")
-          match = re.search(r"^version:\\s*([0-9]+\\.[0-9]+\\.[0-9]+)\\+([0-9]+)\\s*$", pubspec, re.M)
+          match = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$", pubspec, re.M)
           if not match:
               raise SystemExit("Could not read version and build number from pubspec.yaml")
 
@@ -322,7 +322,7 @@ jobs:
               "release_notes": f"FS VPN {version} (build {build}). See the release page for details."
           }
           Path("/tmp/fs-vpn-update.json").write_text(
-              json.dumps(manifest, indent=2) + "\\n", encoding="utf-8"
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
           )
           print(f"Prepared update manifest for {version} build {build}")
           print(f"APK SHA-256: {checksum}")
