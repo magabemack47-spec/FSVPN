@@ -18,13 +18,24 @@ class LogsScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'CONNECTION LOGS',
-            style: TextStyle(
-              fontSize: 25,
-              fontWeight: FontWeight.w900,
-              color: AppColors.textDark,
-            ),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'CONNECTION LOGS',
+                  style: TextStyle(
+                    fontSize: 25,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: vpnService.clearLogs,
+                icon: const Icon(Icons.delete_sweep_outlined),
+                label: const Text('CLEAR'),
+              ),
+            ],
           ),
           const SizedBox(height: 5),
           const Text(
