@@ -36,6 +36,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _init() async {
     _deviceId = await DeviceService.getDeviceId();
     await widget.vpnService.loadSavedLink();
+    // Render the restored account immediately; do not make the first screen
+    // wait for a network request when the customer is offline.
+    if (mounted) setState(() {});
     await widget.vpnService.refreshFromPanel();
     if (widget.vpnService.autoConnect &&
         widget.vpnService.isLinked &&
