@@ -413,7 +413,12 @@ Future<void> refreshFromPanel() async {
     final uri = Uri.parse('$panelApiUrl/api/client/profile').replace(queryParameters: {'device_id': deviceId});
     final response = await _httpClient.get(uri, headers: {'Accept': 'application/json'}).timeout(requestTimeout);
     if (response.statusCode == 404) { final prefs = await SharedPreferences.getInstance(); await prefs.remove(_cachedProfileKey); _setInactive('NO ACTIVE PLUG'); return; }
-    if (response.statusCode != 200) { addLog('Panel returned HTTP ${response.statusCode}'); return; }
+    if (response.statusCode != 200) {
+       isPanelConnected = false;
+       if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
+       addLog('Panel returned HTTP ${response.statusCode}; saved account remains available if present.');
+       return;
+     }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) { addLog('Invalid profile response from panel.'); return; }
     final data = decoded;
