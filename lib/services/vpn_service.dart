@@ -682,7 +682,12 @@ Future<void> refreshFromPanel() async {
        return;
      }
     final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic>) { addLog('Invalid profile response from panel.'); return; }
+    if (decoded is! Map<String, dynamic>) {
+      isPanelConnected = false;
+      if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
+      addLog('Invalid profile response from panel; refusing to use cached connection authorization.');
+      return;
+    }
     final data = decoded;
     isPanelConnected = true;
     final status = (data['status'] ?? '').toString().toLowerCase();
