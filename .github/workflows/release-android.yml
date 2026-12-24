@@ -58,11 +58,26 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
           test -s android/app/upload-keystore.jks
           # Validate the existing signing identity before Gradle packages the APK.
-          keytool -list -keystore android/app/upload-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          if ! keytool -list -keystore android/app/upload-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" > /tmp/fs-keystore-list.txt 2>/tmp/fs-keystore-error.txt; then
+            echo "Keystore could not be opened. Check KEYSTORE_BASE64 and KEYSTORE_PASSWORD."
+            cat /tmp/fs-keystore-error.txt
+            exit 1
+          fi
+          echo "Keystore opened successfully. Available aliases:"
+          grep -E '^[[:space:]]*[A-Za-z0-9_.-]+, ' /tmp/fs-keystore-list.txt || true
+          if ! keytool -list -keystore android/app/upload-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>/tmp/fs-alias-error.txt; then
+            echo "KEY_ALIAS does not match an alias in this keystore, or the store password is incorrect."
+            cat /tmp/fs-alias-error.txt
+            exit 1
+          fi
           mkdir -p /tmp/fs-vpn-signing-check
           printf 'FS VPN signing check\n' > /tmp/fs-vpn-signing-check/check.txt
           (cd /tmp/fs-vpn-signing-check && jar cf check.jar check.txt)
-          jarsigner -keystore "$GITHUB_WORKSPACE/android/app/upload-keystore.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" -signedjar /tmp/fs-vpn-signing-check/check-signed.jar /tmp/fs-vpn-signing-check/check.jar "$ANDROID_KEY_ALIAS" >/dev/null
+          if ! jarsigner -keystore "$GITHUB_WORKSPACE/android/app/upload-keystore.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" -signedjar /tmp/fs-vpn-signing-check/check-signed.jar /tmp/fs-vpn-signing-check/check.jar "$ANDROID_KEY_ALIAS" >/dev/null 2>/tmp/fs-keypass-error.txt; then
+            echo "KEY_PASSWORD could not unlock the private key for KEY_ALIAS."
+            cat /tmp/fs-keypass-error.txt
+            exit 1
+          fi
           echo "Keystore, alias, and key password validated."
           cat > android/key.properties <<EOF
           storePassword=$ANDROID_KEYSTORE_PASSWORD
