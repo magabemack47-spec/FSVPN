@@ -154,15 +154,18 @@ function parseSupportedSubscription(raw) {
     }
   } catch {}
   if (!links.length) {
-    links = body.split(/\\r?\\n/).map(line => line.trim())
-      .filter(line => line && !line.startsWith('#'))
-      .map(line => {
-        try {
-          const u = new URL(line);
-          const scheme = u.protocol.slice(0, -1).toLowerCase();
-          return allowedProxySchemes.has(scheme) ? { type: scheme, server: u.hostname, port: Number(u.port) || (scheme === 'https' ? 443 : scheme === 'http' ? 80 : 0) } : null;
-        } catch { return null; }
-      }).filter(Boolean);
+    const lines = body.split(/\\r?\\n/).map(line => line.trim())
+      .filter(line => line && !line.startsWith('#'));
+    for (const line of lines) {
+      let u;
+      try { u = new URL(line); }
+      catch { throw new Error('Subscription contains an invalid profile line.'); }
+      const scheme = u.protocol.slice(0, -1).toLowerCase();
+      if (!allowedProxySchemes.has(scheme)) {
+        throw new Error('Unsupported protocol "' + scheme + '". Only VLESS, VMess, Trojan, Shadowsocks, SOCKS and HTTP are accepted.');
+      }
+      links.push({ type: scheme, server: u.hostname, port: Number(u.port) || (scheme === 'https' ? 443 : scheme === 'http' ? 80 : 0) });
+    }
   }
   if (!links.length) throw new Error('Unsupported subscription. Use VLESS, VMess, Trojan, Shadowsocks, SOCKS or HTTP profiles only.');
   for (const item of links) {
