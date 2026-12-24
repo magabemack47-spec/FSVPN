@@ -3,10 +3,8 @@ name: Build FS VPN signed release
 on:
   workflow_dispatch:
   push:
-    branches:
-      - upgrade/remaining-seven-features
-    paths:
-      - '.github/workflows/release-android.yml'
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
