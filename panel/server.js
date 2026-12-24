@@ -6,7 +6,6 @@ const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const net = require('net');
-const tls = require('tls');
 const crypto = require('crypto');
 const { createClient } = require('@libsql/client');
 
@@ -114,7 +113,7 @@ function tcpPing(host, port = 443, timeoutMs = 3000) {
     const socket = net.connect({ host, port });
     const done = ok => { try { socket.destroy(); } catch {} resolve(ok ? Date.now() - started : null); };
     socket.setTimeout(timeoutMs);
-    socket.once(port === 443 ? 'secureConnect' : 'connect', () => done(true));
+    socket.once('connect', () => done(true));
     socket.once('timeout', () => done(false));
     socket.once('error', () => done(false));
   });
