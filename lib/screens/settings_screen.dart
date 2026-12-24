@@ -129,6 +129,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _enterTrialCode() async {
+    final controller = TextEditingController();
+    var submitting = false;
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('ENTER TRIAL CODE'),
+          content: TextField(
+            controller: controller,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(
+              hintText: 'Enter your trial code',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(dialogContext),
+              child: const Text('CANCEL'),
+            ),
+            ElevatedButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      if (controller.text.trim().isEmpty) {
+                        _showMessage('Enter a trial code first.');
+                        return;
+                      }
+                      setDialogState(() => submitting = true);
+                      try {
+                        final result = await widget.vpnService.redeemTrialCode(controller.text);
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        _showMessage('Trial activated for ${result['network']}. Refreshing your account.');
+                      } catch (error) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => submitting = false);
+                          _showMessage('Trial code rejected: $error');
+                        }
+                      }
+                    },
+              child: Text(submitting ? 'REDEEMING...' : 'REDEEM'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+  }
+
   Future<void> _checkForUpdates() async {
     if (_checkingUpdates) return;
 
@@ -164,113 +215,109 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showUpdateDialog(Map<String, dynamic> update) {
-    final version =
-        update['latest_version']?.toString() ?? 'Unknown';
-
-    final build =
-        update['latest_build']?.toString() ?? '';
-
-    final notes =
-        update['release_notes']?.toString() ?? '';
-
-    final apkUrl =
-        update['apk_url']?.toString() ?? '';
-
+    final version = update['latest_version']?.toString() ?? 'Unknown';
+    final build = update['latest_build']?.toString() ?? '';
+    final notes = update['release_notes']?.toString() ?? '';
+    final apkUrl = update['apk_url']?.toString() ?? '';
+    final checksum = update['sha256']?.toString() ?? '';
     final required = update['update_required'] == true;
 
     showDialog(
       context: context,
       barrierDismissible: !required,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        title: Text(
-          required ? 'UPDATE REQUIRED' : 'UPDATE AVAILABLE',
-          style: const TextStyle(
-            color: AppColors.deepBlue,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'FS VPN $version',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.textDark,
-                ),
+      builder: (dialogContext) {
+        var downloading = false;
+        var received = 0;
+        var total = -1;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: Text(
+              required ? 'UPDATE REQUIRED' : 'UPDATE AVAILABLE',
+              style: const TextStyle(
+                color: AppColors.deepBlue,
+                fontWeight: FontWeight.w900,
               ),
-              if (build.isNotEmpty) ...[
-                const SizedBox(height: 5),
-                Text(
-                  'Build $build',
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 15),
-              const Text(
-                'RELEASE NOTES',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.textDark,
-                ),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('FS VPN $version',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.textDark)),
+                  if (build.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text('Build $build', style: const TextStyle(color: AppColors.textMuted)),
+                  ],
+                  const SizedBox(height: 15),
+                  const Text('RELEASE NOTES',
+                    style: TextStyle(fontWeight: FontWeight.w900, color: AppColors.textDark)),
+                  const SizedBox(height: 6),
+                  Text(notes.isEmpty ? 'No release notes provided.' : notes,
+                    style: const TextStyle(color: AppColors.textMuted, height: 1.5)),
+                  if (required) ...[
+                    const SizedBox(height: 15),
+                    const Text('This version is below the minimum supported build. Please update to continue.',
+                      style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+                  ],
+                  if (downloading) ...[
+                    const SizedBox(height: 18),
+                    LinearProgressIndicator(
+                      value: total > 0 ? (received / total).clamp(0.0, 1.0) : null,
+                      color: AppColors.deepBlue,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      total > 0
+                          ? 'Downloading ' + (received / 1048576).toStringAsFixed(1) + ' / ' + (total / 1048576).toStringAsFixed(1) + ' MB'
+                          : 'Downloading ' + (received / 1048576).toStringAsFixed(1) + ' MB',
+                      style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                notes.isEmpty ? 'No release notes provided.' : notes,
-                style: const TextStyle(
-                  color: AppColors.textMuted,
-                  height: 1.5,
+            ),
+            actions: [
+              if (!required)
+                TextButton(
+                  onPressed: downloading ? null : () => Navigator.pop(dialogContext),
+                  child: const Text('LATER'),
                 ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.deepBlue, foregroundColor: Colors.white),
+                onPressed: downloading || apkUrl.isEmpty || checksum.length != 64
+                    ? null
+                    : () async {
+                        setDialogState(() => downloading = true);
+                        try {
+                          await widget.vpnService.openUpdateUrl(
+                            apkUrl,
+                            expectedSha256: checksum,
+                            onProgress: (done, length) {
+                              if (!dialogContext.mounted) return;
+                              setDialogState(() {
+                                received = done;
+                                total = length;
+                              });
+                            },
+                          );
+                          if (dialogContext.mounted) Navigator.pop(dialogContext);
+                          _showMessage('Android installer opened. Approve the update to continue.');
+                        } catch (error) {
+                          if (dialogContext.mounted) setDialogState(() => downloading = false);
+                          _showMessage('Could not download or verify update: $error');
+                        }
+                      },
+                child: Text(downloading ? 'DOWNLOADING...' : 'DOWNLOAD UPDATE'),
               ),
-              if (required) ...[
-                const SizedBox(height: 15),
-                const Text(
-                  'This version is below the minimum supported build. '
-                  'Please update to continue using supported features.',
-                  style: TextStyle(
-                    color: Colors.red,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
             ],
           ),
-        ),
-        actions: [
-          if (!required)
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('LATER'),
-            ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.deepBlue,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: apkUrl.isEmpty
-                ? null
-                : () async {
-                    Navigator.pop(dialogContext);
-
-                    try {
-                      await widget.vpnService.openUpdateUrl(apkUrl);
-                    } catch (error) {
-                      _showMessage('Could not open update: $error');
-                    }
-                  },
-            child: const Text('DOWNLOAD UPDATE'),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 

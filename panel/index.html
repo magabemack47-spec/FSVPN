@@ -348,6 +348,15 @@ input::placeholder{color:#7288a6}
    <div class="card"><div class="toolbar"><input id="userSearch" placeholder="Search device, nickname or network…"><button class="btn secondary" id="refreshClients">↻</button></div><div id="clientsList" class="empty">Loading…</div></div>
   </section>
 
+  <section class="section" id="page-trials">
+   <div class="card"><div class="eyebrow">Trial access</div><div class="card-title">Create trial codes</div>
+    <label class="field-label" for="t_plug">Subscription plug</label><select id="t_plug"></select>
+    <label class="field-label" for="t_network">Customer network</label><select id="t_network"><option>Cell C</option><option>Vodacom</option><option>MTN</option><option>Telkom</option></select>
+    <div class="grid3"><input id="t_days" type="number" min="0" max="30" value="1" placeholder="Days"><input id="t_hours" type="number" min="0" max="23" value="0" placeholder="Hours"><input id="t_quantity" type="number" min="1" max="100" value="1" placeholder="Quantity"></div>
+    <button class="btn block" id="createTrialBtn">Generate trial codes</button><div id="trialCreated" class="item-meta"></div>
+   </div><div class="card"><div class="row-between"><div class="card-title">Trial code records</div><button class="btn small secondary" id="refreshTrials">Refresh</button></div><div id="trialList" class="empty">Loading…</div></div>
+  </section>
+
   <section class="section" id="page-history"><div class="card"><div class="card-title">Admin activity history</div><div id="historyList" class="empty">Loading…</div></div></section>
   <section class="section" id="page-announcements">
    <div class="card"><div class="eyebrow">Broadcast</div><div class="card-title">Send announcement</div>
@@ -385,13 +394,13 @@ let role=localStorage.getItem("fs_role")||"";
 let currentPage="dash";
 const ADMIN=[
  ["dash","Dashboard","▦"],["servers","Servers","▣"],["resellers","Resellers","♙"],
- ["plugs","Plugs","⌁"],["users","Users","♧"],["history","History","◷"],["announcements","News","♢"],["password","Password","⚙"]
+ ["plugs","Plugs","⌁"],["users","Users","♧"],["trials","Trials","◇"],["history","History","◷"],["announcements","News","♢"],["password","Password","⚙"]
 ];
 const RESELLER=[["home","Home","▦"],["myusers","My Users","♧"],["myhistory","History","◷"]];
 const TITLES={
  dash:["Dashboard","Your VPN service overview"],servers:["Server Manager","Manage registered servers"],
  resellers:["Reseller Management","Create and manage reseller accounts"],plugs:["Plug Manager","Manage available connection plans"],
- users:["Customer Devices","Activate and manage customer devices"],history:["Activity History","Review recent activations"],
+ users:["Customer Devices","Activate and manage customer devices"],trials:["Trial Codes","Create and manage time-limited trial access"],history:["Activity History","Review recent activations"],
  announcements:["Announcements","Send a message to app users"],password:["Account Settings","Update your administrator password"],
  home:["Reseller Dashboard","Your sales and customer overview"],myusers:["My Customers","Activate and manage your customers"],myhistory:["My History","Review your activations"]
 };
@@ -463,6 +472,7 @@ function loadPage(page){
  const jobs={
  dash:loadDashboard,servers:loadServers,resellers:loadResellers,plugs:loadPlugs,
  users:async()=>{await Promise.all([loadClients(),loadAdminPlugSelect()]);},
+ trials:async()=>{await Promise.all([loadTrialPlugSelect(),loadTrials()]);},
  history:loadHistory,announcements:loadAnnouncements,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
  };
  if(jobs[page])jobs[page]().catch(e=>toast(e.message,true));
@@ -541,6 +551,24 @@ async function loadClients(){
  const el=$("clientsList");if(!filtered.length)return empty(el,"No matching customers.");
  el.innerHTML=filtered.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="client-edit" data-id="${num(c.id)}" data-nickname="${esc(c.nickname||"")}" data-days="${num(c.days_left)}" data-limit="${num(c.data_limit_gb)}">Edit</button><button class="btn small secondary" data-action="client-plugs" data-id="${num(c.id)}">Manage plugs</button><button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left · Expires: ${c.expires_at?esc(new Date(c.expires_at).toLocaleString()):"Not set"}<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${num(c.data_limit_gb)===0?"Unlimited": "Limited"} · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div></div>`).join("");
 }
+async function loadTrialPlugSelect(){
+ const plugs=arrayData(await api("/api/admin/plugs"),"plugs").filter(p=>Number(p.active)!==0);
+ $("t_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"all")})</option>`).join("");
+}
+async function loadTrials(){
+ const list=arrayData(await api("/api/admin/trial-codes"),"trial_codes");
+ const el=$("trialList");if(!list.length)return empty(el,"No trial codes created yet.");
+ el.innerHTML=list.map(t=>`<div class="item"><div class="row-between"><b class="item-name">${esc(t.code)}</b><span class="status ${t.status==="unused"?"active":"blocked"}">${esc(t.status)}</span></div><div class="item-meta">${esc(t.plug_name||"Plug")} · ${esc(t.network)} · ${Math.floor(num(t.duration_seconds)/3600)} hours<br>Code expiry: ${esc(new Date(t.expires_at).toLocaleString())}<br>${t.redeemed_device_id?"Device: "+esc(t.redeemed_device_id):"Not redeemed"}</div><div class="actions"><button class="btn small secondary" data-action="trial-copy" data-code="${esc(t.code)}">Copy</button>${t.status==="unused"?`<button class="btn small danger" data-action="trial-revoke" data-id="${num(t.id)}">Revoke</button>`:""}</div></div>`).join("");
+}
+async function createTrialCodes(){
+ const days=num($("t_days").value),hours=num($("t_hours").value),quantity=num($("t_quantity").value);
+ const plug_id=num($("t_plug").value),network=$("t_network").value;
+ if(!plug_id||days*24+hours<1||days>30||hours>23||quantity<1||quantity>100){toast("Enter a valid plug, duration and quantity.",true);return;}
+ const result=await api("/api/admin/trial-codes",body({plug_id,network,days,hours,quantity}));
+ $("trialCreated").textContent="Created codes: "+result.codes.join(", ")+" · Redeem before "+new Date(result.expires_at).toLocaleString();
+ toast("Trial codes created.");await loadTrials();
+}
+
 async function loadHistory(){
  const list=arrayData(await api("/api/admin/history"),"history");const el=$("historyList");if(!list.length)return empty(el);
  el.innerHTML=list.map(h=>`<div class="item"><div class="item-name">${esc(h.plug_name)} ${netTag(h.network)}</div><div class="item-meta">${esc(h.reseller_username||"")} · Device ${esc(String(h.device_id||"").slice(0,10))}…</div></div>`).join("");
@@ -602,6 +630,8 @@ async function action(actionName,id,extra={}){
  "rclient-toggle":()=>api(`/api/reseller/clients/${id}`,put({status:extra.status})),
  "rclient-delete":()=>api(`/api/reseller/clients/${id}`,{method:"DELETE"})
  };
+ if(actionName==="trial-copy"){await navigator.clipboard.writeText(extra.code||"");toast("Trial code copied.");return;}
+ if(actionName==="trial-revoke"){if(!confirm("Revoke this unused trial code?"))return;await api(`/api/admin/trial-codes/${id}/revoke`,body({}));toast("Trial code revoked.");await loadTrials();return;}
  if(actionName==="announcement-edit"){
   const item=document.querySelector(`[data-action="announcement-edit"][data-id="${CSS.escape(String(id))}"]`);
   const title=prompt("Edit announcement title:",item?.dataset.title||"");if(title===null)return;
@@ -674,14 +704,16 @@ $("password").addEventListener("keydown",e=>{if(e.key==="Enter")doLogin();});
 $("username").addEventListener("keydown",e=>{if(e.key==="Enter")$("password").focus();});
 $("createServerBtn").addEventListener("click",()=>run(createServer));$("createResellerBtn").addEventListener("click",()=>run(createReseller));
 $("createPlugBtn").addEventListener("click",()=>run(createPlug));$("adminPlugBtn").addEventListener("click",()=>run(adminPlugDevice));
-$("sendAnnouncementBtn").addEventListener("click",()=>run(sendAnnouncement));$("refreshAnnouncementsBtn").addEventListener("click",()=>run(loadAnnouncements));$("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
+$("sendAnnouncementBtn").addEventListener("click",()=>run(sendAnnouncement));$("createTrialBtn").addEventListener("click",()=>run(createTrialCodes));$("refreshTrials").addEventListener("click",()=>run(loadTrials));$("refreshAnnouncementsBtn").addEventListener("click",()=>run(loadAnnouncements));$("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
 $("activateDeviceBtn").addEventListener("click",()=>run(activateDevice));$("refreshClients").addEventListener("click",()=>run(loadClients));
 $("userSearch").addEventListener("input",()=>run(loadClients));
 async function run(fn){try{await fn();}catch(e){toast(e.message||"Something went wrong.",true);}}
 document.addEventListener("click",e=>{
+ if(e.target.closest("#createTrialBtn")){run(createTrialCodes);return;}
+ if(e.target.closest("#refreshTrials")){run(loadTrials);return;}
  const page=e.target.closest("[data-page]");if(page){navigate(page.dataset.page);return;}
  const go=e.target.closest("[data-go]");if(go){navigate(go.dataset.go);return;}
- const act=e.target.closest("[data-action]");if(act){run(()=>action(act.dataset.action,act.dataset.id,{status:act.dataset.status}));}
+ const act=e.target.closest("[data-action]");if(act){run(()=>action(act.dataset.action,act.dataset.id,{status:act.dataset.status,code:act.dataset.code}));}
 });
 if(token&&role)showApp();else logout();
 setInterval(()=>{if(token&&role==="admin"&&(currentPage==="dash"||currentPage==="servers")){loadServerHealth(currentPage==="dash"?"dashHealth":"serverHealth").catch(()=>{});}},30000);

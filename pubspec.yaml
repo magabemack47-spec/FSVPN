@@ -1,16 +1,17 @@
 name: fs_vpn
 description: Four Seven FS VPN - All Protocols, Hosting Proxy and Reseller Support
 publish_to: 'none'
-version: 1.0.4+5
+version: 1.0.5+7
 
 environment:
-  sdk: '>=3.2.0 <4.0.0'
+  sdk: '>=3.7.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
   sing_box: ^1.1.1
   http: ^1.2.0
+  crypto: ^3.0.6
   shared_preferences: ^2.2.2
   device_info_plus: ^10.1.0
   uuid: ^4.4.0

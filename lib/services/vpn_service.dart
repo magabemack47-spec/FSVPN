@@ -1,10 +1,10 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'dart:io';
-
-import 'package:apk_sideload/install_apk.dart';
 import 'package:flutter/foundation.dart';
+import 'package:apk_sideload/install_apk.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -38,6 +38,7 @@ class VpnService {
   static const String adminWhatsApp = 'https://wa.me/27622686991';
   static const String adminTelegram = 'https://t.me/FourSeven4d7';
   static const Duration requestTimeout = Duration(seconds: 20);
+  static const String _cachedProfileKey = 'fs_vpn_cached_profile_v1';
   static final http.Client _httpClient = http.Client();
   static Future<void>? _engineInitialization;
 
@@ -46,9 +47,11 @@ class VpnService {
   bool _listenersStarted = false;
 
   bool isConnected = false;
+  bool isTunnelConnected = false;
   bool isLinked = false;
   bool isPanelConnected = false;
   bool isConnecting = false;
+  bool isVerifying = false;
   bool isBlocked = false;
   bool isExpired = false;
 
@@ -94,9 +97,13 @@ class VpnService {
     _listenersStarted = true;
     _statusSubscription = _engine.watchConnectionStatus().listen((status) {
       if (_disposed) return;
-      isConnected = status == SingBoxConnectionStatus.connected;
-      isConnecting = status == SingBoxConnectionStatus.connecting || status == SingBoxConnectionStatus.disconnecting;
-      if (!isConnected) pingMs = 0;
+      isTunnelConnected = status == SingBoxConnectionStatus.connected;
+      if (!isTunnelConnected) {
+        isConnected = false;
+        pingMs = 0;
+      }
+      isConnecting = isVerifying || status == SingBoxConnectionStatus.connecting || status == SingBoxConnectionStatus.disconnecting;
+      if (status == SingBoxConnectionStatus.disconnected && !isConnecting) statusMessage = 'DISCONNECTED';
       addLog('VPN engine status: ${status.name}');
     }, onError: (Object error) { addLog('VPN status stream error: $error'); });
     _statsSubscription = _engine.watchConnectionStats().listen((stats) {
@@ -176,6 +183,77 @@ Future<void> dispose() async {
 Future<void> loadSavedLink() async {
   final prefs = await SharedPreferences.getInstance();
   autoConnect = prefs.getBool('fs_auto_connect') ?? false;
+
+  // Restore the last server-confirmed account snapshot so the app opens
+  // normally when the phone has no internet connection.
+  final cached = prefs.getString(_cachedProfileKey);
+  if (cached == null || cached.isEmpty) return;
+
+  try {
+    final decoded = jsonDecode(cached);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['status']?.toString().toLowerCase() != 'active') {
+      return;
+    }
+
+    final expiryValue = decoded['expires_at']?.toString() ?? '';
+    final expiry = DateTime.tryParse(expiryValue);
+    if (expiry != null && DateTime.now().isAfter(expiry)) {
+      _setExpired();
+      addLog('Saved account snapshot has reached its expiry date.');
+      return;
+    }
+
+    plugPin = (decoded['plug_pin'] ?? '').toString();
+    final rawPlugs = decoded['plugs'];
+    plugs = [];
+    if (rawPlugs is List) {
+      for (final item in rawPlugs) {
+        if (item is Map) {
+          plugs.add(PlugInfo.fromJson(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+
+    if (plugs.isNotEmpty) {
+      selectedPlugIndex = selectedPlugIndex.clamp(0, plugs.length - 1);
+      final plug = plugs[selectedPlugIndex];
+      linkedSubUrl = plug.subscriptionUrl.isNotEmpty
+          ? plug.subscriptionUrl
+          : (decoded['subscription_url'] ?? '').toString();
+      serverName = plug.plugName.isNotEmpty
+          ? plug.plugName
+          : (decoded['server_name'] ?? 'FS VPN Node').toString();
+      planName = plug.plugName.isNotEmpty
+          ? plug.plugName
+          : (decoded['plan_name'] ?? 'Active Plug').toString();
+      network = plug.network.isNotEmpty
+          ? plug.network
+          : (decoded['network'] ?? 'Unknown').toString();
+      hostNetwork = plug.hostNetwork.isNotEmpty
+          ? plug.hostNetwork
+          : (decoded['host_network'] ?? network).toString();
+    } else {
+      linkedSubUrl = (decoded['subscription_url'] ?? '').toString();
+      serverName = (decoded['server_name'] ?? 'FS VPN Node').toString();
+      planName = (decoded['plan_name'] ?? 'Active Plug').toString();
+      network = (decoded['network'] ?? 'Unknown').toString();
+      hostNetwork = (decoded['host_network'] ?? network).toString();
+    }
+
+    validUntil = (decoded['valid_until'] ?? '').toString();
+    daysLeft = (decoded['days_left'] ?? '').toString();
+    dataLimitGB = _toDouble(decoded['data_limit_gb']);
+    dataUsedGB = _toDouble(decoded['data_used_gb']);
+    isLinked = linkedSubUrl != null && linkedSubUrl!.isNotEmpty;
+    isBlocked = false;
+    isExpired = false;
+    isPanelConnected = false;
+    statusMessage = 'OFFLINE - SAVED ACCOUNT';
+    addLog('Restored the last saved account. Live status will refresh when online.');
+  } catch (error) {
+    addLog('Saved account snapshot could not be restored: $error');
+  }
 }
 Future<void> setAutoConnect(bool value) async {
   autoConnect = value;
@@ -186,6 +264,7 @@ Future<void> unlinkDevice() async {
   if (isConnected) await disconnect();
   final prefs = await SharedPreferences.getInstance();
   await prefs.remove('fs_vpn_saved_link');
+  await prefs.remove(_cachedProfileKey);
   linkedSubUrl = null; serverName = ''; planName = ''; network = ''; hostNetwork = '';
   validUntil = ''; daysLeft = ''; dataLimitGB = 0; dataUsedGB = 0;
   plugPin = ''; plugs = []; announcements = [];
@@ -272,8 +351,13 @@ void selectPlug(int index) {
 }
 Future<void> connect() async {
   if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) throw Exception('No active plug. Send your Device ID to your seller first.');
-  if (isConnecting || isConnected) return;
-  isConnecting = true; pingMs = 0;
+  if (isConnecting || isConnected || isTunnelConnected) return;
+  isConnecting = true;
+  isVerifying = false;
+  isConnected = false;
+  isTunnelConnected = false;
+  pingMs = 0;
+  statusMessage = 'CONNECTING...';
   addLog('Preparing VPN connection...');
   try {
     await _ensureEngineInitialized();
@@ -291,24 +375,34 @@ Future<void> connect() async {
     addLog('Requesting Android VPN permission...');
     final permissionGranted = await _engine.hasVpnPermission();
     if (!permissionGranted) { final granted = await _engine.requestVpnPermission(); if (!granted) throw Exception('VPN permission was denied.'); }
+    statusMessage = 'STARTING VPN TUNNEL...';
     addLog('Starting sing-box VPN tunnel...');
     await _engine.connect(engineConfiguration, requestPermission: true, waitUntilConnected: true);
+    isTunnelConnected = true;
     isConnected = true;
     if (serverName.isEmpty) serverName = _serverRemark(rawLink);
     pingMs = 0;
-    addLog('VPN tunnel connected: $serverName');
-    await measurePing();
+    statusMessage = 'VPN TUNNEL CONNECTED';
+    addLog('sing-box reported that the VPN tunnel connected. A separate ping test is optional and does not determine connection success.');
+    unawaited(measurePing());
   } catch (error) {
-    isConnected = false; pingMs = 0;
+    isConnected = false;
+    isTunnelConnected = false;
+    pingMs = 0;
+    statusMessage = 'CONNECTION FAILED';
     addLog('Connection failed: $error');
     rethrow;
-  } finally { isConnecting = false; }
+  } finally {
+    isVerifying = false;
+    isConnecting = false;
+  }
 }
 Future<void> disconnect() async {
   addLog('Stopping VPN tunnel...');
   try { await _ensureEngineInitialized(); await _engine.disconnect(); }
   catch (error) { addLog('VPN stop warning: $error'); }
-  isConnected = false; isConnecting = false; pingMs = 0;
+  isConnected = false; isTunnelConnected = false; isConnecting = false; isVerifying = false; pingMs = 0;
+  statusMessage = 'DISCONNECTED';
   addLog('VPN disconnected');
 }
 Future<void> refreshFromPanel() async {
@@ -318,8 +412,13 @@ Future<void> refreshFromPanel() async {
     final deviceId = await DeviceService.getDeviceId();
     final uri = Uri.parse('$panelApiUrl/api/client/profile').replace(queryParameters: {'device_id': deviceId});
     final response = await _httpClient.get(uri, headers: {'Accept': 'application/json'}).timeout(requestTimeout);
-    if (response.statusCode == 404) { _setInactive('NO ACTIVE PLUG'); return; }
-    if (response.statusCode != 200) { addLog('Panel returned HTTP ${response.statusCode}'); return; }
+    if (response.statusCode == 404) { final prefs = await SharedPreferences.getInstance(); await prefs.remove(_cachedProfileKey); _setInactive('NO ACTIVE PLUG'); return; }
+    if (response.statusCode != 200) {
+       isPanelConnected = false;
+       if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
+       addLog('Panel returned HTTP ${response.statusCode}; saved account remains available if present.');
+       return;
+     }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) { addLog('Invalid profile response from panel.'); return; }
     final data = decoded;
@@ -356,24 +455,34 @@ Future<void> refreshFromPanel() async {
       dataUsedGB = _toDouble(data['data_used_gb']);
       isLinked = linkedSubUrl != null && linkedSubUrl!.isNotEmpty;
       isBlocked = false; isExpired = false; statusMessage = '';
-      addLog('Account profile refreshed.');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_cachedProfileKey, jsonEncode(data));
+      addLog('Account profile refreshed and saved for offline app access.');
     } else if (status == 'blocked') {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedProfileKey);
       _setBlocked();
       if (isConnected) await disconnect();
     } else if (status == 'expired') {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedProfileKey);
       _setExpired();
       if (isConnected) await disconnect();
     } else {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedProfileKey);
       _setInactive('NO ACTIVE PLUG');
       if (isConnected) await disconnect();
     }
     await fetchAnnouncements();
   } on TimeoutException {
     isPanelConnected = false;
-    addLog('Panel connection timed out.');
+    if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
+    addLog('Panel connection timed out. Saved account remains available offline.');
   } catch (error) {
     isPanelConnected = false;
-    addLog('Profile refresh failed: $error');
+    if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
+    addLog('Profile refresh failed; saved account remains available: $error');
   }
   finally { _refreshing = false; }
 }  double _toDouble(dynamic value) { if (value is num) return value.toDouble(); return double.tryParse(value?.toString() ?? '') ?? 0; }
@@ -423,85 +532,154 @@ Future<void> refreshFromPanel() async {
       return response.statusCode == 200;
     } catch (error) { addLog('Message could not be sent: $error'); return false; }
   }
+  Future<Map<String, dynamic>> redeemTrialCode(String code) async {
+    final deviceId = await DeviceService.getDeviceId();
+    final response = await _httpClient.post(
+      Uri.parse('$panelApiUrl/api/client/redeem-trial'),
+      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode({'device_id': deviceId, 'code': code.trim().toUpperCase()}),
+    ).timeout(requestTimeout);
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw Exception('The panel returned an invalid response.');
+    }
+    if (response.statusCode != 200 || decoded['ok'] != true) {
+      throw Exception((decoded['error'] ?? 'Trial code redemption failed.').toString());
+    }
+    await refreshFromPanel();
+    return decoded;
+  }
+
   Future<Map<String, dynamic>?> checkForUpdate() async {
     try {
       final info = await PackageInfo.fromPlatform();
       final installedBuild = int.tryParse(info.buildNumber) ?? 0;
       addLog('Installed version: ${info.version} (build ${info.buildNumber})');
-      final manifestUri = Uri.parse('https://raw.githubusercontent.com/magabemack47-spec/FSVPN/main/update.json')
-          .replace(queryParameters: {'cache_bust': DateTime.now().millisecondsSinceEpoch.toString()});
-      final response = await _httpClient.get(manifestUri,
-        headers: {'Accept': 'application/json', 'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}).timeout(requestTimeout);
-      if (response.statusCode != 200) { addLog('Update manifest returned HTTP ${response.statusCode}.'); return null; }
+      final manifestUri = Uri.parse(
+        'https://raw.githubusercontent.com/magabemack47-spec/FSVPN/main/update.json',
+      ).replace(queryParameters: {
+        'cache_bust': DateTime.now().millisecondsSinceEpoch.toString(),
+      });
+      final response = await _httpClient.get(manifestUri, headers: {
+        'Accept': 'application/json',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+      }).timeout(requestTimeout);
+      if (response.statusCode != 200) {
+        addLog('Update manifest returned HTTP ${response.statusCode}.');
+        return null;
+      }
       final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) { addLog('Update manifest format is invalid.'); return null; }
+      if (decoded is! Map<String, dynamic>) {
+        addLog('Update manifest format is invalid.');
+        return null;
+      }
       final latestBuild = int.tryParse(decoded['latest_build']?.toString() ?? '') ?? 0;
       final minimumBuild = int.tryParse(decoded['minimum_supported_build']?.toString() ?? '') ?? 0;
       final apkUrl = (decoded['apk_url'] ?? '').toString();
       final releasePage = (decoded['release_page'] ?? '').toString();
+      final checksum = (decoded['sha256'] ?? '').toString().toLowerCase();
       final apkUri = Uri.tryParse(apkUrl);
       final releaseUri = Uri.tryParse(releasePage);
-      if (latestBuild <= 0 || minimumBuild < 0 || minimumBuild > latestBuild || apkUri == null || apkUri.scheme != 'https' || releaseUri == null || releaseUri.scheme != 'https') {
-        addLog('Update manifest contains invalid release information.'); return null;
+      if (latestBuild <= 0 ||
+          minimumBuild < 0 ||
+          minimumBuild > latestBuild ||
+          apkUri == null ||
+          apkUri.scheme != 'https' ||
+          apkUri.host.toLowerCase() != 'github.com' ||
+          !apkUri.path.contains('/releases/download/') ||
+          releaseUri == null ||
+          releaseUri.scheme != 'https' ||
+          !RegExp(r'^[a-f0-9]{64}$').hasMatch(checksum)) {
+        addLog('Update manifest contains invalid release information.');
+        return null;
       }
-      if (latestBuild <= installedBuild) { addLog('FS VPN is up to date.'); return null; }
+      if (latestBuild <= installedBuild) {
+        addLog('FS VPN is up to date.');
+        return null;
+      }
       addLog('A new FS VPN version is available.');
       return {
         'app_name': (decoded['app_name'] ?? 'FS VPN').toString(),
         'latest_version': (decoded['latest_version'] ?? '').toString(),
         'latest_build': latestBuild,
         'minimum_supported_build': minimumBuild,
-        'apk_url': apkUrl, 'release_page': releasePage,
+        'apk_url': apkUrl,
+        'release_page': releasePage,
         'release_notes': (decoded['release_notes'] ?? '').toString(),
+        'sha256': checksum,
         'update_required': installedBuild < minimumBuild,
       };
-    } catch (error) { addLog('Update check unavailable: $error'); return null; }
-  }
-  Future<void> openUpdateUrl(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-      throw Exception('Invalid update URL. HTTPS is required.');
+    } catch (error) {
+      addLog('Update check unavailable: $error');
+      return null;
     }
+  }
+
+  Future<void> openUpdateUrl(
+    String url, {
+    required String expectedSha256,
+    required void Function(int received, int total) onProgress,
+  }) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.toLowerCase() != 'github.com' ||
+        !uri.path.contains('/releases/download/') ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha256.toLowerCase())) {
+      throw Exception('Invalid update URL or checksum.');
+    }
+
     addLog('Downloading FS VPN update...');
     final client = http.Client();
     final directory = await getTemporaryDirectory();
     final apkFile = File('${directory.path}/fs_vpn_update.apk');
     try {
+      if (await apkFile.exists()) await apkFile.delete();
       final request = http.Request('GET', uri)
         ..headers.addAll({
           'Accept': 'application/vnd.android.package-archive, */*',
-          'User-Agent': 'FS-VPN-Android'
+          'User-Agent': 'FS-VPN-Android',
         });
-      final streamed = await client.send(request).timeout(const Duration(minutes: 5));
-      if (streamed.statusCode != 200) throw Exception('APK download failed. HTTP ${streamed.statusCode}');
-      final expected = streamed.contentLength ?? -1;
+      final streamed = await client.send(request).timeout(const Duration(minutes: 8));
+      if (streamed.statusCode != 200) {
+        throw Exception('APK download failed. HTTP ${streamed.statusCode}.');
+      }
+      final expectedLength = streamed.contentLength ?? -1;
       var received = 0;
       final sink = apkFile.openWrite();
       try {
-        await for (final chunk in streamed.stream.timeout(const Duration(minutes: 2))) {
+        await for (final chunk in streamed.stream.timeout(const Duration(minutes: 3))) {
           sink.add(chunk);
           received += chunk.length;
+          onProgress(received, expectedLength);
         }
         await sink.flush();
-      } finally { await sink.close(); }
-      if (received < 4 || (expected > 0 && received != expected)) {
-        await apkFile.delete().catchError((_) => apkFile);
-        throw Exception('APK download was incomplete. Received $received of $expected bytes.');
+      } finally {
+        await sink.close();
+      }
+      if (received < 4 || (expectedLength > 0 && received != expectedLength)) {
+        throw Exception('APK download incomplete.');
       }
       final file = await apkFile.open();
       final header = await file.read(4);
       await file.close();
       if (header.length < 4 || header[0] != 0x50 || header[1] != 0x4B) {
-        await apkFile.delete().catchError((_) => apkFile);
-        throw Exception('The downloaded file is not a valid APK archive.');
+        throw Exception('Downloaded file is not a valid APK archive.');
       }
-      addLog('APK downloaded successfully ($received bytes).');
-      addLog('Opening Android installation screen...');
+      final digest = await sha256.bind(apkFile.openRead()).first;
+      if (digest.toString().toLowerCase() != expectedSha256.toLowerCase()) {
+        throw Exception('APK checksum verification failed.');
+      }
+      addLog('APK downloaded and checksum verified.');
       await InstallApk().installApk(apkFile.path);
-      addLog('Android installer opened. Approve the update to continue.');
+      addLog('Android installation confirmation opened.');
     } catch (error) {
       addLog('Update download/install failed: $error');
+      if (await apkFile.exists()) await apkFile.delete();
       rethrow;
-    } finally { client.close(); }
+    } finally {
+      client.close();
+    }
   }
 }
