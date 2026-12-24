@@ -154,7 +154,7 @@ function parseSupportedSubscription(raw) {
     }
   } catch {}
   if (!links.length) {
-    const lines = body.split(/\\r?\\n/).map(line => line.trim())
+    const lines = body.split(/\r?\n/).map(line => line.trim())
       .filter(line => line && !line.startsWith('#'));
     for (const line of lines) {
       let u;
@@ -181,7 +181,7 @@ async function validatePlugSubscription(value) {
   if (!input) throw new Error('Paste a subscription URL or supported configuration before saving this plug.');
   let body = input;
   let sourceUrl = null;
-  if (/^https?:\\/\\//i.test(input)) {
+  if (/^https?:\/\//i.test(input)) {
     sourceUrl = new URL(input);
     if (sourceUrl.username || sourceUrl.password) throw new Error('Do not put credentials in the subscription URL.');
     if (sourceUrl.protocol !== 'https:') throw new Error('Subscription URLs must use HTTPS.');
