@@ -222,9 +222,7 @@ Future<void> loadSavedLink() async {
     if (plugs.isNotEmpty) {
       selectedPlugIndex = selectedPlugIndex.clamp(0, plugs.length - 1);
       final plug = plugs[selectedPlugIndex];
-      linkedSubUrl = plug.subscriptionUrl.isNotEmpty
-          ? plug.subscriptionUrl
-          : (decoded['subscription_url'] ?? '').toString();
+      linkedSubUrl = plug.subscriptionUrl;
       serverName = plug.plugName.isNotEmpty
           ? plug.plugName
           : (decoded['server_name'] ?? 'FS VPN Node').toString();
@@ -343,7 +341,8 @@ List<String> _parseConfigurationLinks(String body) {
     if (value.isEmpty || value.startsWith('#')) continue;
     final uri = Uri.tryParse(value);
     if (uri == null) continue;
-    const supportedSchemes = ['vless','vmess','trojan','ss','socks','socks4','socks5','socks5h','http','https','hysteria','hysteria2','hy2','tuic','anytls','wireguard','wg','tt'];
+    // Keep app imports identical to the protocols accepted by the panel.
+    const supportedSchemes = ['vless','vmess','trojan','ss','socks','socks5','http'];
     if (supportedSchemes.contains(uri.scheme.toLowerCase())) links.add(value);
   }
   return links;
@@ -681,7 +680,16 @@ Future<void> refreshFromPanel() async {
         final idx = selectedPlugIndex.clamp(0, plugs.length - 1);
         selectedPlugIndex = idx;
         final p = plugs[idx];
-        linkedSubUrl = p.subscriptionUrl.isNotEmpty ? p.subscriptionUrl : (data['subscription_url']?.toString() ?? '');
+        // A selected plug must use only its own subscription. Never fall back
+        // to a different plug or legacy account-level URL.
+        linkedSubUrl = p.subscriptionUrl;
+        if (linkedSubUrl!.isEmpty) {
+          serverProfiles = [];
+          selectedServerId = null;
+          serverLatencyMs.clear();
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('fs_vpn_selected_server');
+        }
         serverName = p.plugName.isNotEmpty ? p.plugName : (data['server_name'] ?? 'FS VPN Node').toString();
         planName = p.plugName.isNotEmpty ? p.plugName : (data['plan_name'] ?? 'Active Plug').toString();
         network = p.network.isNotEmpty ? p.network : (data['network'] ?? 'Unknown').toString();
