@@ -657,7 +657,11 @@ Future<void> disconnect() async {
   addLog('VPN disconnected');
 }
 Future<void> refreshFromPanel() async {
-  if (_refreshing) return;
+  // Serialize concurrent refreshes. Returning early here could let connect()
+  // continue using an old isPanelConnected value instead of a fresh check.
+  while (_refreshing) {
+    await Future.delayed(const Duration(milliseconds: 100));
+  }
   _refreshing = true;
   // Preserve the selected plug by its stable database ID. The panel may
   // reorder plugs (for example, putting the assigned plug first), so keeping
