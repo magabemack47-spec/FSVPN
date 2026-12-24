@@ -688,7 +688,12 @@ Future<void> refreshFromPanel() async {
           'up_mb': uploadMB
         })
       ).timeout(requestTimeout);
-      if (response.statusCode != 200) addLog('Heartbeat rejected by panel: HTTP ${response.statusCode}');
+      if (response.statusCode == 403) {
+        addLog('Panel rejected heartbeat; checking subscription status immediately.');
+        await refreshFromPanel();
+      } else if (response.statusCode != 200) {
+        addLog('Heartbeat rejected by panel: HTTP ${response.statusCode}');
+      }
     } catch (error) { addLog('Heartbeat unavailable: $error'); }
   }
   Future<bool> sendClientMessage(String message) async {
