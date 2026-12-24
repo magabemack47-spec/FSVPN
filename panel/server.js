@@ -111,9 +111,7 @@ function generatePin() { return String(Math.floor(1000 + Math.random() * 9000));
 function tcpPing(host, port = 443, timeoutMs = 3000) {
   return new Promise(resolve => {
     const started = Date.now();
-    const socket = port === 443
-      ? tls.connect({ host, port, servername: host, rejectUnauthorized: false })
-      : net.connect({ host, port });
+    const socket = net.connect({ host, port });
     const done = ok => { try { socket.destroy(); } catch {} resolve(ok ? Date.now() - started : null); };
     socket.setTimeout(timeoutMs);
     socket.once(port === 443 ? 'secureConnect' : 'connect', () => done(true));
@@ -610,6 +608,8 @@ app.delete('/api/admin/clients/:id', admin, async (req, res) => {
 app.get('/api/admin/dashboard', admin, async (req, res) => {
   const clients = await run('SELECT COUNT(*) AS total FROM clients');
   const activeClients = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ?`, [new Date().toISOString()]);
+  const onlineClients = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ? AND last_seen >= datetime('now','-5 minutes')`, [new Date().toISOString()]);
+  const expiringSoon = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ? AND expires_at <= ?`, [new Date().toISOString(), new Date(Date.now() + 3 * 86400000).toISOString()]);
   const resellers = await run('SELECT COUNT(*) AS total FROM resellers');
   const plugs = await run('SELECT COUNT(*) AS total FROM plugs');
   const servers = await run('SELECT COUNT(*) AS total FROM servers');
@@ -622,7 +622,8 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     clients: Number(clients.rows[0].total),
     activeClients: Number(activeClients.rows[0].total),
     devices: Number(clients.rows[0].total),
-    online: Number(activeClients.rows[0].total),
+    online: Number(onlineClients.rows[0].total),
+    expiring_soon: Number(expiringSoon.rows[0].total),
     resellers: Number(resellers.rows[0].total),
     plugs: Number(plugs.rows[0].total),
     servers: Number(servers.rows[0].total),
@@ -830,8 +831,22 @@ app.post('/api/client/heartbeat', async (req, res) => {
   const deltaDown = downMB >= previousDown ? downMB - previousDown : downMB;
   const deltaUp = upMB >= previousUp ? upMB - previousUp : upMB;
   const usedGB = (deltaDown + deltaUp) / 1024;
-  await run(`UPDATE clients SET data_used_gb=data_used_gb+?, last_down_mb=?, last_up_mb=?, last_seen=CURRENT_TIMESTAMP WHERE id=?`, [usedGB, downMB, upMB, client.id]);
-  res.json({ ok: true, added_gb: usedGB });
+  const newTotal = Number(client.data_used_gb || 0) + usedGB;
+  const limit = Number(client.data_limit_gb || 0);
+  const limitReached = limit > 0 && newTotal >= limit;
+  await run(
+    `UPDATE clients
+     SET data_used_gb=data_used_gb+?, last_down_mb=?, last_up_mb=?,
+         last_seen=CURRENT_TIMESTAMP,
+         status=CASE WHEN ?=1 THEN 'expired' ELSE status END
+     WHERE id=?`,
+    [usedGB, downMB, upMB, limitReached ? 1 : 0, client.id]
+  );
+  if (limitReached) {
+    await logAction(client.reseller_id, deviceId, client.plan_name || '', 'data_limit_reached');
+    return res.status(403).json({ error: 'Data limit reached', status: 'expired' });
+  }
+  res.json({ ok: true, added_gb: usedGB, data_used_gb: newTotal });
 });
 
 app.post('/api/client/message', async (req, res) => {
