@@ -53,6 +53,11 @@ async function initDb() {
     if (!message.includes('duplicate column')) throw e;
   }
 
+  // Older databases may have a servers table without the config column.
+  // Add it in place so existing server records are preserved.
+  try { await run("ALTER TABLE servers ADD COLUMN config TEXT DEFAULT ''"); }
+  catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
+
   try { await run("ALTER TABLE plugs ADD COLUMN config TEXT DEFAULT ''"); }
   catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
   try { await run("ALTER TABLE clients ADD COLUMN plug_pin TEXT DEFAULT ''"); }
