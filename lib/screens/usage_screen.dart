@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../services/vpn_service.dart';
 
-class UsageScreen extends StatelessWidget {
+class UsageScreen extends StatefulWidget {
   final VpnService vpnService;
 
   const UsageScreen({
@@ -12,7 +12,42 @@ class UsageScreen extends StatelessWidget {
   });
 
   @override
+  State<UsageScreen> createState() => _UsageScreenState();
+}
+
+class _UsageScreenState extends State<UsageScreen> {
+  final TextEditingController _trialCodeController = TextEditingController();
+  bool _redeemingTrial = false;
+
+  @override
+  void dispose() {
+    _trialCodeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _redeemTrial() async {
+    if (_redeemingTrial) return;
+    setState(() => _redeemingTrial = true);
+    try {
+      await widget.vpnService.redeemTrialCode(_trialCodeController.text);
+      _trialCodeController.clear();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Trial activated successfully.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+      );
+    } finally {
+      if (mounted) setState(() => _redeemingTrial = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final vpnService = widget.vpnService;
     if (!vpnService.isLinked) {
       final blocked = vpnService.isBlocked;
       final expired = vpnService.isExpired;
@@ -61,6 +96,34 @@ class UsageScreen extends StatelessWidget {
                   height: 1.5,
                 ),
               ),
+              if (!blocked && !expired) ...[
+                const SizedBox(height: 22),
+                TextField(
+                  controller: _trialCodeController,
+                  textCapitalization: TextCapitalization.characters,
+                  maxLength: 12,
+                  decoration: const InputDecoration(
+                    labelText: 'Trial code',
+                    hintText: 'Enter your 12-character code',
+                    border: OutlineInputBorder(),
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _redeemingTrial ? null : _redeemTrial,
+                    child: _redeemingTrial
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('REDEEM TRIAL CODE'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
