@@ -567,6 +567,7 @@ Future<void> refreshSubscription() async {
   if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
     throw Exception('No active subscription is linked to this device.');
   }
+  final reconnectAfterRefresh = isConnected || isTunnelConnected;
   await _ensureEngineInitialized();
   addLog('Refreshing subscription profiles...');
   final body = await _fetchSubscription(linkedSubUrl!);
@@ -588,17 +589,11 @@ Future<void> refreshSubscription() async {
     selectedServerId = serverProfiles.first.id;
     await _engine.setActiveServerConfig(selectedServerId);
   }
-  if (isConnected || isTunnelConnected) {
-    await _engine.connectToServers(
-      serverProfiles,
-      selectedId: selectedServerId,
-      requestPermission: true,
-      waitUntilConnected: true,
-    );
-    isConnected = true;
-    isTunnelConnected = true;
-    pingMs = 0;
-    unawaited(measurePing());
+  if (reconnectAfterRefresh) {
+    // Reuse the normal verified connection path. Starting the engine again
+    // must not silently mark the refreshed subscription as CONNECTED.
+    await disconnect();
+    await connect();
   }
   addLog('Subscription refreshed: ${serverProfiles.length} supported profiles imported.');
 }
