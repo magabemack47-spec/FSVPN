@@ -144,16 +144,33 @@ function parseSupportedSubscription(raw) {
   const body = decodeSubscriptionText(raw);
   if (!body) throw new Error('Subscription is empty.');
   let links = [];
-  try {
-    const parsed = JSON.parse(body);
+  const trimmed = body.trim();
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    let parsed;
+    try { parsed = JSON.parse(trimmed); }
+    catch { throw new Error('Subscription JSON is malformed.'); }
     const outbounds = Array.isArray(parsed) ? parsed : parsed.outbounds;
-    if (Array.isArray(outbounds)) {
-      links = outbounds
-        .filter(item => item && allowedJsonOutbounds.has(String(item.type || '').toLowerCase()))
-        .map(item => ({ type: String(item.type).toLowerCase(), server: String(item.server || ''), port: Number(item.server_port || item.port || 0) }));
+    if (!Array.isArray(outbounds) || outbounds.length === 0) {
+      throw new Error('Subscription JSON must contain a non-empty outbounds list.');
     }
-  } catch {}
-  if (!links.length) {
+    const nonProxyTypes = new Set(['direct', 'block', 'dns', 'selector', 'urltest', 'wireguard']);
+    for (const item of outbounds) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new Error('Subscription JSON contains an invalid outbound.');
+      }
+      const type = String(item.type || '').toLowerCase();
+      if (nonProxyTypes.has(type)) continue;
+      if (!allowedJsonOutbounds.has(type)) {
+        throw new Error('Unsupported protocol "' + (type || 'unknown') + '". Remove unsupported outbounds before saving this plug.');
+      }
+      links.push({
+        type,
+        server: String(item.server || ''),
+        port: Number(item.server_port || item.port || 0)
+      });
+    }
+  } else {
     const lines = body.split(/\r?\n/).map(line => line.trim())
       .filter(line => line && !line.startsWith('#'));
     for (const line of lines) {
@@ -164,10 +181,11 @@ function parseSupportedSubscription(raw) {
       if (!allowedProxySchemes.has(scheme)) {
         throw new Error('Unsupported protocol "' + scheme + '". Only VLESS, VMess, Trojan, Shadowsocks, SOCKS and HTTP are accepted.');
       }
-      links.push({ type: scheme, server: u.hostname, port: Number(u.port) || (scheme === 'https' ? 443 : scheme === 'http' ? 80 : 0) });
+      links.push({ type: scheme, server: u.hostname, port: Number(u.port) || (scheme === 'http' ? 80 : 0) });
     }
   }
-  if (!links.length) throw new Error('Unsupported subscription. Use VLESS, VMess, Trojan, Shadowsocks, SOCKS or HTTP profiles only.');
+
+  if (!links.length) throw new Error('Subscription contains no supported proxy profiles.');
   for (const item of links) {
     if (!item.server || !Number.isInteger(item.port) || item.port < 1 || item.port > 65535) {
       throw new Error('Subscription contains an invalid server address or port.');
@@ -898,7 +916,9 @@ app.get('/api/client/profile', async (req, res) => {
 
   return res.json({
     status: 'active', ...commonProfile,
-    subscription_url: client.plug_config || '',
+    // Only expose the assigned subscription when that exact plug is active.
+    // An inactive/missing assigned plug must never fall back to its old config.
+    subscription_url: (plugRows.find(p => Number(p.id) === Number(client.plug_id))?.config || ''),
     server_name: client.plan_name || 'FS VPN Node',
     plan_name: client.plan_name || '',
     valid_until: expiresAt ? expiresAt.toISOString().slice(0, 10) : null
