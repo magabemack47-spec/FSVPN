@@ -625,7 +625,12 @@ Future<void> refreshSubscription() async {
     await prefs.remove('fs_vpn_selected_server');
     final config = await _engine.buildConfig(body);
     await _engine.checkConfig(config);
-    addLog('Subscription configuration validated. The engine will load it on next connection.');
+    addLog('Subscription configuration passed sing-box validation.');
+    if (reconnectAfterRefresh) {
+      // Raw JSON/config subscriptions also use the verified reconnect path.
+      await disconnect();
+      await connect();
+    }
     return;
   }
   serverProfiles = imported;
