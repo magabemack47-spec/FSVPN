@@ -842,7 +842,7 @@ Future<void> refreshFromPanel() async {
           'User-Agent': 'FS-VPN-Android',
         });
       final streamed = await client.send(request).timeout(const Duration(minutes: 8));
-      final finalUri = streamed.request.url;
+      final finalUri = streamed.request?.url ?? uri;
       const allowedDownloadHosts = {
         'github.com',
         'release-assets.githubusercontent.com',
