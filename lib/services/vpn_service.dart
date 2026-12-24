@@ -331,7 +331,7 @@ List<String> _parseConfigurationLinks(String body) {
     if (value.isEmpty || value.startsWith('#')) continue;
     final uri = Uri.tryParse(value);
     if (uri == null) continue;
-    const supportedSchemes = ['vless','vmess','trojan','ss','socks','socks5','http'];
+    const supportedSchemes = ['vless','vmess','trojan','ss','socks','socks4','socks5','socks5h','http','https','hysteria','hysteria2','hy2','tuic','anytls','wireguard','wg','tt'];
     if (supportedSchemes.contains(uri.scheme.toLowerCase())) links.add(value);
   }
   return links;
@@ -369,7 +369,13 @@ Future<void> loadServerProfiles() async {
 
 Future<void> selectServerProfile(String id) async {
   await _ensureEngineInitialized();
-  final server = serverProfiles.where((item) => item.id == id).firstOrNull;
+  SingBoxServerConfig? server;
+  for (final item in serverProfiles) {
+    if (item.id == id) {
+      server = item;
+      break;
+    }
+  }
   if (server == null) throw Exception('Selected server profile is no longer available. Refresh the subscription.');
   selectedServerId = id;
   final prefs = await SharedPreferences.getInstance();
@@ -517,6 +523,49 @@ Future<void> connect() async {
     isConnecting = false;
   }
 }
+Future<void> reconnect() async {
+  if (!isLinked || isBlocked || isExpired) {
+    throw Exception('An active subscription is required before reconnecting.');
+  }
+  if (isConnecting) return;
+  addLog('Manual reconnect requested.');
+  await disconnect();
+  await Future<void>.delayed(const Duration(milliseconds: 700));
+  await refreshFromPanel();
+  if (!isLinked || isBlocked || isExpired) {
+    throw Exception('The account is no longer active. Refresh your subscription with the panel administrator.');
+  }
+  await connect();
+}
+
+Future<void> refreshSubscription() async {
+  if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
+    throw Exception('No active subscription is linked to this device.');
+  }
+  await _ensureEngineInitialized();
+  addLog('Refreshing subscription profiles...');
+  final body = await _fetchSubscription(linkedSubUrl!);
+  final imported = await _engine.importServerConfigs(body);
+  if (imported.isEmpty) {
+    final config = await _engine.buildConfig(body);
+    await _engine.checkConfig(config);
+    addLog('Subscription configuration validated. The engine will load it on next connection.');
+    return;
+  }
+  serverProfiles = imported;
+  if (selectedServerId != null &&
+      !serverProfiles.any((server) => server.id == selectedServerId)) {
+    selectedServerId = null;
+  }
+  if (selectedServerId != null) {
+    await _engine.setActiveServerConfig(selectedServerId);
+  } else {
+    selectedServerId = serverProfiles.first.id;
+    await _engine.setActiveServerConfig(selectedServerId);
+  }
+  addLog('Subscription refreshed: ${serverProfiles.length} supported profiles imported.');
+}
+
 Future<void> disconnect() async {
   addLog('Stopping VPN tunnel...');
   try { await _ensureEngineInitialized(); await _engine.disconnect(); }
@@ -710,7 +759,112 @@ Future<void> refreshFromPanel() async {
           !apkUri.path.contains('/releases/download/') ||
           releaseUri == null ||
           releaseUri.scheme != 'https' ||
-          !RegExp(r'^[a-f0-9]{64}$').hasMatch(checksum)) {
+          releaseUri.host.toLowerCase() != 'github.com' ||
+          !releaseUri.path.contains('/releases/') ||
+          !RegExp(r'^[a-f0-9]{64} {
+        addLog('Update manifest contains invalid release information.');
+        return null;
+      }
+      if (latestBuild <= installedBuild) {
+        addLog('FS VPN is up to date.');
+        return null;
+      }
+      addLog('A new FS VPN version is available.');
+      return {
+        'app_name': (decoded['app_name'] ?? 'FS VPN').toString(),
+        'latest_version': (decoded['latest_version'] ?? '').toString(),
+        'latest_build': latestBuild,
+        'minimum_supported_build': minimumBuild,
+        'apk_url': apkUrl,
+        'release_page': releasePage,
+        'release_notes': (decoded['release_notes'] ?? '').toString(),
+        'sha256': checksum,
+        'update_required': installedBuild < minimumBuild,
+      };
+    } catch (error) {
+      addLog('Update check unavailable: $error');
+      return null;
+    }
+  }
+
+  Future<void> openUpdateUrl(
+    String url, {
+    required String expectedSha256,
+    required void Function(int received, int total) onProgress,
+  }) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.toLowerCase() != 'github.com' ||
+        !uri.path.contains('/releases/download/') ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha256.toLowerCase())) {
+      throw Exception('Invalid update URL or checksum.');
+    }
+
+    addLog('Downloading FS VPN update...');
+    final client = http.Client();
+    final directory = await getTemporaryDirectory();
+    final apkFile = File('${directory.path}/fs_vpn_update.apk');
+    try {
+      if (await apkFile.exists()) await apkFile.delete();
+      final request = http.Request('GET', uri)
+        ..headers.addAll({
+          'Accept': 'application/vnd.android.package-archive, */*',
+          'User-Agent': 'FS-VPN-Android',
+        });
+      final streamed = await client.send(request).timeout(const Duration(minutes: 8));
+      final finalUri = streamed.request.url;
+      const allowedDownloadHosts = {
+        'github.com',
+        'release-assets.githubusercontent.com',
+        'objects.githubusercontent.com',
+      };
+      if (finalUri.scheme != 'https' ||
+          !allowedDownloadHosts.contains(finalUri.host.toLowerCase())) {
+        throw Exception('Update download redirected to an untrusted host.');
+      }
+      if (streamed.statusCode != 200) {
+        throw Exception('APK download failed. HTTP ${streamed.statusCode}.');
+      }
+      final expectedLength = streamed.contentLength ?? -1;
+      var received = 0;
+      final sink = apkFile.openWrite();
+      try {
+        await for (final chunk in streamed.stream.timeout(const Duration(minutes: 3))) {
+          sink.add(chunk);
+          received += chunk.length;
+          onProgress(received, expectedLength);
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+      if (received < 4 || (expectedLength > 0 && received != expectedLength)) {
+        throw Exception('APK download incomplete.');
+      }
+      final file = await apkFile.open();
+      final header = await file.read(4);
+      await file.close();
+      if (header.length < 4 || header[0] != 0x50 || header[1] != 0x4B) {
+        throw Exception('Downloaded file is not a valid APK archive.');
+      }
+      final digest = await sha256.bind(apkFile.openRead()).first;
+      if (digest.toString().toLowerCase() != expectedSha256.toLowerCase()) {
+        throw Exception('APK checksum verification failed.');
+      }
+      addLog('APK downloaded and checksum verified.');
+      await InstallApk().installApk(apkFile.path);
+      addLog('Android installation confirmation opened.');
+    } catch (error) {
+      addLog('Update download/install failed: $error');
+      if (await apkFile.exists()) await apkFile.delete();
+      rethrow;
+    } finally {
+      client.close();
+    }
+  }
+}
+).hasMatch(checksum)) {
         addLog('Update manifest contains invalid release information.');
         return null;
       }
