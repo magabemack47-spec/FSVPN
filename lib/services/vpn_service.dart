@@ -575,6 +575,18 @@ Future<void> refreshSubscription() async {
     selectedServerId = serverProfiles.first.id;
     await _engine.setActiveServerConfig(selectedServerId);
   }
+  if (isConnected || isTunnelConnected) {
+    await _engine.connectToServers(
+      serverProfiles,
+      selectedId: selectedServerId,
+      requestPermission: true,
+      waitUntilConnected: true,
+    );
+    isConnected = true;
+    isTunnelConnected = true;
+    pingMs = 0;
+    unawaited(measurePing());
+  }
   addLog('Subscription refreshed: ${serverProfiles.length} supported profiles imported.');
 }
 
