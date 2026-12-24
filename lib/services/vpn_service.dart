@@ -790,7 +790,7 @@ Future<void> refreshFromPanel() async {
           releaseUri.scheme != 'https' ||
           releaseUri.host.toLowerCase() != 'github.com' ||
           !releaseUri.path.contains('/releases/') ||
-          !RegExp(r'^[a-f0-9]{64}
+          !RegExp(r'^[a-f0-9]{64}$').hasMatch(checksum)) {
         addLog('Update manifest contains invalid release information.');
         return null;
       }
