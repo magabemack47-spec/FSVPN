@@ -517,13 +517,26 @@ Future<void> connect() async {
     } else {
       await _engine.connect(body, requestPermission: true, waitUntilConnected: true);
     }
+    // A started Android VPN interface is not proof that the remote VPS works.
+    // Verify traffic through the selected sing-box outbound before showing CONNECTED.
+    isVerifying = true;
+    statusMessage = 'VERIFYING SERVER...';
+    addLog('Android VPN interface started; verifying the selected server through the tunnel...');
+    final verification = await _engine
+        .pingCurrentServer()
+        .timeout(const Duration(seconds: 12));
+    if (!verification.success) {
+      throw Exception(
+        'The VPN interface started, but the selected server did not respond through the tunnel.',
+      );
+    }
     isTunnelConnected = true;
     isConnected = true;
-    pingMs = 0;
-    statusMessage = 'VPN TUNNEL CONNECTED';
-    addLog('sing-box reported that the VPN tunnel connected.');
-    unawaited(measurePing());
+    pingMs = verification.ping;
+    statusMessage = 'CONNECTED';
+    addLog('Server verified through the VPN tunnel (' + verification.ping.toString() + ' ms).');
   } catch (error) {
+    try { await _engine.disconnect(); } catch (_) {}
     isConnected = false;
     isTunnelConnected = false;
     pingMs = 0;
