@@ -780,7 +780,15 @@ app.get('/api/client/profile', async (req, res) => {
   const days = remainingDays(client.expires_at);
   const expiresAt = client.expires_at ? new Date(client.expires_at) : null;
 
+  // Put the client's currently active plug first. The Android app initially
+  // selects index 0, so database insertion order must not decide which
+  // network subscription is delivered after a renewal or plug assignment.
   const plugRows = await getClientPlugs(client.id);
+  plugRows.sort((a, b) => {
+    const aActive = Number(a.id) === Number(client.plug_id);
+    const bActive = Number(b.id) === Number(client.plug_id);
+    return Number(bActive) - Number(aActive) || Number(a.id) - Number(b.id);
+  });
   const plugs = plugRows.map(p => ({
     id: p.id, plug_name: p.name, network: p.network, host_network: p.host_network,
     subscription_url: p.config || '', pin: client.plug_pin || '',
