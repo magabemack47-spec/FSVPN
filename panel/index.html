@@ -306,7 +306,7 @@ input::placeholder{color:#7288a6}
   <!-- ADMIN PAGES -->
   <section class="section" id="page-dash">
    <div class="grid2" id="dashStats"></div>
-   <div class="card" style="margin-top:13px" id="dashServer"><div class="empty">Loading server overview…</div></div><div class="card"><div class="row-between"><div class="card-title">Live network monitor</div><button class="btn small secondary" id="pingRefresh">Refresh</button></div><div id="dashHealth" class="empty">Checking configured servers…</div><div class="item-meta">HTTP response time from the panel backend, refreshed every 30 seconds. This is not ICMP ping.</div></div>
+   <div class="card" style="margin-top:13px" id="dashServer"><div class="empty">Loading server overview…</div></div><div class="card"><div class="row-between"><div class="card-title">Live network monitor</div><button class="btn small secondary" id="pingRefresh">Refresh</button></div><div id="dashHealth" class="empty">Checking configured servers…</div><div class="item-meta">Server reachability is not probed by the panel backend. Check connection status from the authorised VPN client.</div></div>
    <div class="card"><div class="row-between"><div class="card-title">Quick actions</div></div><div class="grid2">
     <button class="btn secondary" data-go="users">＋ Plug a device</button><button class="btn secondary" data-go="servers">▣ Manage servers</button>
     <button class="btn secondary" data-go="resellers">＋ Create reseller</button><button class="btn secondary" data-go="announcements">♢ Send announcement</button>
@@ -318,7 +318,7 @@ input::placeholder{color:#7288a6}
     <input id="s_name" placeholder="Server name"><select id="s_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select>
     <input id="s_sub" placeholder="Subscription URL"><select id="s_status"><option value="up">Server Up</option><option value="down">Server Down</option></select>
     <button class="btn block" id="createServerBtn">Save server</button>
-   </div><div class="card"><div class="row-between"><div class="card-title">Live server ping</div><button class="btn small secondary" id="serverPingRefresh">Refresh</button></div><div id="serverHealth" class="empty">Checking servers…</div><div class="item-meta">Measured from the backend using each saved subscription URL. HTTP response time, not ICMP ping.</div></div><div class="card"><div class="card-title">Registered servers</div><div id="serverList" class="empty">Loading…</div></div>
+   </div><div class="card"><div class="row-between"><div class="card-title">Live server ping</div><button class="btn small secondary" id="serverPingRefresh">Refresh</button></div><div id="serverHealth" class="empty">Checking servers…</div><div class="item-meta">The panel does not probe configured server hosts. This list shows saved server status only, not live connectivity.</div></div><div class="card"><div class="card-title">Registered servers</div><div id="serverList" class="empty">Loading…</div></div>
   </section>
 
   <section class="section" id="page-resellers">
@@ -485,10 +485,9 @@ async function loadServerHealth(targetId){
   const list=arrayData(data,"servers");
   if(!list.length){empty(el,"No servers configured yet.");return;}
   el.innerHTML=list.map(s=>{
-   const online=String(s.status||"").toLowerCase()==="online";
-   const ping=s.latency_ms===null||s.latency_ms===undefined?"—":`${num(s.latency_ms)} ms`;
-   const label=online?"ONLINE":"OFFLINE";
-   return `<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><span class="status ${online?"up":"down"}">${label}</span></div><div class="item-meta">Response: <b>${esc(ping)}</b> · Checked: ${esc(data.checked_at||"now")}<br>${esc(s.message||"")}</div></div>`;
+   const state=String(s.status||"").toLowerCase();
+   const label=state==="up"?"CONFIGURED UP":(state==="down"?"CONFIGURED DOWN":"STATUS UNKNOWN");
+   return `<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><span class="status">${label}</span></div><div class="item-meta">Live reachability: <b>NOT CHECKED</b></div></div>`;
   }).join("");
  }catch(e){empty(el,e.message||"Unable to check server health.");}
 }
