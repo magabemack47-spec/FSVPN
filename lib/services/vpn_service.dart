@@ -394,12 +394,38 @@ Future<void> selectServerProfile(String id) async {
   await prefs.setString('fs_vpn_selected_server', id);
   if (isConnected || isTunnelConnected) {
     statusMessage = 'SWITCHING SERVER...';
-    await _engine.connectToServer(server, requestPermission: true, waitUntilConnected: true);
-    isConnected = true;
-    isTunnelConnected = true;
+    isConnecting = true;
+    isVerifying = false;
+    isConnected = false;
+    isTunnelConnected = false;
     pingMs = 0;
-    addLog('Switched to server profile: ${server.name}');
-    unawaited(measurePing());
+    try {
+      await _engine.connectToServer(server, requestPermission: true, waitUntilConnected: true);
+      isVerifying = true;
+      statusMessage = 'VERIFYING SERVER...';
+      final verification = await _engine
+          .pingCurrentServer()
+          .timeout(const Duration(seconds: 12));
+      if (!verification.success) {
+        throw Exception('The selected server did not respond through the VPN tunnel.');
+      }
+      isTunnelConnected = true;
+      isConnected = true;
+      pingMs = verification.ping;
+      statusMessage = 'CONNECTED';
+      addLog('Switched to verified server profile: ${server.name} (${verification.ping} ms).');
+    } catch (error) {
+      try { await _engine.disconnect(); } catch (_) {}
+      isConnected = false;
+      isTunnelConnected = false;
+      pingMs = 0;
+      statusMessage = 'CONNECTION FAILED';
+      addLog('Server switch failed verification: $error');
+      rethrow;
+    } finally {
+      isVerifying = false;
+      isConnecting = false;
+    }
   } else {
     await _engine.setActiveServerConfig(id);
     addLog('Selected server profile: ${server.name}');
@@ -434,13 +460,18 @@ void selectPlug(int index) {
   if (index >= 0 && index < plugs.length) {
     selectedPlugIndex = index;
     final plug = plugs[index];
-    if (plug.subscriptionUrl.isNotEmpty) {
-      linkedSubUrl = plug.subscriptionUrl;
-      serverName = plug.plugName;
-      planName = plug.plugName;
-      network = plug.network;
-      hostNetwork = plug.hostNetwork;
-      plugPin = plug.pin;
+    // Always replace the previous plug's URL, including when this plug
+    // has no subscription configured. Never fall back to another network's URL.
+    linkedSubUrl = plug.subscriptionUrl;
+    serverName = plug.plugName;
+    planName = plug.plugName;
+    network = plug.network;
+    hostNetwork = plug.hostNetwork;
+    plugPin = plug.pin;
+    if (linkedSubUrl!.isEmpty) {
+      addLog('Selected plug has no subscription URL configured in the panel.');
+      statusMessage = 'PLUG CONFIGURATION MISSING';
+    } else {
       addLog('Selected plug: ${plug.plugName}');
     }
   }
