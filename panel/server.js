@@ -125,14 +125,14 @@ function hostPortFromUrl(u) {
   } catch { return null; }
 }
 
-const allowedProxySchemes = new Set(['vless','vmess','trojan','ss','socks','socks5','http','https']);
+const allowedProxySchemes = new Set(['vless','vmess','trojan','ss','socks','socks5','http']);
 const allowedJsonOutbounds = new Set(['vless','vmess','trojan','shadowsocks','socks','http']);
 
 function decodeSubscriptionText(value) {
   const text = String(value || '').trim();
   if (!text) return '';
   if (text.includes('://') || text.startsWith('{') || text.startsWith('[')) return text;
-  const compact = text.replace(/\\s+/g, '');
+  const compact = text.replace(/\s+/g, '');
   if (!/^[A-Za-z0-9+/=_-]+$/.test(compact)) return text;
   try {
     const decoded = Buffer.from(compact.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8').trim();
