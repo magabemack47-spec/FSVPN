@@ -41,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
     await widget.vpnService.refreshFromPanel();
     if (widget.vpnService.autoConnect &&
+        widget.vpnService.isPanelConnected &&
         widget.vpnService.isLinked &&
         !widget.vpnService.isConnected) {
       try {
@@ -227,7 +228,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? "BLOCKED"
                       : showExpired
                           ? "RENEW UR PLUG"
-                          : (vpn.isLinked ? "ACTIVE" : (vpn.isPanelConnected ? "PANEL LINKED · CONFIG NEEDED" : "NOT LINKED")),
+                          : (vpn.isLinked ? (vpn.isPanelConnected ? "ACTIVE" : "ACTIVE · OFFLINE") : (vpn.isPanelConnected ? "PANEL LINKED · CONFIG NEEDED" : "NOT LINKED")),
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     color: statusColor,
