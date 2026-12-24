@@ -92,7 +92,14 @@ class VpnService {
   Future<void> _ensureEngineInitialized() async {
     if (!_engine.isInitialized) {
       _engineInitialization ??= _engine.initialize();
-      try { await _engineInitialization; } catch (_) { _engineInitialization = null; rethrow; }
+      try {
+        await _engine.initialize(const SingBoxOptions(
+          android: SingBoxAndroidOptions(
+            notificationTitle: 'FS VPN',
+            stopActionTitle: 'Disconnect',
+          ),
+        ));
+      } catch (_) { _engineInitialization = null; rethrow; }
     }
     _listenToEngine();
   }
@@ -546,6 +553,12 @@ Future<void> connect() async {
     if (!permissionGranted) {
       final granted = await _engine.requestVpnPermission();
       if (!granted) throw Exception('VPN permission was denied.');
+    }
+    if (Platform.isAndroid && !await _engine.hasNotificationPermission()) {
+      final notificationGranted = await _engine.requestNotificationPermission();
+      if (!notificationGranted) {
+        addLog('Notification permission was not granted. Android may hide the FS VPN notification from the notification drawer.');
+      }
     }
     statusMessage = 'STARTING VPN TUNNEL...';
     addLog('Starting sing-box VPN tunnel...');
