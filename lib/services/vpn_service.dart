@@ -679,7 +679,14 @@ Future<void> refreshFromPanel() async {
     final deviceId = await DeviceService.getDeviceId();
     final uri = Uri.parse('$panelApiUrl/api/client/profile').replace(queryParameters: {'device_id': deviceId});
     final response = await _httpClient.get(uri, headers: {'Accept': 'application/json'}).timeout(requestTimeout);
-    if (response.statusCode == 404) { final prefs = await SharedPreferences.getInstance(); await prefs.remove(_cachedProfileKey); _setInactive('NO ACTIVE PLUG'); return; }
+    if (response.statusCode == 404) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedProfileKey);
+      _setInactive('NO ACTIVE PLUG');
+      if (isConnected || isTunnelConnected) await disconnect();
+      addLog('Panel confirmed that this device has no active account; any existing tunnel was stopped.');
+      return;
+    }
     if (response.statusCode != 200) {
        isPanelConnected = false;
        if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
@@ -690,7 +697,8 @@ Future<void> refreshFromPanel() async {
     if (decoded is! Map<String, dynamic>) {
       isPanelConnected = false;
       if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
-      addLog('Invalid profile response from panel; refusing to use cached connection authorization.');
+      if (isConnected || isTunnelConnected) await disconnect();
+      addLog('Invalid profile response from panel; refusing cached authorization and stopping the existing tunnel.');
       return;
     }
     final data = decoded;
@@ -771,7 +779,23 @@ Future<void> refreshFromPanel() async {
   }
   finally { _refreshing = false; }
 }  double _toDouble(dynamic value) { if (value is num) return value.toDouble(); return double.tryParse(value?.toString() ?? '') ?? 0; }
-  void _setInactive(String message) { isLinked = false; isBlocked = false; isExpired = false; statusMessage = message; plugs = []; plugPin = ''; }
+  void _setInactive(String message) {
+    isLinked = false;
+    isBlocked = false;
+    isExpired = false;
+    isPanelConnected = true;
+    statusMessage = message;
+    linkedSubUrl = null;
+    plugs = [];
+    plugPin = '';
+    serverProfiles = [];
+    selectedServerId = null;
+    serverLatencyMs.clear();
+    serverName = '';
+    planName = '';
+    network = '';
+    hostNetwork = '';
+  }
   void _setBlocked() { isLinked = false; isBlocked = true; isExpired = false; statusMessage = 'BLOCKED'; }
   void _setExpired() { isLinked = false; isBlocked = false; isExpired = true; statusMessage = 'RENEW UR PLUG'; }
 
