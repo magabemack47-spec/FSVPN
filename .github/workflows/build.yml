@@ -277,6 +277,57 @@ jobs:
             split-apks/*.apk
           if-no-files-found: error
 
+      - name: Prepare signed update manifest
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+
+          pubspec = Path("pubspec.yaml").read_text(encoding="utf-8")
+          match = re.search(r"^version:\\s*([0-9]+\\.[0-9]+\\.[0-9]+)\\+([0-9]+)\\s*$", pubspec, re.M)
+          if not match:
+              raise SystemExit("Could not read version and build number from pubspec.yaml")
+
+          version, build = match.group(1), int(match.group(2))
+          tag = os.environ["GITHUB_REF_NAME"]
+          if tag != "v" + version:
+              raise SystemExit(f"Release tag {tag} does not match app version v{version}")
+
+          apk = Path("FS-VPN.apk")
+          if not apk.is_file() or apk.stat().st_size == 0:
+              raise SystemExit("Release APK is missing or empty")
+
+          checksum = hashlib.sha256(apk.read_bytes()).hexdigest()
+          try:
+              old = json.loads(subprocess.check_output(
+                  ["git", "show", "origin/main:update.json"], text=True
+              ))
+              minimum_build = int(old.get("minimum_supported_build", 0))
+          except Exception:
+              minimum_build = 0
+
+          manifest = {
+              "app_name": "FS VPN",
+              "latest_version": version,
+              "latest_build": build,
+              "minimum_supported_build": min(minimum_build, build),
+              "apk_url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/FS-VPN.apk",
+              "release_page": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases",
+              "sha256": checksum,
+              "release_notes": f"FS VPN {version} (build {build}). See the release page for details."
+          }
+          Path("/tmp/fs-vpn-update.json").write_text(
+              json.dumps(manifest, indent=2) + "\\n", encoding="utf-8"
+          )
+          print(f"Prepared update manifest for {version} build {build}")
+          print(f"APK SHA-256: {checksum}")
+          PY
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -287,3 +338,19 @@ jobs:
           files: |
             FS-VPN.apk
             split-apks/*.apk
+
+      - name: Publish update manifest to main
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git fetch origin main
+          git checkout -B update-manifest origin/main
+          cp /tmp/fs-vpn-update.json update.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update.json
+          if git diff --cached --quiet; then
+            echo "Update manifest is already current."
+          else
+            git commit -m "Publish FS VPN update manifest for ${GITHUB_REF_NAME}"
+            git push origin HEAD:main
+          fi
