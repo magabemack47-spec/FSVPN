@@ -45,18 +45,18 @@ async function initDb() {
   ];
   for (const sql of statements) await run(sql);
 
-  // Backward-compatible migration for databases created before server protocols were stored.
-  // Existing server rows are preserved and receive the default protocol.
-  try { await run("ALTER TABLE servers ADD COLUMN protocol TEXT DEFAULT 'VLESS'"); }
-  catch (e) {
-    const message = String(e.message || '').toLowerCase();
-    if (!message.includes('duplicate column')) throw e;
+  // Backward-compatible migrations for existing server tables.
+  // ALTER TABLE adds missing columns without deleting or replacing existing rows.
+  for (const [column, definition] of [
+    ['protocol', "TEXT DEFAULT 'VLESS'"],
+    ['config', "TEXT DEFAULT ''"]
+  ]) {
+    try { await run(`ALTER TABLE servers ADD COLUMN ${column} ${definition}`); }
+    catch (e) {
+      const message = String(e.message || '').toLowerCase();
+      if (!message.includes('duplicate column')) throw e;
+    }
   }
-
-  // Older databases may have a servers table without the config column.
-  // Add it in place so existing server records are preserved.
-  try { await run("ALTER TABLE servers ADD COLUMN config TEXT DEFAULT ''"); }
-  catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
 
   try { await run("ALTER TABLE plugs ADD COLUMN config TEXT DEFAULT ''"); }
   catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
