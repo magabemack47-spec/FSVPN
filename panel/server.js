@@ -125,6 +125,84 @@ function hostPortFromUrl(u) {
   } catch { return null; }
 }
 
+const allowedProxySchemes = new Set(['vless','vmess','trojan','ss','socks','socks5','http','https']);
+const allowedJsonOutbounds = new Set(['vless','vmess','trojan','shadowsocks','socks','http']);
+
+function decodeSubscriptionText(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  if (text.includes('://') || text.startsWith('{') || text.startsWith('[')) return text;
+  const compact = text.replace(/\\s+/g, '');
+  if (!/^[A-Za-z0-9+/=_-]+$/.test(compact)) return text;
+  try {
+    const decoded = Buffer.from(compact.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8').trim();
+    return decoded && (decoded.includes('://') || decoded.startsWith('{') || decoded.startsWith('[')) ? decoded : text;
+  } catch { return text; }
+}
+
+function parseSupportedSubscription(raw) {
+  const body = decodeSubscriptionText(raw);
+  if (!body) throw new Error('Subscription is empty.');
+  let links = [];
+  try {
+    const parsed = JSON.parse(body);
+    const outbounds = Array.isArray(parsed) ? parsed : parsed.outbounds;
+    if (Array.isArray(outbounds)) {
+      links = outbounds
+        .filter(item => item && allowedJsonOutbounds.has(String(item.type || '').toLowerCase()))
+        .map(item => ({ type: String(item.type).toLowerCase(), server: String(item.server || ''), port: Number(item.server_port || item.port || 0) }));
+    }
+  } catch {}
+  if (!links.length) {
+    links = body.split(/\\r?\\n/).map(line => line.trim())
+      .filter(line => line && !line.startsWith('#'))
+      .map(line => {
+        try {
+          const u = new URL(line);
+          const scheme = u.protocol.slice(0, -1).toLowerCase();
+          return allowedProxySchemes.has(scheme) ? { type: scheme, server: u.hostname, port: Number(u.port) || (scheme === 'https' ? 443 : scheme === 'http' ? 80 : 0) } : null;
+        } catch { return null; }
+      }).filter(Boolean);
+  }
+  if (!links.length) throw new Error('Unsupported subscription. Use VLESS, VMess, Trojan, Shadowsocks, SOCKS or HTTP profiles only.');
+  for (const item of links) {
+    if (!item.server || !Number.isInteger(item.port) || item.port < 1 || item.port > 65535) {
+      throw new Error('Subscription contains an invalid server address or port.');
+    }
+  }
+  return links;
+}
+
+async function validatePlugSubscription(value) {
+  const input = String(value || '').trim();
+  if (!input) throw new Error('Paste a subscription URL or supported configuration before saving this plug.');
+  let body = input;
+  let sourceUrl = null;
+  if (/^https?:\\/\\//i.test(input)) {
+    sourceUrl = new URL(input);
+    if (sourceUrl.username || sourceUrl.password) throw new Error('Do not put credentials in the subscription URL.');
+    if (sourceUrl.protocol !== 'https:') throw new Error('Subscription URLs must use HTTPS.');
+    if (['localhost','127.0.0.1','::1'].includes(sourceUrl.hostname.toLowerCase())) throw new Error('Local subscription URLs are not allowed.');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(sourceUrl, { method: 'GET', redirect: 'error', signal: controller.signal, headers: { 'Accept': 'text/plain, application/json', 'User-Agent': 'FS-VPN-Panel-Validator' } });
+      if (!response.ok) throw new Error('Subscription server rejected the request (HTTP ' + response.status + ').');
+      body = await response.text();
+      if (Buffer.byteLength(body, 'utf8') > 1024 * 1024) throw new Error('Subscription response is larger than 1 MB.');
+    } catch (error) {
+      if (error.name === 'AbortError') throw new Error('Subscription server is offline or timed out.');
+      throw new Error(error.message || 'Could not reach subscription server.');
+    } finally { clearTimeout(timeout); }
+  }
+  const profiles = parseSupportedSubscription(body);
+  const reachable = await Promise.all(profiles.map(async profile => tcpPing(profile.server, profile.port, 2500)));
+  if (!reachable.some(value => value !== null)) {
+    throw new Error('Subscription format is supported, but all listed servers are offline or unreachable.');
+  }
+  return { profileCount: profiles.length, reachableCount: reachable.filter(value => value !== null).length, sourceUrl: sourceUrl ? sourceUrl.toString() : null };
+}
+
 async function resellerActive(id) {
   const result = await run('SELECT * FROM resellers WHERE id=?', [id]);
   const r = result.rows[0];
@@ -364,10 +442,13 @@ app.post('/api/admin/plugs', admin, async (req, res) => {
   const dataLimit = Number(body.data_limit_gb || 0);
   if (!name) return res.status(400).json({ error: 'Plug name is required' });
   if (!Number.isFinite(dataLimit) || dataLimit < 0) return res.status(400).json({ error: 'Invalid data limit' });
+  let validation;
+  try { validation = await validatePlugSubscription(body.config); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
   const result = await run(`INSERT INTO plugs (name,network,host_network,data_limit_gb,config,active) VALUES (?,?,?,?,?,1)`,
-    [name, body.network || 'all', body.host_network || 'all', dataLimit, String(body.config || '')]);
+    [name, body.network || 'all', body.host_network || 'all', dataLimit, String(body.config || '').trim()]);
   await logAction(null, 'admin', name, 'plug_created');
-  res.json({ ok: true, id: Number(result.lastInsertRowid) });
+  res.json({ ok: true, id: Number(result.lastInsertRowid), validation });
 });
 app.put('/api/admin/plugs/:id', admin, async (req, res) => {
   const id = Number(req.params.id);
@@ -381,7 +462,11 @@ app.put('/api/admin/plugs/:id', admin, async (req, res) => {
   if (!name) return res.status(400).json({ error: 'Invalid plug name' });
   if (!Number.isFinite(dataLimit) || dataLimit < 0) return res.status(400).json({ error: 'Invalid data limit' });
   const active = body.active !== undefined ? (body.active ? 1 : 0) : Number(old.active);
-  const config = body.config !== undefined ? String(body.config) : old.config;
+  const config = body.config !== undefined ? String(body.config).trim() : old.config;
+  if (config !== old.config || active === 1) {
+    try { await validatePlugSubscription(config); }
+    catch (error) { return res.status(400).json({ error: error.message }); }
+  }
   await run(`UPDATE plugs SET name=?,network=?,host_network=?,data_limit_gb=?,config=?,active=? WHERE id=?`,
     [name, body.network ?? old.network, body.host_network ?? old.host_network, dataLimit, config, active, id]);
   await logAction(null, 'admin', name, 'plug_updated');
