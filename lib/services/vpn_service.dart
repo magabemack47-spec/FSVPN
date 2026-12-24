@@ -651,6 +651,13 @@ Future<void> disconnect() async {
 Future<void> refreshFromPanel() async {
   if (_refreshing) return;
   _refreshing = true;
+  // Preserve the selected plug by its stable database ID. The panel may
+  // reorder plugs (for example, putting the assigned plug first), so keeping
+  // only the old list index could silently switch the subscription.
+  final previousSelectedPlugId =
+      plugs.isNotEmpty && selectedPlugIndex >= 0 && selectedPlugIndex < plugs.length
+          ? plugs[selectedPlugIndex].id
+          : null;
   try {
     final deviceId = await DeviceService.getDeviceId();
     final uri = Uri.parse('$panelApiUrl/api/client/profile').replace(queryParameters: {'device_id': deviceId});
@@ -677,6 +684,10 @@ Future<void> refreshFromPanel() async {
         }
       }
       if (plugs.isNotEmpty) {
+        final preservedIndex = previousSelectedPlugId == null
+            ? -1
+            : plugs.indexWhere((plug) => plug.id == previousSelectedPlugId);
+        selectedPlugIndex = preservedIndex >= 0 ? preservedIndex : 0;
         final idx = selectedPlugIndex.clamp(0, plugs.length - 1);
         selectedPlugIndex = idx;
         final p = plugs[idx];
