@@ -260,6 +260,23 @@ Future<void> setAutoConnect(bool value) async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.setBool('fs_auto_connect', value);
 }
+
+Future<List<String>> getDnsServers() async {
+  await _ensureEngineInitialized();
+  return _engine.getDnsServers();
+}
+
+Future<void> setDnsServers(List<String> servers) async {
+  await _ensureEngineInitialized();
+  final normalized = servers.map((value) => value.trim()).where((value) => value.isNotEmpty).toList();
+  final updated = await _engine.setDnsServers(normalized);
+  if (!updated && normalized.isNotEmpty) {
+    throw Exception('One or more DNS addresses are invalid. Use an IP address or a supported encrypted DNS URL.');
+  }
+  addLog(normalized.isEmpty
+      ? 'Custom DNS disabled; sing-box default DNS is active.'
+      : 'Custom DNS servers saved (${normalized.length}).');
+}
 Future<void> unlinkDevice() async {
   if (isConnected) await disconnect();
   final prefs = await SharedPreferences.getInstance();
@@ -363,15 +380,12 @@ Future<void> connect() async {
     await _ensureEngineInitialized();
     final body = await _fetchSubscription(linkedSubUrl!);
     final links = _parseConfigurationLinks(body);
-    if (links.isEmpty) throw Exception('No supported VPN configurations were found in the subscription.');
-    final rawLink = links.first;
-    final uri = Uri.parse(rawLink);
-    final scheme = uri.scheme.toLowerCase();
-    addLog('Preparing ${scheme.toUpperCase()} server...');
-    String engineConfiguration;
-    if (scheme == 'http' || scheme == 'socks' || scheme == 'socks5') {
-      engineConfiguration = _buildHttpOrSocksOutbound(rawLink);
-    } else { engineConfiguration = rawLink; }
+    if (body.trim().isEmpty) throw Exception('The subscription returned no configuration data.');
+    final rawLink = links.isNotEmpty ? links.first : body.trim();
+    addLog(links.length > 1
+        ? 'Preparing subscription with ${links.length} supported server profiles...'
+        : 'Preparing VPN subscription configuration...');
+    final engineConfiguration = body.trim();
     addLog('Requesting Android VPN permission...');
     final permissionGranted = await _engine.hasVpnPermission();
     if (!permissionGranted) { final granted = await _engine.requestVpnPermission(); if (!granted) throw Exception('VPN permission was denied.'); }
