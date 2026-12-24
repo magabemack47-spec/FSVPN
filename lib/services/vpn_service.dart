@@ -281,6 +281,18 @@ Future<void> setDnsServers(List<String> servers) async {
       ? 'Custom DNS disabled; sing-box default DNS is active.'
       : 'Custom DNS servers saved (${normalized.length}).');
 }
+Future<void> openVpnSafetySettings() async {
+  await _ensureEngineInitialized();
+  await _engine.openVpnSettings();
+  addLog('Opened Android VPN settings. Review Always-on VPN and Block connections without VPN options if your Android version provides them.');
+}
+
+void clearLogs() {
+  liveLogs.clear();
+  if (!_logController.isClosed) _logController.add(const []);
+  addLog('Diagnostic log cleared.');
+}
+
 Future<void> unlinkDevice() async {
   if (isConnected) await disconnect();
   final prefs = await SharedPreferences.getInstance();
