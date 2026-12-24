@@ -319,7 +319,10 @@ Future<String> _fetchSubscription(String value) async {
   final uri = Uri.tryParse(trimmed);
   if (uri == null) throw Exception('Invalid server configuration.');
   if (_isDirectProxyUri(uri)) return trimmed;
-  if (uri.scheme != 'https' && uri.scheme != 'http') return trimmed;
+  if (uri.scheme != 'https') {
+    if (uri.scheme == 'http') throw Exception('Subscription URLs must use HTTPS.');
+    return trimmed;
+  }
   addLog('Downloading subscription configuration...');
   final response = await _httpClient.get(uri, headers: {'Accept': 'text/plain, application/json, */*', 'User-Agent': 'FS-VPN-Android'}).timeout(requestTimeout);
   if (response.statusCode != 200) throw Exception('Subscription download failed. HTTP ${response.statusCode}');
