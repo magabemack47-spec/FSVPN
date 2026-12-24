@@ -33,6 +33,17 @@ jobs:
         run: |
           flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
 
+      - name: Prepare app icon asset
+        run: |
+          mkdir -p assets
+          if [ -s icon.png ]; then
+            cp icon.png assets/icon.png
+          elif [ ! -s assets/icon.png ]; then
+            echo "App icon not found: expected icon.png or assets/icon.png"
+            exit 1
+          fi
+          test -s assets/icon.png
+
       - name: Configure release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
