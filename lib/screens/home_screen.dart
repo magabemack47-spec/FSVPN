@@ -450,7 +450,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             : showExpired
                                 ? "Renew your plug to continue"
                                 : (vpn.isLinked
-                                    ? "Tap power to connect"
+                                    ? (vpn.isPanelConnected
+                                        ? "Tap power to connect"
+                                        : "Saved account is available offline. Connect to a network to start the VPN.")
                                     : (vpn.isPanelConnected
                                         ? "Your account is active, but the plug configuration is missing. Contact the panel administrator."
                                         : "Send Device ID to seller to activate"))))),
