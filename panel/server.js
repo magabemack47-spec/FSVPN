@@ -463,7 +463,7 @@ app.put('/api/admin/plugs/:id', admin, async (req, res) => {
   if (!Number.isFinite(dataLimit) || dataLimit < 0) return res.status(400).json({ error: 'Invalid data limit' });
   const active = body.active !== undefined ? (body.active ? 1 : 0) : Number(old.active);
   const config = body.config !== undefined ? String(body.config).trim() : old.config;
-  if (config !== old.config || active === 1) {
+  if (config !== old.config || (active === 1 && Number(old.active) !== 1)) {
     try { await validatePlugSubscription(config); }
     catch (error) { return res.status(400).json({ error: error.message }); }
   }
