@@ -57,6 +57,13 @@ jobs:
           test -n "$ANDROID_KEY_PASSWORD" || { echo "Missing ANDROID_KEY_PASSWORD secret"; exit 1; }
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
           test -s android/app/upload-keystore.jks
+          # Validate the existing signing identity before Gradle packages the APK.
+          keytool -list -keystore android/app/upload-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          mkdir -p /tmp/fs-vpn-signing-check
+          printf 'FS VPN signing check\n' > /tmp/fs-vpn-signing-check/check.txt
+          (cd /tmp/fs-vpn-signing-check && jar cf check.jar check.txt)
+          jarsigner -keystore "$GITHUB_WORKSPACE/android/app/upload-keystore.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" -signedjar /tmp/fs-vpn-signing-check/check-signed.jar /tmp/fs-vpn-signing-check/check.jar "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Keystore, alias, and key password validated."
           cat > android/key.properties <<EOF
           storePassword=$ANDROID_KEYSTORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
