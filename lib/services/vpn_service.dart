@@ -91,15 +91,18 @@ class VpnService {
 
   Future<void> _ensureEngineInitialized() async {
     if (!_engine.isInitialized) {
-      _engineInitialization ??= _engine.initialize();
+      _engineInitialization ??= _engine.initialize(const SingBoxOptions(
+        android: SingBoxAndroidOptions(
+          notificationTitle: 'FS VPN',
+          stopActionTitle: 'Disconnect',
+        ),
+      ));
       try {
-        await _engine.initialize(const SingBoxOptions(
-          android: SingBoxAndroidOptions(
-            notificationTitle: 'FS VPN',
-            stopActionTitle: 'Disconnect',
-          ),
-        ));
-      } catch (_) { _engineInitialization = null; rethrow; }
+        await _engineInitialization;
+      } catch (_) {
+        _engineInitialization = null;
+        rethrow;
+      }
     }
     _listenToEngine();
   }
