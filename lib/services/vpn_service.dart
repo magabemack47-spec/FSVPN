@@ -842,7 +842,11 @@ Future<void> refreshFromPanel() async {
           'User-Agent': 'FS-VPN-Android',
         });
       final streamed = await client.send(request).timeout(const Duration(minutes: 8));
-      final finalUri = streamed.request?.url ?? uri;
+      final finalRequest = streamed.request;
+      if (finalRequest == null) {
+        throw Exception('Unable to verify the final update download URL.');
+      }
+      final finalUri = finalRequest.url;
       const allowedDownloadHosts = {
         'github.com',
         'release-assets.githubusercontent.com',
