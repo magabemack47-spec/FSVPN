@@ -107,23 +107,6 @@ function remainingDays(expiresAt) {
 }
 function generatePin() { return String(Math.floor(1000 + Math.random() * 9000)); }
 
-function tcpPing(host, port = 443, timeoutMs = 3000) {
-  return new Promise(resolve => {
-    const started = Date.now();
-    const socket = net.connect({ host, port });
-    const done = ok => { try { socket.destroy(); } catch {} resolve(ok ? Date.now() - started : null); };
-    socket.setTimeout(timeoutMs);
-    socket.once('connect', () => done(true));
-    socket.once('timeout', () => done(false));
-    socket.once('error', () => done(false));
-  });
-}
-function hostPortFromUrl(u) {
-  try {
-    const x = new URL(u);
-    return { host: x.hostname, port: Number(x.port) || (x.protocol === 'https:' ? 443 : 80) };
-  } catch { return null; }
-}
 
 const allowedProxySchemes = new Set(['vless','vmess','trojan','ss','socks','socks5','http']);
 const allowedJsonOutbounds = new Set(['vless','vmess','trojan','shadowsocks','socks','http']);
@@ -218,31 +201,19 @@ function parseSupportedSubscription(raw) {
 async function validatePlugSubscription(value) {
   const input = String(value || '').trim();
   if (!input) throw new Error('Paste a subscription URL or supported configuration before saving this plug.');
-  let body = input;
-  let sourceUrl = null;
+
+  // Never fetch user-supplied URLs or probe user-supplied hosts from this
+  // server. The Android client downloads HTTPS subscriptions directly.
   if (/^https?:\/\//i.test(input)) {
-    sourceUrl = new URL(input);
-    if (sourceUrl.username || sourceUrl.password) throw new Error('Do not put credentials in the subscription URL.');
+    const sourceUrl = new URL(input);
     if (sourceUrl.protocol !== 'https:') throw new Error('Subscription URLs must use HTTPS.');
-    if (['localhost','127.0.0.1','::1'].includes(sourceUrl.hostname.toLowerCase())) throw new Error('Local subscription URLs are not allowed.');
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    try {
-      const response = await fetch(sourceUrl, { method: 'GET', redirect: 'error', signal: controller.signal, headers: { 'Accept': 'text/plain, application/json', 'User-Agent': 'FS-VPN-Panel-Validator' } });
-      if (!response.ok) throw new Error('Subscription server rejected the request (HTTP ' + response.status + ').');
-      body = await response.text();
-      if (Buffer.byteLength(body, 'utf8') > 1024 * 1024) throw new Error('Subscription response is larger than 1 MB.');
-    } catch (error) {
-      if (error.name === 'AbortError') throw new Error('Subscription server is offline or timed out.');
-      throw new Error(error.message || 'Could not reach subscription server.');
-    } finally { clearTimeout(timeout); }
+    if (sourceUrl.username || sourceUrl.password) throw new Error('Do not put credentials in the subscription URL.');
+    if (!sourceUrl.hostname || sourceUrl.hostname.length > 253) throw new Error('Invalid subscription hostname.');
+    return { profileCount: null, reachableCount: null, sourceUrl: sourceUrl.toString(), validation: 'https_url_format_only' };
   }
-  const profiles = parseSupportedSubscription(body);
-  const reachable = await Promise.all(profiles.map(async profile => tcpPing(profile.server, profile.port, 2500)));
-  if (!reachable.some(value => value !== null)) {
-    throw new Error('Subscription format is supported, but all listed servers are offline or unreachable.');
-  }
-  return { profileCount: profiles.length, reachableCount: reachable.filter(value => value !== null).length, sourceUrl: sourceUrl ? sourceUrl.toString() : null };
+
+  const profiles = parseSupportedSubscription(input);
+  return { profileCount: profiles.length, reachableCount: null, sourceUrl: null, validation: 'profile_format_only' };
 }
 
 async function resellerActive(id) {
@@ -328,11 +299,7 @@ app.delete('/api/admin/servers/:id', admin, async (req, res) => {
 });
 app.get('/api/admin/servers/health', admin, async (req, res) => {
   const result = await run('SELECT id,name,status,protocol,subscription_url FROM servers ORDER BY id DESC');
-  const servers = await Promise.all(result.rows.map(async s => {
-    const hp = hostPortFromUrl(s.subscription_url || '');
-    const latency = hp ? await tcpPing(hp.host, hp.port) : null;
-    return { ...s, latency_ms: latency, status: latency === null ? 'offline' : 'online' };
-  }));
+  const servers = result.rows.map(s => ({ ...s, latency_ms: null, health_status: 'not_probed', status: s.status }));
   res.json({ checked_at: new Date().toISOString(), servers });
 });
 
@@ -527,10 +494,7 @@ app.get('/api/admin/plugs/:id/ping', admin, async (req, res) => {
   const found = await run('SELECT * FROM plugs WHERE id=?', [req.params.id]);
   const plug = found.rows[0];
   if (!plug) return res.status(404).json({ error: 'Plug not found' });
-  const hp = hostPortFromUrl(plug.config || '');
-  if (!hp) return res.json({ id: plug.id, name: plug.name, latency_ms: null, status: 'no_config' });
-  const latency = await tcpPing(hp.host, hp.port);
-  res.json({ id: plug.id, name: plug.name, latency_ms: latency, status: latency === null ? 'offline' : 'online' });
+  res.json({ id: plug.id, name: plug.name, latency_ms: null, status: plug.config ? 'not_probed' : 'no_config' });
 });
 
 async function activate({ deviceId, nickname, resellerId = null, plugId, days, network = '', hostNetwork = '', dataLimitGB, allowExisting = false }) {
