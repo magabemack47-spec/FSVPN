@@ -497,7 +497,7 @@ async function loadDashboard(){
  $("dashServer").textContent="Loading server overview…";
  try{
   const d=await api("/api/admin/dashboard");
-  const stats=[["Devices",d.devices,`${num(d.online)} active`],["Data Used",`${fmt(d.data_used_gb)} GB`,"All devices"],["Expired",d.expired,"Out of time"],["Blocked",d.blocked,"Devices"],["Servers",d.servers,`${d.server_status||"Unknown"} status`]];
+  const stats=[["Devices",d.devices,"Registered"],["Online",d.online,"Seen in the last 5 minutes"],["Data Used",`${fmt(d.data_used_gb)} GB`,"All devices"],["Expiring Soon",d.expiring_soon||0,"Within 3 days"],["Expired",d.expired,"Out of time"],["Blocked",d.blocked,"Devices"],["Servers",d.servers,`${d.server_status||"Unknown"} status`]];
   $("dashStats").innerHTML=stats.map(([a,b,c])=>`<div class="stat"><div class="stat-label">${esc(a)}</div><div class="stat-value">${esc(b??0)}</div><div class="stat-sub">${esc(c)}</div></div>`).join("");
   $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Infrastructure</div><div class="item-name">Overall server status</div></div>${statusTag(d.server_status)}</div><p class="item-meta">Server count: ${esc(d.servers??0)}. Use Server Manager to update server records and status.</p>`;
  }catch(e){

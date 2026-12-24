@@ -75,6 +75,10 @@ class VpnService {
   String plugPin = '';
   List<PlugInfo> plugs = [];
   int selectedPlugIndex = 0;
+  List<SingBoxServerConfig> serverProfiles = [];
+  String? selectedServerId;
+  final Map<String, int> serverLatencyMs = {};
+  bool autoSelectBestServer = true;
 
   List<Announcement> announcements = [];
   final List<String> liveLogs = [];
@@ -260,6 +264,35 @@ Future<void> setAutoConnect(bool value) async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.setBool('fs_auto_connect', value);
 }
+
+Future<List<String>> getDnsServers() async {
+  await _ensureEngineInitialized();
+  return _engine.getDnsServers();
+}
+
+Future<void> setDnsServers(List<String> servers) async {
+  await _ensureEngineInitialized();
+  final normalized = servers.map((value) => value.trim()).where((value) => value.isNotEmpty).toList();
+  final updated = await _engine.setDnsServers(normalized);
+  if (!updated && normalized.isNotEmpty) {
+    throw Exception('One or more DNS addresses are invalid. Use an IP address or a supported encrypted DNS URL.');
+  }
+  addLog(normalized.isEmpty
+      ? 'Custom DNS disabled; sing-box default DNS is active.'
+      : 'Custom DNS servers saved (${normalized.length}).');
+}
+Future<void> openVpnSafetySettings() async {
+  await _ensureEngineInitialized();
+  await _engine.openVpnSettings();
+  addLog('Opened Android VPN settings. Review Always-on VPN and Block connections without VPN options if your Android version provides them.');
+}
+
+void clearLogs() {
+  liveLogs.clear();
+  if (!_logController.isClosed) _logController.add(const []);
+  addLog('Diagnostic log cleared.');
+}
+
 Future<void> unlinkDevice() async {
   if (isConnected) await disconnect();
   final prefs = await SharedPreferences.getInstance();
@@ -310,7 +343,7 @@ List<String> _parseConfigurationLinks(String body) {
     if (value.isEmpty || value.startsWith('#')) continue;
     final uri = Uri.tryParse(value);
     if (uri == null) continue;
-    const supportedSchemes = ['vless','vmess','trojan','ss','socks','socks5','http'];
+    const supportedSchemes = ['vless','vmess','trojan','ss','socks','socks4','socks5','socks5h','http','https','hysteria','hysteria2','hy2','tuic','anytls','wireguard','wg','tt'];
     if (supportedSchemes.contains(uri.scheme.toLowerCase())) links.add(value);
   }
   return links;
@@ -334,6 +367,69 @@ String _serverRemark(String rawLink) {
   if (fragment.isNotEmpty) { try { return Uri.decodeComponent(fragment); } catch (_) { return fragment; } }
   return uri.host.isNotEmpty ? uri.host : 'FS VPN Server';
 }
+Future<void> loadServerProfiles() async {
+  await _ensureEngineInitialized();
+  serverProfiles = await _engine.getServerConfigs();
+  final prefs = await SharedPreferences.getInstance();
+  selectedServerId ??= prefs.getString('fs_vpn_selected_server');
+  if (selectedServerId != null &&
+      !serverProfiles.any((server) => server.id == selectedServerId)) {
+    selectedServerId = null;
+    await prefs.remove('fs_vpn_selected_server');
+  }
+}
+
+Future<void> selectServerProfile(String id) async {
+  await _ensureEngineInitialized();
+  SingBoxServerConfig? server;
+  for (final item in serverProfiles) {
+    if (item.id == id) {
+      server = item;
+      break;
+    }
+  }
+  if (server == null) throw Exception('Selected server profile is no longer available. Refresh the subscription.');
+  selectedServerId = id;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString('fs_vpn_selected_server', id);
+  if (isConnected || isTunnelConnected) {
+    statusMessage = 'SWITCHING SERVER...';
+    await _engine.connectToServer(server, requestPermission: true, waitUntilConnected: true);
+    isConnected = true;
+    isTunnelConnected = true;
+    pingMs = 0;
+    addLog('Switched to server profile: ${server.name}');
+    unawaited(measurePing());
+  } else {
+    await _engine.setActiveServerConfig(id);
+    addLog('Selected server profile: ${server.name}');
+  }
+}
+
+Future<void> refreshServerLatency() async {
+  await _ensureEngineInitialized();
+  if (serverProfiles.isEmpty) await loadServerProfiles();
+  serverLatencyMs.clear();
+  final results = await _engine.pingServers(serverProfiles, concurrency: 4).toList();
+  for (final result in results) {
+    if (result.serverId != null && result.success) {
+      serverLatencyMs[result.serverId!] = result.ping;
+    }
+  }
+  addLog('Latency test completed for ${results.length} server profiles.');
+}
+
+Future<void> connectWithBestServer(List<SingBoxServerConfig> profiles) async {
+  if (profiles.isEmpty) throw Exception('No supported server profiles were imported.');
+  await refreshServerLatency();
+  final best = profiles
+      .where((server) => serverLatencyMs.containsKey(server.id))
+      .toList()
+    ..sort((a, b) => serverLatencyMs[a.id]!.compareTo(serverLatencyMs[b.id]!));
+  if (best.isEmpty) throw Exception('No server responded to the latency test. Choose a server manually or retry.');
+  await selectServerProfile(best.first.id);
+}
+
 void selectPlug(int index) {
   if (index >= 0 && index < plugs.length) {
     selectedPlugIndex = index;
@@ -350,7 +446,9 @@ void selectPlug(int index) {
   }
 }
 Future<void> connect() async {
-  if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) throw Exception('No active plug. Send your Device ID to your seller first.');
+  if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
+    throw Exception('No active plug. Send your Device ID to your seller first.');
+  }
   if (isConnecting || isConnected || isTunnelConnected) return;
   isConnecting = true;
   isVerifying = false;
@@ -362,28 +460,68 @@ Future<void> connect() async {
   try {
     await _ensureEngineInitialized();
     final body = await _fetchSubscription(linkedSubUrl!);
-    final links = _parseConfigurationLinks(body);
-    if (links.isEmpty) throw Exception('No supported VPN configurations were found in the subscription.');
-    final rawLink = links.first;
-    final uri = Uri.parse(rawLink);
-    final scheme = uri.scheme.toLowerCase();
-    addLog('Preparing ${scheme.toUpperCase()} server...');
-    String engineConfiguration;
-    if (scheme == 'http' || scheme == 'socks' || scheme == 'socks5') {
-      engineConfiguration = _buildHttpOrSocksOutbound(rawLink);
-    } else { engineConfiguration = rawLink; }
+    if (body.trim().isEmpty) throw Exception('The subscription returned no configuration data.');
+
+    addLog('Importing and validating subscription profiles...');
+    final imported = await _engine.importServerConfigs(body);
+    if (imported.isNotEmpty) {
+      serverProfiles = imported;
+      final prefs = await SharedPreferences.getInstance();
+      final savedId = prefs.getString('fs_vpn_selected_server');
+      selectedServerId = imported.any((server) => server.id == savedId)
+          ? savedId
+          : null;
+
+      if (selectedServerId == null && autoSelectBestServer) {
+        addLog('Testing authorised server profiles to select a responsive server...');
+        final results = await _engine.pingServers(imported, concurrency: 4).toList();
+        serverLatencyMs.clear();
+        for (final result in results) {
+          if (result.serverId != null && result.success) {
+            serverLatencyMs[result.serverId!] = result.ping;
+          }
+        }
+        final responsive = imported
+            .where((server) => serverLatencyMs.containsKey(server.id))
+            .toList()
+          ..sort((a, b) => serverLatencyMs[a.id]!.compareTo(serverLatencyMs[b.id]!));
+        if (responsive.isNotEmpty) selectedServerId = responsive.first.id;
+      }
+
+      if (selectedServerId == null) selectedServerId = imported.first.id;
+      await _engine.setActiveServerConfig(selectedServerId);
+      addLog('Imported ${imported.length} server profiles. Selected ${imported.firstWhere((server) => server.id == selectedServerId).name}.');
+    } else {
+      final generated = await _engine.buildConfig(body);
+      await _engine.checkConfig(generated);
+      addLog('Subscription configuration passed sing-box validation.');
+    }
+
     addLog('Requesting Android VPN permission...');
     final permissionGranted = await _engine.hasVpnPermission();
-    if (!permissionGranted) { final granted = await _engine.requestVpnPermission(); if (!granted) throw Exception('VPN permission was denied.'); }
+    if (!permissionGranted) {
+      final granted = await _engine.requestVpnPermission();
+      if (!granted) throw Exception('VPN permission was denied.');
+    }
     statusMessage = 'STARTING VPN TUNNEL...';
     addLog('Starting sing-box VPN tunnel...');
-    await _engine.connect(engineConfiguration, requestPermission: true, waitUntilConnected: true);
+    if (imported.length > 1) {
+      await _engine.connectToServers(
+        imported,
+        selectedId: selectedServerId,
+        requestPermission: true,
+        waitUntilConnected: true,
+      );
+    } else if (imported.length == 1) {
+      await _engine.connectToServer(imported.first, requestPermission: true, waitUntilConnected: true);
+    } else {
+      await _engine.connect(body, requestPermission: true, waitUntilConnected: true);
+    }
     isTunnelConnected = true;
     isConnected = true;
-    if (serverName.isEmpty) serverName = _serverRemark(rawLink);
     pingMs = 0;
     statusMessage = 'VPN TUNNEL CONNECTED';
-    addLog('sing-box reported that the VPN tunnel connected. A separate ping test is optional and does not determine connection success.');
+    addLog('sing-box reported that the VPN tunnel connected.');
     unawaited(measurePing());
   } catch (error) {
     isConnected = false;
@@ -397,6 +535,61 @@ Future<void> connect() async {
     isConnecting = false;
   }
 }
+Future<void> reconnect() async {
+  if (!isLinked || isBlocked || isExpired) {
+    throw Exception('An active subscription is required before reconnecting.');
+  }
+  if (isConnecting) return;
+  addLog('Manual reconnect requested.');
+  await disconnect();
+  await Future<void>.delayed(const Duration(milliseconds: 700));
+  await refreshFromPanel();
+  if (!isLinked || isBlocked || isExpired) {
+    throw Exception('The account is no longer active. Refresh your subscription with the panel administrator.');
+  }
+  await connect();
+}
+
+Future<void> refreshSubscription() async {
+  if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
+    throw Exception('No active subscription is linked to this device.');
+  }
+  await _ensureEngineInitialized();
+  addLog('Refreshing subscription profiles...');
+  final body = await _fetchSubscription(linkedSubUrl!);
+  final imported = await _engine.importServerConfigs(body);
+  if (imported.isEmpty) {
+    final config = await _engine.buildConfig(body);
+    await _engine.checkConfig(config);
+    addLog('Subscription configuration validated. The engine will load it on next connection.');
+    return;
+  }
+  serverProfiles = imported;
+  if (selectedServerId != null &&
+      !serverProfiles.any((server) => server.id == selectedServerId)) {
+    selectedServerId = null;
+  }
+  if (selectedServerId != null) {
+    await _engine.setActiveServerConfig(selectedServerId);
+  } else {
+    selectedServerId = serverProfiles.first.id;
+    await _engine.setActiveServerConfig(selectedServerId);
+  }
+  if (isConnected || isTunnelConnected) {
+    await _engine.connectToServers(
+      serverProfiles,
+      selectedId: selectedServerId,
+      requestPermission: true,
+      waitUntilConnected: true,
+    );
+    isConnected = true;
+    isTunnelConnected = true;
+    pingMs = 0;
+    unawaited(measurePing());
+  }
+  addLog('Subscription refreshed: ${serverProfiles.length} supported profiles imported.');
+}
+
 Future<void> disconnect() async {
   addLog('Stopping VPN tunnel...');
   try { await _ensureEngineInitialized(); await _engine.disconnect(); }
@@ -519,7 +712,12 @@ Future<void> refreshFromPanel() async {
           'up_mb': uploadMB
         })
       ).timeout(requestTimeout);
-      if (response.statusCode != 200) addLog('Heartbeat rejected by panel: HTTP ${response.statusCode}');
+      if (response.statusCode == 403) {
+        addLog('Panel rejected heartbeat; checking subscription status immediately.');
+        await refreshFromPanel();
+      } else if (response.statusCode != 200) {
+        addLog('Heartbeat rejected by panel: HTTP ${response.statusCode}');
+      }
     } catch (error) { addLog('Heartbeat unavailable: $error'); }
   }
   Future<bool> sendClientMessage(String message) async {
@@ -590,6 +788,8 @@ Future<void> refreshFromPanel() async {
           !apkUri.path.contains('/releases/download/') ||
           releaseUri == null ||
           releaseUri.scheme != 'https' ||
+          releaseUri.host.toLowerCase() != 'github.com' ||
+          !releaseUri.path.contains('/releases/') ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(checksum)) {
         addLog('Update manifest contains invalid release information.');
         return null;
@@ -642,6 +842,20 @@ Future<void> refreshFromPanel() async {
           'User-Agent': 'FS-VPN-Android',
         });
       final streamed = await client.send(request).timeout(const Duration(minutes: 8));
+      final finalRequest = streamed.request;
+      if (finalRequest == null) {
+        throw Exception('Unable to verify the final update download URL.');
+      }
+      final finalUri = finalRequest.url;
+      const allowedDownloadHosts = {
+        'github.com',
+        'release-assets.githubusercontent.com',
+        'objects.githubusercontent.com',
+      };
+      if (finalUri.scheme != 'https' ||
+          !allowedDownloadHosts.contains(finalUri.host.toLowerCase())) {
+        throw Exception('Update download redirected to an untrusted host.');
+      }
       if (streamed.statusCode != 200) {
         throw Exception('APK download failed. HTTP ${streamed.statusCode}.');
       }

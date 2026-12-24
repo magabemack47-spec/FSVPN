@@ -1,0 +1,133 @@
+name: Build FS VPN signed release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  android-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.0'
+          channel: stable
+          cache: true
+
+      - name: Generate Android project
+        run: |
+          flutter create --platforms=android --project-name=fs_vpn --org=com.fourseven .
+
+      - name: Configure release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "Missing ANDROID_KEYSTORE_BASE64 secret"; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "Missing ANDROID_KEYSTORE_PASSWORD secret"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "Missing ANDROID_KEY_ALIAS secret"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "Missing ANDROID_KEY_PASSWORD secret"; exit 1; }
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          test -s android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app")
+          candidates = [p / "build.gradle.kts", p / "build.gradle"]
+          gradle = next((x for x in candidates if x.is_file()), None)
+          if gradle is None:
+              raise SystemExit("Could not find generated app Gradle file")
+          s = gradle.read_text()
+          if gradle.suffix == ".kts":
+              prefix = '''import java.util.Properties
+          val signingProps = Properties()
+          val signingFile = rootProject.file("key.properties")
+          if (signingFile.exists()) signingFile.inputStream().use { signingProps.load(it) }
+
+          '''
+              if "val signingProps = Properties()" not in s:
+                  s = prefix + s
+              signing = '''signingConfigs {
+                  create("release") {
+                      keyAlias = signingProps["keyAlias"] as String
+                      keyPassword = signingProps["keyPassword"] as String
+                      storeFile = file(signingProps["storeFile"] as String)
+                      storePassword = signingProps["storePassword"] as String
+                  }
+              }
+
+              '''
+              if "signingConfigs {" not in s:
+                  s = s.replace("    buildTypes {", "    " + signing + "    buildTypes {", 1)
+              s = s.replace('signingConfig = signingConfigs.getByName("debug")',
+                            'signingConfig = signingConfigs.getByName("release")')
+          else:
+              prefix = '''def signingProps = new Properties()
+          def signingFile = rootProject.file("key.properties")
+          if (signingFile.exists()) signingFile.withInputStream { signingProps.load(it) }
+
+          '''
+              if "def signingProps = new Properties()" not in s:
+                  s = prefix + s
+              signing = '''signingConfigs {
+                  release {
+                      keyAlias signingProps['keyAlias']
+                      keyPassword signingProps['keyPassword']
+                      storeFile file(signingProps['storeFile'])
+                      storePassword signingProps['storePassword']
+                  }
+              }
+
+              '''
+              if "signingConfigs {" not in s:
+                  s = s.replace("    buildTypes {", "    " + signing + "    buildTypes {", 1)
+              s = s.replace("signingConfig signingConfigs.debug",
+                            "signingConfig signingConfigs.release")
+          if "signingConfigs" not in s or "signingConfigs.release" not in s and 'getByName("release")' not in s:
+              raise SystemExit("Release signing configuration was not applied")
+          gradle.write_text(s)
+          print(f"Configured signing in {gradle}")
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build signed release APK
+        run: flutter build apk --release
+
+      - name: Verify APK signature and output
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          jarsigner -verify "$APK" >/dev/null
+          echo "Signed release APK verified."
+
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fs-vpn-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

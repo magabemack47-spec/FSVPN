@@ -95,6 +95,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _showMessage('Device ID copied successfully.');
   }
 
+  Future<void> _manageDns() async {
+    final controller = TextEditingController();
+    var saving = false;
+    try {
+      final current = await widget.vpnService.getDnsServers();
+      controller.text = current.join('\n');
+    } catch (error) {
+      _showMessage('Could not load DNS settings: $error');
+      controller.dispose();
+      return;
+    }
+    if (!mounted) {
+      controller.dispose();
+      return;
+    }
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('DNS SETTINGS'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Enter one DNS server per line. Leave the field empty to use the sing-box default DNS. Encrypted DNS URLs such as HTTPS or TLS endpoints are supported.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  minLines: 2,
+                  maxLines: 5,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    hintText: 'https://1.1.1.1/dns-query',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('CANCEL'),
+            ),
+            ElevatedButton(
+              onPressed: saving ? null : () async {
+                setDialogState(() => saving = true);
+                try {
+                  final servers = controller.text
+                      .split(RegExp(r'[\n,]+'))
+                      .map((value) => value.trim())
+                      .where((value) => value.isNotEmpty)
+                      .toList();
+                  await widget.vpnService.setDnsServers(servers);
+                  if (dialogContext.mounted) Navigator.pop(dialogContext);
+                  _showMessage(servers.isEmpty
+                      ? 'Default DNS restored.'
+                      : 'DNS settings saved.');
+                } catch (error) {
+                  if (dialogContext.mounted) {
+                    setDialogState(() => saving = false);
+                    _showMessage('DNS settings rejected: $error');
+                  }
+                }
+              },
+              child: Text(saving ? 'SAVING...' : 'SAVE DNS'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+  }
+
   void _showDialog(String title, String body) {
     showDialog(
       context: context,
@@ -321,13 +398,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _openVpnInformation() {
-    _showDialog(
-      'ANDROID VPN SETTINGS',
-      'Android controls VPN permissions and active VPN connections.\n\n'
-          'To manage FS VPN, open your phone Settings and search for '
-          '"VPN". Select FS VPN to view its connection information.',
-    );
+  Future<void> _openVpnInformation() async {
+    try {
+      await widget.vpnService.openVpnSafetySettings();
+    } catch (error) {
+      _showMessage('Could not open Android VPN settings: $error');
+    }
   }
 
   void _openHotspotSettings() {
@@ -398,12 +474,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _sectionTitle('CONNECTION'),
 
           InkWell(
+            onTap: _manageDns,
+            borderRadius: BorderRadius.circular(17),
+            child: _tile(
+              Icons.dns_outlined,
+              'DNS SETTINGS',
+              'Use default DNS or configure custom and encrypted DNS servers',
+            ),
+          ),
+
+          InkWell(
             onTap: _openVpnInformation,
             borderRadius: BorderRadius.circular(17),
             child: _tile(
               Icons.shield_outlined,
               'ANDROID VPN SETTINGS',
-              'View VPN permissions and connection information',
+              'Open Android VPN controls and review Always-on VPN / block-without-VPN options',
             ),
           ),
 
