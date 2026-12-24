@@ -38,6 +38,7 @@ class VpnService {
   static const String adminWhatsApp = 'https://wa.me/27622686991';
   static const String adminTelegram = 'https://t.me/FourSeven4d7';
   static const Duration requestTimeout = Duration(seconds: 20);
+  static const String _cachedProfileKey = 'fs_vpn_cached_profile_v1';
   static final http.Client _httpClient = http.Client();
   static Future<void>? _engineInitialization;
 
@@ -182,6 +183,77 @@ Future<void> dispose() async {
 Future<void> loadSavedLink() async {
   final prefs = await SharedPreferences.getInstance();
   autoConnect = prefs.getBool('fs_auto_connect') ?? false;
+
+  // Restore the last server-confirmed account snapshot so the app opens
+  // normally when the phone has no internet connection.
+  final cached = prefs.getString(_cachedProfileKey);
+  if (cached == null || cached.isEmpty) return;
+
+  try {
+    final decoded = jsonDecode(cached);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['status']?.toString().toLowerCase() != 'active') {
+      return;
+    }
+
+    final expiryValue = decoded['expires_at']?.toString() ?? '';
+    final expiry = DateTime.tryParse(expiryValue);
+    if (expiry != null && DateTime.now().isAfter(expiry)) {
+      _setExpired();
+      addLog('Saved account snapshot has reached its expiry date.');
+      return;
+    }
+
+    plugPin = (decoded['plug_pin'] ?? '').toString();
+    final rawPlugs = decoded['plugs'];
+    plugs = [];
+    if (rawPlugs is List) {
+      for (final item in rawPlugs) {
+        if (item is Map) {
+          plugs.add(PlugInfo.fromJson(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+
+    if (plugs.isNotEmpty) {
+      selectedPlugIndex = selectedPlugIndex.clamp(0, plugs.length - 1);
+      final plug = plugs[selectedPlugIndex];
+      linkedSubUrl = plug.subscriptionUrl.isNotEmpty
+          ? plug.subscriptionUrl
+          : (decoded['subscription_url'] ?? '').toString();
+      serverName = plug.plugName.isNotEmpty
+          ? plug.plugName
+          : (decoded['server_name'] ?? 'FS VPN Node').toString();
+      planName = plug.plugName.isNotEmpty
+          ? plug.plugName
+          : (decoded['plan_name'] ?? 'Active Plug').toString();
+      network = plug.network.isNotEmpty
+          ? plug.network
+          : (decoded['network'] ?? 'Unknown').toString();
+      hostNetwork = plug.hostNetwork.isNotEmpty
+          ? plug.hostNetwork
+          : (decoded['host_network'] ?? network).toString();
+    } else {
+      linkedSubUrl = (decoded['subscription_url'] ?? '').toString();
+      serverName = (decoded['server_name'] ?? 'FS VPN Node').toString();
+      planName = (decoded['plan_name'] ?? 'Active Plug').toString();
+      network = (decoded['network'] ?? 'Unknown').toString();
+      hostNetwork = (decoded['host_network'] ?? network).toString();
+    }
+
+    validUntil = (decoded['valid_until'] ?? '').toString();
+    daysLeft = (decoded['days_left'] ?? '').toString();
+    dataLimitGB = _toDouble(decoded['data_limit_gb']);
+    dataUsedGB = _toDouble(decoded['data_used_gb']);
+    isLinked = linkedSubUrl != null && linkedSubUrl!.isNotEmpty;
+    isBlocked = false;
+    isExpired = false;
+    isPanelConnected = false;
+    statusMessage = 'OFFLINE - SAVED ACCOUNT';
+    addLog('Restored the last saved account. Live status will refresh when online.');
+  } catch (error) {
+    addLog('Saved account snapshot could not be restored: $error');
+  }
 }
 Future<void> setAutoConnect(bool value) async {
   autoConnect = value;
@@ -192,6 +264,7 @@ Future<void> unlinkDevice() async {
   if (isConnected) await disconnect();
   final prefs = await SharedPreferences.getInstance();
   await prefs.remove('fs_vpn_saved_link');
+  await prefs.remove(_cachedProfileKey);
   linkedSubUrl = null; serverName = ''; planName = ''; network = ''; hostNetwork = '';
   validUntil = ''; daysLeft = ''; dataLimitGB = 0; dataUsedGB = 0;
   plugPin = ''; plugs = []; announcements = [];
@@ -339,7 +412,7 @@ Future<void> refreshFromPanel() async {
     final deviceId = await DeviceService.getDeviceId();
     final uri = Uri.parse('$panelApiUrl/api/client/profile').replace(queryParameters: {'device_id': deviceId});
     final response = await _httpClient.get(uri, headers: {'Accept': 'application/json'}).timeout(requestTimeout);
-    if (response.statusCode == 404) { _setInactive('NO ACTIVE PLUG'); return; }
+    if (response.statusCode == 404) { final prefs = await SharedPreferences.getInstance(); await prefs.remove(_cachedProfileKey); _setInactive('NO ACTIVE PLUG'); return; }
     if (response.statusCode != 200) { addLog('Panel returned HTTP ${response.statusCode}'); return; }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) { addLog('Invalid profile response from panel.'); return; }
@@ -377,24 +450,34 @@ Future<void> refreshFromPanel() async {
       dataUsedGB = _toDouble(data['data_used_gb']);
       isLinked = linkedSubUrl != null && linkedSubUrl!.isNotEmpty;
       isBlocked = false; isExpired = false; statusMessage = '';
-      addLog('Account profile refreshed.');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_cachedProfileKey, jsonEncode(data));
+      addLog('Account profile refreshed and saved for offline app access.');
     } else if (status == 'blocked') {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedProfileKey);
       _setBlocked();
       if (isConnected) await disconnect();
     } else if (status == 'expired') {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedProfileKey);
       _setExpired();
       if (isConnected) await disconnect();
     } else {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedProfileKey);
       _setInactive('NO ACTIVE PLUG');
       if (isConnected) await disconnect();
     }
     await fetchAnnouncements();
   } on TimeoutException {
     isPanelConnected = false;
-    addLog('Panel connection timed out.');
+    if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
+    addLog('Panel connection timed out. Saved account remains available offline.');
   } catch (error) {
     isPanelConnected = false;
-    addLog('Profile refresh failed: $error');
+    if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
+    addLog('Profile refresh failed; saved account remains available: $error');
   }
   finally { _refreshing = false; }
 }  double _toDouble(dynamic value) { if (value is num) return value.toDouble(); return double.tryParse(value?.toString() ?? '') ?? 0; }
