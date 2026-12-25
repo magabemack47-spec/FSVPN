@@ -1,10 +1,10 @@
 {
   "app_name": "FS VPN",
-  "latest_version": "1.0.6",
-  "latest_build": 8,
+  "latest_version": "1.0.7",
+  "latest_build": 1008,
   "minimum_supported_build": 0,
-  "apk_url": "https://github.com/magabemack47-spec/FSVPN/releases/download/v1.0.6/FS-VPN.apk",
+  "apk_url": "https://github.com/magabemack47-spec/FSVPN/releases/download/v1.0.7/FS-VPN.apk",
   "release_page": "https://github.com/magabemack47-spec/FSVPN/releases",
-  "sha256": "650addb4a3ccf0be0c32fb88879c115dc37b00da845098b284b746ea2c053f01",
-  "release_notes": "FS VPN 1.0.6 (build 8). See the release page for details."
+  "sha256": "d4dd41fa451fa93d8f90de0282bd7467323625aa438e1b2dce8083de4ffabb18",
+  "release_notes": "FS VPN 1.0.7 (build 1008). See the release page for details."
 }
