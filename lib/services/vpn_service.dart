@@ -91,8 +91,18 @@ class VpnService {
 
   Future<void> _ensureEngineInitialized() async {
     if (!_engine.isInitialized) {
-      _engineInitialization ??= _engine.initialize();
-      try { await _engineInitialization; } catch (_) { _engineInitialization = null; rethrow; }
+      _engineInitialization ??= _engine.initialize(const SingBoxOptions(
+        android: SingBoxAndroidOptions(
+          notificationTitle: 'FS VPN',
+          stopActionTitle: 'Disconnect',
+        ),
+      ));
+      try {
+        await _engineInitialization;
+      } catch (_) {
+        _engineInitialization = null;
+        rethrow;
+      }
     }
     _listenToEngine();
   }
@@ -222,9 +232,7 @@ Future<void> loadSavedLink() async {
     if (plugs.isNotEmpty) {
       selectedPlugIndex = selectedPlugIndex.clamp(0, plugs.length - 1);
       final plug = plugs[selectedPlugIndex];
-      linkedSubUrl = plug.subscriptionUrl.isNotEmpty
-          ? plug.subscriptionUrl
-          : (decoded['subscription_url'] ?? '').toString();
+      linkedSubUrl = plug.subscriptionUrl;
       serverName = plug.plugName.isNotEmpty
           ? plug.plugName
           : (decoded['server_name'] ?? 'FS VPN Node').toString();
@@ -321,7 +329,10 @@ Future<String> _fetchSubscription(String value) async {
   final uri = Uri.tryParse(trimmed);
   if (uri == null) throw Exception('Invalid server configuration.');
   if (_isDirectProxyUri(uri)) return trimmed;
-  if (uri.scheme != 'https' && uri.scheme != 'http') return trimmed;
+  if (uri.scheme != 'https') {
+    if (uri.scheme == 'http') throw Exception('Subscription URLs must use HTTPS.');
+    return trimmed;
+  }
   addLog('Downloading subscription configuration...');
   final response = await _httpClient.get(uri, headers: {'Accept': 'text/plain, application/json, */*', 'User-Agent': 'FS-VPN-Android'}).timeout(requestTimeout);
   if (response.statusCode != 200) throw Exception('Subscription download failed. HTTP ${response.statusCode}');
@@ -343,7 +354,8 @@ List<String> _parseConfigurationLinks(String body) {
     if (value.isEmpty || value.startsWith('#')) continue;
     final uri = Uri.tryParse(value);
     if (uri == null) continue;
-    const supportedSchemes = ['vless','vmess','trojan','ss','socks','socks4','socks5','socks5h','http','https','hysteria','hysteria2','hy2','tuic','anytls','wireguard','wg','tt'];
+    // Keep app imports identical to the protocols accepted by the panel.
+    const supportedSchemes = ['vless','vmess','trojan','ss','socks','socks5','http'];
     if (supportedSchemes.contains(uri.scheme.toLowerCase())) links.add(value);
   }
   return links;
@@ -394,12 +406,38 @@ Future<void> selectServerProfile(String id) async {
   await prefs.setString('fs_vpn_selected_server', id);
   if (isConnected || isTunnelConnected) {
     statusMessage = 'SWITCHING SERVER...';
-    await _engine.connectToServer(server, requestPermission: true, waitUntilConnected: true);
-    isConnected = true;
-    isTunnelConnected = true;
+    isConnecting = true;
+    isVerifying = false;
+    isConnected = false;
+    isTunnelConnected = false;
     pingMs = 0;
-    addLog('Switched to server profile: ${server.name}');
-    unawaited(measurePing());
+    try {
+      await _engine.connectToServer(server, requestPermission: true, waitUntilConnected: true);
+      isVerifying = true;
+      statusMessage = 'VERIFYING SERVER...';
+      final verification = await _engine
+          .pingCurrentServer()
+          .timeout(const Duration(seconds: 12));
+      if (!verification.success) {
+        throw Exception('The selected server did not respond through the VPN tunnel.');
+      }
+      isTunnelConnected = true;
+      isConnected = true;
+      pingMs = verification.ping;
+      statusMessage = 'CONNECTED';
+      addLog('Switched to verified server profile: ${server.name} (${verification.ping} ms).');
+    } catch (error) {
+      try { await _engine.disconnect(); } catch (_) {}
+      isConnected = false;
+      isTunnelConnected = false;
+      pingMs = 0;
+      statusMessage = 'CONNECTION FAILED';
+      addLog('Server switch failed verification: $error');
+      rethrow;
+    } finally {
+      isVerifying = false;
+      isConnecting = false;
+    }
   } else {
     await _engine.setActiveServerConfig(id);
     addLog('Selected server profile: ${server.name}');
@@ -434,18 +472,34 @@ void selectPlug(int index) {
   if (index >= 0 && index < plugs.length) {
     selectedPlugIndex = index;
     final plug = plugs[index];
-    if (plug.subscriptionUrl.isNotEmpty) {
-      linkedSubUrl = plug.subscriptionUrl;
-      serverName = plug.plugName;
-      planName = plug.plugName;
-      network = plug.network;
-      hostNetwork = plug.hostNetwork;
-      plugPin = plug.pin;
-      addLog('Selected plug: ${plug.plugName}');
+    // Always replace the previous plug's URL, including when this plug
+    // has no subscription configured. Never fall back to another network's URL.
+    linkedSubUrl = plug.subscriptionUrl;
+    serverName = plug.plugName;
+    planName = plug.plugName;
+    network = plug.network;
+    hostNetwork = plug.hostNetwork;
+    plugPin = plug.pin;
+    // Profiles belong to one plug only. Clear them when the plug changes so
+    // the UI cannot offer servers imported from the previous network.
+    serverProfiles = [];
+    selectedServerId = null;
+    serverLatencyMs.clear();
+    if (linkedSubUrl!.isEmpty) {
+      addLog('Selected plug has no subscription URL configured in the panel.');
+      statusMessage = 'PLUG CONFIGURATION MISSING';
+    } else {
+      statusMessage = 'SUBSCRIPTION READY';
+      addLog('Selected plug: ${plug.plugName}. Its profiles will load from its own subscription.');
     }
   }
 }
 Future<void> connect() async {
+  // Cached data is for offline display only, never fresh tunnel authorization.
+  await refreshFromPanel();
+  if (!isPanelConnected) {
+    throw Exception('Cannot verify your account. Use an operator-approved network route and try again.');
+  }
   if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
     throw Exception('No active plug. Send your Device ID to your seller first.');
   }
@@ -503,6 +557,12 @@ Future<void> connect() async {
       final granted = await _engine.requestVpnPermission();
       if (!granted) throw Exception('VPN permission was denied.');
     }
+    if (Platform.isAndroid && !await _engine.hasNotificationPermission()) {
+      final notificationGranted = await _engine.requestNotificationPermission();
+      if (!notificationGranted) {
+        addLog('Notification permission was not granted. Android may hide the FS VPN notification from the notification drawer.');
+      }
+    }
     statusMessage = 'STARTING VPN TUNNEL...';
     addLog('Starting sing-box VPN tunnel...');
     if (imported.length > 1) {
@@ -517,13 +577,26 @@ Future<void> connect() async {
     } else {
       await _engine.connect(body, requestPermission: true, waitUntilConnected: true);
     }
+    // A started Android VPN interface is not proof that the remote VPS works.
+    // Verify traffic through the selected sing-box outbound before showing CONNECTED.
+    isVerifying = true;
+    statusMessage = 'VERIFYING SERVER...';
+    addLog('Android VPN interface started; verifying the selected server through the tunnel...');
+    final verification = await _engine
+        .pingCurrentServer()
+        .timeout(const Duration(seconds: 12));
+    if (!verification.success) {
+      throw Exception(
+        'The VPN interface started, but the selected server did not respond through the tunnel.',
+      );
+    }
     isTunnelConnected = true;
     isConnected = true;
-    pingMs = 0;
-    statusMessage = 'VPN TUNNEL CONNECTED';
-    addLog('sing-box reported that the VPN tunnel connected.');
-    unawaited(measurePing());
+    pingMs = verification.ping;
+    statusMessage = 'CONNECTED';
+    addLog('Server verified through the VPN tunnel (' + verification.ping.toString() + ' ms).');
   } catch (error) {
+    try { await _engine.disconnect(); } catch (_) {}
     isConnected = false;
     isTunnelConnected = false;
     pingMs = 0;
@@ -554,14 +627,26 @@ Future<void> refreshSubscription() async {
   if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
     throw Exception('No active subscription is linked to this device.');
   }
+  final reconnectAfterRefresh = isConnected || isTunnelConnected;
   await _ensureEngineInitialized();
   addLog('Refreshing subscription profiles...');
   final body = await _fetchSubscription(linkedSubUrl!);
   final imported = await _engine.importServerConfigs(body);
+  // Never leave profiles from the previous plug visible after a refresh.
+  serverProfiles = imported;
   if (imported.isEmpty) {
+    selectedServerId = null;
+    serverLatencyMs.clear();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('fs_vpn_selected_server');
     final config = await _engine.buildConfig(body);
     await _engine.checkConfig(config);
-    addLog('Subscription configuration validated. The engine will load it on next connection.');
+    addLog('Subscription configuration passed sing-box validation.');
+    if (reconnectAfterRefresh) {
+      // Raw JSON/config subscriptions also use the verified reconnect path.
+      await disconnect();
+      await connect();
+    }
     return;
   }
   serverProfiles = imported;
@@ -575,17 +660,11 @@ Future<void> refreshSubscription() async {
     selectedServerId = serverProfiles.first.id;
     await _engine.setActiveServerConfig(selectedServerId);
   }
-  if (isConnected || isTunnelConnected) {
-    await _engine.connectToServers(
-      serverProfiles,
-      selectedId: selectedServerId,
-      requestPermission: true,
-      waitUntilConnected: true,
-    );
-    isConnected = true;
-    isTunnelConnected = true;
-    pingMs = 0;
-    unawaited(measurePing());
+  if (reconnectAfterRefresh) {
+    // Reuse the normal verified connection path. Starting the engine again
+    // must not silently mark the refreshed subscription as CONNECTED.
+    await disconnect();
+    await connect();
   }
   addLog('Subscription refreshed: ${serverProfiles.length} supported profiles imported.');
 }
@@ -599,13 +678,31 @@ Future<void> disconnect() async {
   addLog('VPN disconnected');
 }
 Future<void> refreshFromPanel() async {
-  if (_refreshing) return;
+  // Serialize concurrent refreshes. Returning early here could let connect()
+  // continue using an old isPanelConnected value instead of a fresh check.
+  while (_refreshing) {
+    await Future.delayed(const Duration(milliseconds: 100));
+  }
   _refreshing = true;
+  // Preserve the selected plug by its stable database ID. The panel may
+  // reorder plugs (for example, putting the assigned plug first), so keeping
+  // only the old list index could silently switch the subscription.
+  final previousSelectedPlugId =
+      plugs.isNotEmpty && selectedPlugIndex >= 0 && selectedPlugIndex < plugs.length
+          ? plugs[selectedPlugIndex].id
+          : null;
   try {
     final deviceId = await DeviceService.getDeviceId();
     final uri = Uri.parse('$panelApiUrl/api/client/profile').replace(queryParameters: {'device_id': deviceId});
     final response = await _httpClient.get(uri, headers: {'Accept': 'application/json'}).timeout(requestTimeout);
-    if (response.statusCode == 404) { final prefs = await SharedPreferences.getInstance(); await prefs.remove(_cachedProfileKey); _setInactive('NO ACTIVE PLUG'); return; }
+    if (response.statusCode == 404) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedProfileKey);
+      _setInactive('NO ACTIVE PLUG');
+      if (isConnected || isTunnelConnected) await disconnect();
+      addLog('Panel confirmed that this device has no active account; any existing tunnel was stopped.');
+      return;
+    }
     if (response.statusCode != 200) {
        isPanelConnected = false;
        if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
@@ -613,7 +710,13 @@ Future<void> refreshFromPanel() async {
        return;
      }
     final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic>) { addLog('Invalid profile response from panel.'); return; }
+    if (decoded is! Map<String, dynamic>) {
+      isPanelConnected = false;
+      if (isLinked) statusMessage = 'OFFLINE - SAVED ACCOUNT';
+      if (isConnected || isTunnelConnected) await disconnect();
+      addLog('Invalid profile response from panel; refusing cached authorization and stopping the existing tunnel.');
+      return;
+    }
     final data = decoded;
     isPanelConnected = true;
     final status = (data['status'] ?? '').toString().toLowerCase();
@@ -627,10 +730,23 @@ Future<void> refreshFromPanel() async {
         }
       }
       if (plugs.isNotEmpty) {
+        final preservedIndex = previousSelectedPlugId == null
+            ? -1
+            : plugs.indexWhere((plug) => plug.id == previousSelectedPlugId);
+        selectedPlugIndex = preservedIndex >= 0 ? preservedIndex : 0;
         final idx = selectedPlugIndex.clamp(0, plugs.length - 1);
         selectedPlugIndex = idx;
         final p = plugs[idx];
-        linkedSubUrl = p.subscriptionUrl.isNotEmpty ? p.subscriptionUrl : (data['subscription_url']?.toString() ?? '');
+        // A selected plug must use only its own subscription. Never fall back
+        // to a different plug or legacy account-level URL.
+        linkedSubUrl = p.subscriptionUrl;
+        if (linkedSubUrl!.isEmpty) {
+          serverProfiles = [];
+          selectedServerId = null;
+          serverLatencyMs.clear();
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('fs_vpn_selected_server');
+        }
         serverName = p.plugName.isNotEmpty ? p.plugName : (data['server_name'] ?? 'FS VPN Node').toString();
         planName = p.plugName.isNotEmpty ? p.plugName : (data['plan_name'] ?? 'Active Plug').toString();
         network = p.network.isNotEmpty ? p.network : (data['network'] ?? 'Unknown').toString();
@@ -679,7 +795,23 @@ Future<void> refreshFromPanel() async {
   }
   finally { _refreshing = false; }
 }  double _toDouble(dynamic value) { if (value is num) return value.toDouble(); return double.tryParse(value?.toString() ?? '') ?? 0; }
-  void _setInactive(String message) { isLinked = false; isBlocked = false; isExpired = false; statusMessage = message; plugs = []; plugPin = ''; }
+  void _setInactive(String message) {
+    isLinked = false;
+    isBlocked = false;
+    isExpired = false;
+    isPanelConnected = true;
+    statusMessage = message;
+    linkedSubUrl = null;
+    plugs = [];
+    plugPin = '';
+    serverProfiles = [];
+    selectedServerId = null;
+    serverLatencyMs.clear();
+    serverName = '';
+    planName = '';
+    network = '';
+    hostNetwork = '';
+  }
   void _setBlocked() { isLinked = false; isBlocked = true; isExpired = false; statusMessage = 'BLOCKED'; }
   void _setExpired() { isLinked = false; isBlocked = false; isExpired = true; statusMessage = 'RENEW UR PLUG'; }
 
@@ -731,11 +863,15 @@ Future<void> refreshFromPanel() async {
     } catch (error) { addLog('Message could not be sent: $error'); return false; }
   }
   Future<Map<String, dynamic>> redeemTrialCode(String code) async {
+    final normalized = code.trim().toUpperCase();
+    if (!RegExp(r'^[A-F0-9]{12}$').hasMatch(normalized)) {
+      throw Exception('Enter the 12-character trial code.');
+    }
     final deviceId = await DeviceService.getDeviceId();
     final response = await _httpClient.post(
       Uri.parse('$panelApiUrl/api/client/redeem-trial'),
       headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-      body: jsonEncode({'device_id': deviceId, 'code': code.trim().toUpperCase()}),
+      body: jsonEncode({'device_id': deviceId, 'code': normalized}),
     ).timeout(requestTimeout);
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {

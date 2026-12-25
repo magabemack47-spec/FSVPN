@@ -45,12 +45,17 @@ async function initDb() {
   ];
   for (const sql of statements) await run(sql);
 
-  // Backward-compatible migration for databases created before server protocols were stored.
-  // Existing server rows are preserved and receive the default protocol.
-  try { await run("ALTER TABLE servers ADD COLUMN protocol TEXT DEFAULT 'VLESS'"); }
-  catch (e) {
-    const message = String(e.message || '').toLowerCase();
-    if (!message.includes('duplicate column')) throw e;
+  // Backward-compatible migrations for existing server tables.
+  // ALTER TABLE adds missing columns without deleting or replacing existing rows.
+  for (const [column, definition] of [
+    ['protocol', "TEXT DEFAULT 'VLESS'"],
+    ['config', "TEXT DEFAULT ''"]
+  ]) {
+    try { await run(`ALTER TABLE servers ADD COLUMN ${column} ${definition}`); }
+    catch (e) {
+      const message = String(e.message || '').toLowerCase();
+      if (!message.includes('duplicate column')) throw e;
+    }
   }
 
   try { await run("ALTER TABLE plugs ADD COLUMN config TEXT DEFAULT ''"); }
@@ -107,22 +112,113 @@ function remainingDays(expiresAt) {
 }
 function generatePin() { return String(Math.floor(1000 + Math.random() * 9000)); }
 
-function tcpPing(host, port = 443, timeoutMs = 3000) {
-  return new Promise(resolve => {
-    const started = Date.now();
-    const socket = net.connect({ host, port });
-    const done = ok => { try { socket.destroy(); } catch {} resolve(ok ? Date.now() - started : null); };
-    socket.setTimeout(timeoutMs);
-    socket.once('connect', () => done(true));
-    socket.once('timeout', () => done(false));
-    socket.once('error', () => done(false));
-  });
-}
-function hostPortFromUrl(u) {
+
+const allowedProxySchemes = new Set(['vless','vmess','trojan','ss','socks','socks5','http']);
+const allowedJsonOutbounds = new Set(['vless','vmess','trojan','shadowsocks','socks','http']);
+
+function decodeSubscriptionText(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  if (text.includes('://') || text.startsWith('{') || text.startsWith('[')) return text;
+  const compact = text.replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/=_-]+$/.test(compact)) return text;
   try {
-    const x = new URL(u);
-    return { host: x.hostname, port: Number(x.port) || (x.protocol === 'https:' ? 443 : 80) };
-  } catch { return null; }
+    const decoded = Buffer.from(compact.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8').trim();
+    return decoded && (decoded.includes('://') || decoded.startsWith('{') || decoded.startsWith('[')) ? decoded : text;
+  } catch { return text; }
+}
+
+function parseSupportedSubscription(raw) {
+  const body = decodeSubscriptionText(raw);
+  if (!body) throw new Error('Subscription is empty.');
+  let links = [];
+  const trimmed = body.trim();
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    let parsed;
+    try { parsed = JSON.parse(trimmed); }
+    catch { throw new Error('Subscription JSON is malformed.'); }
+    const outbounds = Array.isArray(parsed) ? parsed : parsed.outbounds;
+    if (!Array.isArray(outbounds) || outbounds.length === 0) {
+      throw new Error('Subscription JSON must contain a non-empty outbounds list.');
+    }
+    const nonProxyTypes = new Set(['direct', 'block', 'dns', 'selector', 'urltest', 'wireguard']);
+    for (const item of outbounds) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new Error('Subscription JSON contains an invalid outbound.');
+      }
+      const type = String(item.type || '').toLowerCase();
+      if (nonProxyTypes.has(type)) continue;
+      if (!allowedJsonOutbounds.has(type)) {
+        throw new Error('Unsupported protocol "' + (type || 'unknown') + '". Remove unsupported outbounds before saving this plug.');
+      }
+      links.push({
+        type,
+        server: String(item.server || ''),
+        port: Number(item.server_port || item.port || 0)
+      });
+    }
+  } else {
+    const lines = body.split(/\r?\n/).map(line => line.trim())
+      .filter(line => line && !line.startsWith('#'));
+    for (const line of lines) {
+      let u;
+      try { u = new URL(line); }
+      catch { throw new Error('Subscription contains an invalid profile line.'); }
+      const scheme = u.protocol.slice(0, -1).toLowerCase();
+      if (!allowedProxySchemes.has(scheme)) {
+        throw new Error('Unsupported protocol "' + scheme + '". Only VLESS, VMess, Trojan, Shadowsocks, SOCKS and HTTP are accepted.');
+      }
+
+      let server = u.hostname;
+      let port = Number(u.port) || (scheme === 'http' ? 80 : 0);
+      if (scheme === 'vmess' && !server) {
+        const payload = line.slice(line.indexOf('://') + 3).split('#')[0].split('?')[0];
+        try {
+          const decoded = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+          const config = JSON.parse(decoded);
+          server = String(config.add || config.server || '');
+          port = Number(config.port || 0);
+        } catch {
+          throw new Error('VMess profile is not valid base64 JSON.');
+        }
+      } else if (scheme === 'ss' && !server) {
+        const payload = line.slice(line.indexOf('://') + 3).split('#')[0].split('?')[0];
+        try {
+          const decoded = Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+          const match = decoded.match(/@?\[?([^:@\]]+)\]?:([0-9]+)$/);
+          if (match) { server = match[1]; port = Number(match[2]); }
+        } catch {}
+      }
+      links.push({ type: scheme, server, port });
+    }
+  }
+
+  if (!links.length) throw new Error('Subscription contains no supported proxy profiles.');
+  for (const item of links) {
+    if (!item.server || !Number.isInteger(item.port) || item.port < 1 || item.port > 65535) {
+      throw new Error('Subscription contains an invalid server address or port.');
+    }
+  }
+  return links;
+}
+
+async function validatePlugSubscription(value) {
+  const input = String(value || '').trim();
+  if (!input) throw new Error('Paste a subscription URL or supported configuration before saving this plug.');
+
+  // Never fetch user-supplied URLs or probe user-supplied hosts from this
+  // server. The Android client downloads HTTPS subscriptions directly.
+  if (/^https?:\/\//i.test(input)) {
+    const sourceUrl = new URL(input);
+    if (sourceUrl.protocol !== 'https:') throw new Error('Subscription URLs must use HTTPS.');
+    if (sourceUrl.username || sourceUrl.password) throw new Error('Do not put credentials in the subscription URL.');
+    if (!sourceUrl.hostname || sourceUrl.hostname.length > 253) throw new Error('Invalid subscription hostname.');
+    return { profileCount: null, reachableCount: null, sourceUrl: sourceUrl.toString(), validation: 'https_url_format_only' };
+  }
+
+  const profiles = parseSupportedSubscription(input);
+  return { profileCount: profiles.length, reachableCount: null, sourceUrl: null, validation: 'profile_format_only' };
 }
 
 async function resellerActive(id) {
@@ -208,11 +304,7 @@ app.delete('/api/admin/servers/:id', admin, async (req, res) => {
 });
 app.get('/api/admin/servers/health', admin, async (req, res) => {
   const result = await run('SELECT id,name,status,protocol,subscription_url FROM servers ORDER BY id DESC');
-  const servers = await Promise.all(result.rows.map(async s => {
-    const hp = hostPortFromUrl(s.subscription_url || '');
-    const latency = hp ? await tcpPing(hp.host, hp.port) : null;
-    return { ...s, latency_ms: latency, status: latency === null ? 'offline' : 'online' };
-  }));
+  const servers = result.rows.map(s => ({ ...s, latency_ms: null, health_status: 'not_probed', status: s.status }));
   res.json({ checked_at: new Date().toISOString(), servers });
 });
 
@@ -364,10 +456,13 @@ app.post('/api/admin/plugs', admin, async (req, res) => {
   const dataLimit = Number(body.data_limit_gb || 0);
   if (!name) return res.status(400).json({ error: 'Plug name is required' });
   if (!Number.isFinite(dataLimit) || dataLimit < 0) return res.status(400).json({ error: 'Invalid data limit' });
+  let validation;
+  try { validation = await validatePlugSubscription(body.config); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
   const result = await run(`INSERT INTO plugs (name,network,host_network,data_limit_gb,config,active) VALUES (?,?,?,?,?,1)`,
-    [name, body.network || 'all', body.host_network || 'all', dataLimit, String(body.config || '')]);
+    [name, body.network || 'all', body.host_network || 'all', dataLimit, String(body.config || '').trim()]);
   await logAction(null, 'admin', name, 'plug_created');
-  res.json({ ok: true, id: Number(result.lastInsertRowid) });
+  res.json({ ok: true, id: Number(result.lastInsertRowid), validation });
 });
 app.put('/api/admin/plugs/:id', admin, async (req, res) => {
   const id = Number(req.params.id);
@@ -381,7 +476,11 @@ app.put('/api/admin/plugs/:id', admin, async (req, res) => {
   if (!name) return res.status(400).json({ error: 'Invalid plug name' });
   if (!Number.isFinite(dataLimit) || dataLimit < 0) return res.status(400).json({ error: 'Invalid data limit' });
   const active = body.active !== undefined ? (body.active ? 1 : 0) : Number(old.active);
-  const config = body.config !== undefined ? String(body.config) : old.config;
+  const config = body.config !== undefined ? String(body.config).trim() : old.config;
+  if (config !== old.config || (active === 1 && Number(old.active) !== 1)) {
+    try { await validatePlugSubscription(config); }
+    catch (error) { return res.status(400).json({ error: error.message }); }
+  }
   await run(`UPDATE plugs SET name=?,network=?,host_network=?,data_limit_gb=?,config=?,active=? WHERE id=?`,
     [name, body.network ?? old.network, body.host_network ?? old.host_network, dataLimit, config, active, id]);
   await logAction(null, 'admin', name, 'plug_updated');
@@ -400,10 +499,7 @@ app.get('/api/admin/plugs/:id/ping', admin, async (req, res) => {
   const found = await run('SELECT * FROM plugs WHERE id=?', [req.params.id]);
   const plug = found.rows[0];
   if (!plug) return res.status(404).json({ error: 'Plug not found' });
-  const hp = hostPortFromUrl(plug.config || '');
-  if (!hp) return res.json({ id: plug.id, name: plug.name, latency_ms: null, status: 'no_config' });
-  const latency = await tcpPing(hp.host, hp.port);
-  res.json({ id: plug.id, name: plug.name, latency_ms: latency, status: latency === null ? 'offline' : 'online' });
+  res.json({ id: plug.id, name: plug.name, latency_ms: null, status: plug.config ? 'not_probed' : 'no_config' });
 });
 
 async function activate({ deviceId, nickname, resellerId = null, plugId, days, network = '', hostNetwork = '', dataLimitGB, allowExisting = false }) {
@@ -780,7 +876,15 @@ app.get('/api/client/profile', async (req, res) => {
   const days = remainingDays(client.expires_at);
   const expiresAt = client.expires_at ? new Date(client.expires_at) : null;
 
+  // Put the client's currently active plug first. The Android app initially
+  // selects index 0, so database insertion order must not decide which
+  // network subscription is delivered after a renewal or plug assignment.
   const plugRows = await getClientPlugs(client.id);
+  plugRows.sort((a, b) => {
+    const aActive = Number(a.id) === Number(client.plug_id);
+    const bActive = Number(b.id) === Number(client.plug_id);
+    return Number(bActive) - Number(aActive) || Number(a.id) - Number(b.id);
+  });
   const plugs = plugRows.map(p => ({
     id: p.id, plug_name: p.name, network: p.network, host_network: p.host_network,
     subscription_url: p.config || '', pin: client.plug_pin || '',
@@ -802,7 +906,9 @@ app.get('/api/client/profile', async (req, res) => {
 
   return res.json({
     status: 'active', ...commonProfile,
-    subscription_url: client.plug_config || '',
+    // Only expose the assigned subscription when that exact plug is active.
+    // An inactive/missing assigned plug must never fall back to its old config.
+    subscription_url: (plugRows.find(p => Number(p.id) === Number(client.plug_id))?.config || ''),
     server_name: client.plan_name || 'FS VPN Node',
     plan_name: client.plan_name || '',
     valid_until: expiresAt ? expiresAt.toISOString().slice(0, 10) : null

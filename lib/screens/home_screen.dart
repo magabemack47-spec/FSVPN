@@ -449,7 +449,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? "VPN TUNNEL CONNECTED · ${vpn.pingMs} ms"
                         : "VPN TUNNEL CONNECTED")
                     : (vpn.statusMessage == "CONNECTION FAILED"
-                        ? "The VPN tunnel could not be started."
+                        ? "The VPN server could not be verified. Check the subscription or try another server."
                         : (showBlocked
                             ? "Contact seller on WhatsApp"
                             : showExpired
