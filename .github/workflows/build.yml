@@ -257,6 +257,19 @@ jobs:
         run: flutter build apk --release --split-per-abi
 
 
+      - name: Prepare release APKs and report sizes
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk FS-VPN.apk
+          mkdir -p split-apks
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk split-apks/ 2>/dev/null || true
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk split-apks/ 2>/dev/null || true
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk split-apks/ 2>/dev/null || true
+          test -s FS-VPN.apk
+          echo "Universal APK:"
+          du -h FS-VPN.apk
+          echo "Architecture-specific APKs:"
+          du -h split-apks/* 2>/dev/null || true
+
       - name: Verify APK identity and Android version code
         run: |
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
@@ -272,19 +285,6 @@ jobs:
             exit 1
           }
           echo "Verified package ID, version name 1.0.7, and Android version code 1008."
-
-      - name: Prepare release APKs and report sizes
-        run: |
-          cp build/app/outputs/flutter-apk/app-release.apk FS-VPN.apk
-          mkdir -p split-apks
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk split-apks/ 2>/dev/null || true
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk split-apks/ 2>/dev/null || true
-          cp build/app/outputs/flutter-apk/app-x86_64-release.apk split-apks/ 2>/dev/null || true
-          test -s FS-VPN.apk
-          echo "Universal APK:"
-          du -h FS-VPN.apk
-          echo "Architecture-specific APKs:"
-          du -h split-apks/* 2>/dev/null || true
 
       - name: Upload FS VPN APK artifact
         uses: actions/upload-artifact@v4
