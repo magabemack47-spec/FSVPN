@@ -256,6 +256,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: flutter build apk --release --split-per-abi
 
+
       - name: Prepare release APKs and report sizes
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk FS-VPN.apk
@@ -269,6 +270,22 @@ jobs:
           echo "Architecture-specific APKs:"
           du -h split-apks/* 2>/dev/null || true
 
+      - name: Verify APK identity and Android version code
+        run: |
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT" || {
+            echo "Android aapt tool was not found."
+            exit 1
+          }
+
+          "$AAPT" dump badging FS-VPN.apk > /tmp/fs-vpn-apk-badging.txt
+          grep -F "package: name='com.fourseven.fs_vpn' versionCode='1008' versionName='1.0.7'" /tmp/fs-vpn-apk-badging.txt || {
+            echo "APK package/version/build code does not match the release configuration."
+            cat /tmp/fs-vpn-apk-badging.txt
+            exit 1
+          }
+          echo "Verified package ID, version name 1.0.7, and Android version code 1008."
+
       - name: Upload FS VPN APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -281,6 +298,7 @@ jobs:
       - name: Prepare signed update manifest
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
+          git fetch --no-tags origin main
           python3 - <<'PY'
           from pathlib import Path
           import hashlib
@@ -308,9 +326,16 @@ jobs:
               old = json.loads(subprocess.check_output(
                   ["git", "show", "origin/main:update.json"], text=True
               ))
-              minimum_build = int(old.get("minimum_supported_build", 0))
+              previous_build = int(old.get("latest_build", 0))
           except Exception:
-              minimum_build = 0
+              previous_build = 0
+
+          if build <= previous_build:
+              raise SystemExit(
+                  f"Android build {build} must be greater than the currently published build {previous_build}"
+              )
+
+          minimum_build = 0
 
           manifest = {
               "app_name": "FS VPN",
