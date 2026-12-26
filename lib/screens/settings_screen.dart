@@ -69,6 +69,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  String _expiryDateLabel() {
+    final raw = widget.vpnService.expiresAt.isNotEmpty
+        ? widget.vpnService.expiresAt
+        : widget.vpnService.validUntil;
+    final parsed = DateTime.tryParse(raw)?.toLocal();
+    if (parsed == null) return raw.isEmpty ? 'Not provided by panel' : raw;
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${parsed.year}-${two(parsed.month)}-${two(parsed.day)} '
+        '${two(parsed.hour)}:${two(parsed.minute)}';
+  }
+
+  String _expiryCountdown() {
+    final raw = widget.vpnService.expiresAt.isNotEmpty
+        ? widget.vpnService.expiresAt
+        : widget.vpnService.validUntil;
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return 'Expiry countdown unavailable';
+    final remaining = parsed.toLocal().difference(DateTime.now());
+    if (remaining.isNegative || remaining.inSeconds == 0) return 'Expired';
+    if (remaining.inDays > 0) {
+      return '${remaining.inDays} day(s) remaining';
+    }
+    if (remaining.inHours > 0) {
+      return '${remaining.inHours} hour(s) remaining';
+    }
+    return '${remaining.inMinutes.clamp(1, 59)} minute(s) remaining';
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
 
@@ -468,6 +496,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ? 'Loading your device identifier...'
                   : 'Tap to copy\n$_deviceId',
               highlight: true,
+            ),
+          ),
+
+          if (widget.vpnService.isLinked ||
+              widget.vpnService.expiresAt.isNotEmpty ||
+              widget.vpnService.validUntil.isNotEmpty) ...[
+            _sectionTitle('ACCOUNT & EXPIRY'),
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.cardWhite,
+                borderRadius: BorderRadius.circular(17),
+                border: Border.all(color: AppColors.brandBlue.withOpacity(0.35)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.vpnService.accountType.toUpperCase() == 'TRIAL'
+                        ? 'TRIAL ACCOUNT'
+                        : 'SUBSCRIPTION ACCOUNT',
+                    style: const TextStyle(
+                      color: AppColors.brandBlue,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Expires: ${_expiryDateLabel()}',
+                    style: const TextStyle(
+                      color: AppColors.textDark,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _expiryCountdown(),
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          _sectionTitle('TRIAL ACCESS'),
+
+          InkWell(
+            onTap: _enterTrialCode,
+            borderRadius: BorderRadius.circular(17),
+            child: _tile(
+              Icons.card_giftcard_rounded,
+              'ENTER TRIAL CODE',
+              'Redeem a valid code to activate a trial on this device',
             ),
           ),
 

@@ -54,11 +54,11 @@ jobs:
 
           if [ -n "$SRC" ]; then
             convert "$SRC" -resize 1024x1024 \
-              -background "#071936" -gravity center \
+              -background "#160609" -gravity center \
               -extent 1024x1024 PNG32:assets/icon.png
           else
-            convert -size 1024x1024 xc:"#071936" \
-              -fill "#00E676" -gravity center \
+            convert -size 1024x1024 xc:"#160609" \
+              -fill "#FF3347" -gravity center \
               -pointsize 150 -annotate +0+0 "FS VPN" \
               assets/icon.png
           fi
@@ -73,6 +73,39 @@ jobs:
             --platforms=android \
             --project-name=fs_vpn \
             --org=com.fourseven .
+
+      - name: Add Maven Central mirror for reliable Android builds
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          files = [
+              Path("android/settings.gradle.kts"),
+              Path("android/build.gradle.kts"),
+              Path("android/app/build.gradle.kts"),
+          ]
+
+          changed = 0
+          for file in files:
+              if not file.exists():
+                  continue
+              content = file.read_text()
+              if "maven-central.storage-download.googleapis.com" in content:
+                  continue
+              if "mavenCentral()" in content:
+                  content = content.replace("mavenCentral()", mirror + "\n        mavenCentral()")
+                  file.write_text(content)
+                  changed += 1
+
+          settings = Path("android/settings.gradle.kts")
+          if not settings.exists():
+              raise SystemExit("Generated Android settings.gradle.kts is missing")
+          settings_text = settings.read_text()
+          if "maven-central.storage-download.googleapis.com" not in settings_text:
+              raise SystemExit("Could not configure Maven Central mirror in Android plugin repositories")
+          print(f"Configured Maven Central mirror in {changed} Gradle file(s).")
+          PY
 
       - name: Configure Android app and signing
         run: |
@@ -279,12 +312,22 @@ jobs:
           }
 
           "$AAPT" dump badging FS-VPN.apk > /tmp/fs-vpn-apk-badging.txt
-          grep -F "package: name='com.fourseven.fs_vpn' versionCode='1008' versionName='1.0.7'" /tmp/fs-vpn-apk-badging.txt || {
-            echo "APK package/version/build code does not match the release configuration."
-            cat /tmp/fs-vpn-apk-badging.txt
-            exit 1
-          }
-          echo "Verified package ID, version name 1.0.7, and Android version code 1008."
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          pubspec = Path("pubspec.yaml").read_text(encoding="utf-8")
+          match = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$", pubspec, re.M)
+          if not match:
+              raise SystemExit("Could not read app version from pubspec.yaml")
+
+          version, build = match.group(1), match.group(2)
+          badging = Path("/tmp/fs-vpn-apk-badging.txt").read_text(encoding="utf-8")
+          expected = f"package: name='com.fourseven.fs_vpn' versionCode='{build}' versionName='{version}'"
+          if expected not in badging:
+              raise SystemExit("APK package/version/build code does not match the release configuration.\n" + badging)
+          print(f"Verified package ID, version name {version}, and Android version code {build}.")
+          PY
 
       - name: Upload FS VPN APK artifact
         uses: actions/upload-artifact@v4

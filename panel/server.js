@@ -893,6 +893,7 @@ app.get('/api/client/profile', async (req, res) => {
 
   const commonProfile = {
     network: client.network || 'all', host_network: client.host_network || 'all',
+    account_type: String(client.nickname || '').toLowerCase() === 'trial' ? 'trial' : 'subscription',
     expires_at: client.expires_at || null, days_left: days,
     data_limit_gb: Number(client.data_limit_gb || 0),
     data_used_gb: Number(client.data_used_gb || 0),
