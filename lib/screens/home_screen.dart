@@ -56,6 +56,32 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() {});
   }
 
+  String _formatExpiry(String value) {
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null) return value.isEmpty ? 'Not available' : value;
+    final local = parsed.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '$day/$month/${local.year} $hour:$minute';
+  }
+
+  String _remainingTime(String value) {
+    final expiry = DateTime.tryParse(value);
+    if (expiry == null) return widget.vpnService.daysLeft.isEmpty
+        ? 'Time remaining unavailable'
+        : '${widget.vpnService.daysLeft} days remaining';
+    final remaining = expiry.toLocal().difference(DateTime.now());
+    if (remaining.isNegative || remaining == Duration.zero) return 'Expired';
+    final days = remaining.inDays;
+    final hours = remaining.inHours % 24;
+    final minutes = remaining.inMinutes % 60;
+    if (days > 0) return '$days days, $hours hours remaining';
+    if (hours > 0) return '$hours hours, $minutes minutes remaining';
+    return '$minutes minutes remaining';
+  }
+
   Future<void> _launchUrl(String url) async {
     final uri = Uri.parse(url);
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
@@ -494,7 +520,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           const SizedBox(height: 22),
-          if (vpn.isLinked && vpn.serverProfiles.isNotEmpty)
+          if (vpn.isLinked)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(14),
@@ -503,111 +529,30 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    "VPN SERVER",
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.textMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    value: vpn.selectedServerId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: "Choose an authorised server",
-                      border: OutlineInputBorder(),
-                    ),
-                    items: vpn.serverProfiles.map((server) {
-                      final latency = vpn.serverLatencyMs[server.id];
-                      return DropdownMenuItem<String>(
-                        value: server.id,
-                        child: Text(
-                          latency == null
-                              ? server.name
-                              : "${server.name} · ${latency} ms",
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (id) async {
-                      if (id == null || vpn.isConnecting) return;
-                      try {
-                        await vpn.selectServerProfile(id);
-                        if (mounted) setState(() {});
-                      } catch (error) {
-                        if (mounted) {
+              child: OutlinedButton.icon(
+                onPressed: vpn.isConnecting
+                    ? null
+                    : () async {
+                        try {
+                          await vpn.refreshSubscription();
+                          await vpn.loadServerProfiles();
+                          if (mounted) setState(() {});
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text("Server switch failed: $error"),
-                              backgroundColor: AppColors.danger,
-                            ),
+                            const SnackBar(content: Text("Subscription refreshed.")),
                           );
+                        } catch (error) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text("Subscription refresh failed: $error"),
+                                backgroundColor: AppColors.danger,
+                              ),
+                            );
+                          }
                         }
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: vpn.isConnecting
-                            ? null
-                            : () async {
-                                try {
-                                  await vpn.connectWithBestServer(vpn.serverProfiles);
-                                  if (mounted) setState(() {});
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text("Best responsive server selected.")),
-                                  );
-                                } catch (error) {
-                                  if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text("Server test failed: $error"),
-                                        backgroundColor: AppColors.danger,
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                        icon: const Icon(Icons.speed),
-                        label: const Text("TEST BEST SERVER"),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: vpn.isConnecting
-                            ? null
-                            : () async {
-                                try {
-                                  await vpn.refreshSubscription();
-                                  await vpn.loadServerProfiles();
-                                  if (mounted) setState(() {});
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text("Subscription refreshed.")),
-                                  );
-                                } catch (error) {
-                                  if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text("Subscription refresh failed: $error"),
-                                        backgroundColor: AppColors.danger,
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                        icon: const Icon(Icons.sync),
-                        label: const Text("REFRESH SUBSCRIPTION"),
-                      ),
-                    ],
-                  ),
-                ],
+                      },
+                icon: const Icon(Icons.sync),
+                label: const Text("REFRESH SUBSCRIPTION"),
               ),
             ),
           if (vpn.isLinked && vpn.plugs.length > 1)
@@ -772,10 +717,26 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         Text(
-                          "Valid: ${vpn.validUntil} (${vpn.daysLeft})",
+                          vpn.accountType == 'trial' ? 'TRIAL ACCOUNT' : 'SUBSCRIPTION',
+                          style: const TextStyle(
+                            color: AppColors.brandBlue,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          "Expires: ${_formatExpiry(vpn.expiresAt.isNotEmpty ? vpn.expiresAt : vpn.validUntil)}",
                           style: const TextStyle(
                             color: AppColors.softGreen,
                             fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          _remainingTime(vpn.expiresAt),
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
