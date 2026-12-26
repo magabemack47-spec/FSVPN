@@ -503,30 +503,113 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: OutlinedButton.icon(
-                onPressed: vpn.isConnecting
-                    ? null
-                    : () async {
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (vpn.serverProfiles.isNotEmpty) ...[
+                    const Text(
+                      "VPN SERVER",
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      value: vpn.serverProfiles.any((server) => server.id == vpn.selectedServerId)
+                          ? vpn.selectedServerId
+                          : null,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: "Choose an authorised server",
+                        border: OutlineInputBorder(),
+                      ),
+                      items: vpn.serverProfiles.map((server) {
+                        final latency = vpn.serverLatencyMs[server.id];
+                        return DropdownMenuItem<String>(
+                          value: server.id,
+                          child: Text(
+                            latency == null ? server.name : "${server.name} · ${latency} ms",
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (id) async {
+                        if (id == null || vpn.isConnecting) return;
                         try {
-                          await vpn.refreshSubscription();
-                          await vpn.loadServerProfiles();
+                          await vpn.selectServerProfile(id);
                           if (mounted) setState(() {});
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text("Subscription refreshed.")),
-                          );
                         } catch (error) {
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text("Subscription refresh failed: $error"),
+                                content: Text("Server switch failed: $error"),
                                 backgroundColor: AppColors.danger,
                               ),
                             );
                           }
                         }
                       },
-                icon: const Icon(Icons.sync),
-                label: const Text("REFRESH SUBSCRIPTION"),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: vpn.isConnecting || vpn.serverProfiles.isEmpty
+                            ? null
+                            : () async {
+                                try {
+                                  await vpn.connectWithBestServer(vpn.serverProfiles);
+                                  if (mounted) setState(() {});
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text("Best responsive server selected.")),
+                                  );
+                                } catch (error) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text("Server test failed: $error"),
+                                        backgroundColor: AppColors.danger,
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.speed),
+                        label: const Text("TEST BEST SERVER"),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: vpn.isConnecting
+                            ? null
+                            : () async {
+                                try {
+                                  await vpn.refreshSubscription();
+                                  await vpn.loadServerProfiles();
+                                  if (mounted) setState(() {});
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text("Subscription refreshed.")),
+                                  );
+                                } catch (error) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text("Subscription refresh failed: $error"),
+                                        backgroundColor: AppColors.danger,
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.sync),
+                        label: const Text("REFRESH SUBSCRIPTION"),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           if (vpn.isLinked && vpn.plugs.length > 1)
