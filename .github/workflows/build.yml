@@ -94,7 +94,7 @@ jobs:
               if "maven-central.storage-download.googleapis.com" in content:
                   continue
               if "mavenCentral()" in content:
-                  content = content.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
+                  content = content.replace("mavenCentral()", mirror + "\n        mavenCentral()")
                   file.write_text(content)
                   changed += 1
 
