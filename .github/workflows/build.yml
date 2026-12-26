@@ -10,13 +10,13 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Publish this version tag (for example v1.0.8); leave blank to build only"
+        description: "Publish this version tag (for example v1.0.9); leave blank to build only"
         required: false
         type: string
   workflow_call:
     inputs:
       release_tag:
-        description: "Version tag to publish (for example v1.0.8)"
+        description: "Version tag to publish (for example v1.0.9)"
         required: false
         type: string
 
@@ -64,11 +64,11 @@ jobs:
 
           if [ -n "$SRC" ]; then
             convert "$SRC" -resize 1024x1024 \
-              -background "#160609" -gravity center \
+              -background "#071936" -gravity center \
               -extent 1024x1024 PNG32:assets/icon.png
           else
-            convert -size 1024x1024 xc:"#160609" \
-              -fill "#FF3347" -gravity center \
+            convert -size 1024x1024 xc:"#071936" \
+              -fill "#00C853" -gravity center \
               -pointsize 150 -annotate +0+0 "FS VPN" \
               assets/icon.png
           fi
