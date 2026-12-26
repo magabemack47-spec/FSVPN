@@ -35,6 +35,7 @@ jobs:
       - name: Validate panel and backend JavaScript
         run: |
           node --check panel/server.js
+          node --check panel/subscription.js
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -45,6 +46,7 @@ jobs:
           Path("/tmp/fs-vpn-panel.js").write_text(scripts[-1], encoding="utf-8")
           PY
           node --check /tmp/fs-vpn-panel.js
+          npm --prefix panel test
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
