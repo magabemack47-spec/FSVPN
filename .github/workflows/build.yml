@@ -74,6 +74,39 @@ jobs:
             --project-name=fs_vpn \
             --org=com.fourseven .
 
+      - name: Add Maven Central mirror for reliable Android builds
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          files = [
+              Path("android/settings.gradle.kts"),
+              Path("android/build.gradle.kts"),
+              Path("android/app/build.gradle.kts"),
+          ]
+
+          changed = 0
+          for file in files:
+              if not file.exists():
+                  continue
+              content = file.read_text()
+              if "maven-central.storage-download.googleapis.com" in content:
+                  continue
+              if "mavenCentral()" in content:
+                  content = content.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
+                  file.write_text(content)
+                  changed += 1
+
+          settings = Path("android/settings.gradle.kts")
+          if not settings.exists():
+              raise SystemExit("Generated Android settings.gradle.kts is missing")
+          settings_text = settings.read_text()
+          if "maven-central.storage-download.googleapis.com" not in settings_text:
+              raise SystemExit("Could not configure Maven Central mirror in Android plugin repositories")
+          print(f"Configured Maven Central mirror in {changed} Gradle file(s).")
+          PY
+
       - name: Configure Android app and signing
         run: |
           python3 - <<'PY'
