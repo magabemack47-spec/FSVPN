@@ -471,6 +471,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
+          _sectionTitle('TRIAL ACCESS'),
+
+          InkWell(
+            onTap: _enterTrialCode,
+            borderRadius: BorderRadius.circular(17),
+            child: _tile(
+              Icons.card_giftcard_rounded,
+              'ENTER TRIAL CODE',
+              'Redeem a valid code to activate a trial on this device',
+            ),
+          ),
+
           _sectionTitle('CONNECTION'),
 
           InkWell(
