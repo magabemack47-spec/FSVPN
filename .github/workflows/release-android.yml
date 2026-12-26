@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Version to publish; must match pubspec.yaml (for example v1.0.8)"
+        description: "Version to publish; must match pubspec.yaml (for example v1.0.9)"
         required: true
         type: string
 

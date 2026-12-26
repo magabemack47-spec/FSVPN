@@ -23,6 +23,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _appVersion = 'Loading...';
   bool _loadingDevice = true;
   bool _checkingUpdates = false;
+  bool _refreshingSubscription = false;
 
   @override
   void initState() {
@@ -434,6 +435,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _refreshSubscription() async {
+    if (_refreshingSubscription) return;
+    setState(() => _refreshingSubscription = true);
+    try {
+      await widget.vpnService.refreshSubscription();
+      await widget.vpnService.loadServerProfiles();
+      _showMessage('Subscription refreshed.');
+    } catch (error) {
+      _showMessage('Subscription refresh failed: $error');
+    } finally {
+      if (mounted) setState(() => _refreshingSubscription = false);
+    }
+  }
+
   void _openHotspotSettings() {
     _showDialog(
       'HOTSPOT & TETHERING',
@@ -560,6 +575,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           _sectionTitle('CONNECTION'),
+
+          InkWell(
+            onTap: _refreshingSubscription ? null : _refreshSubscription,
+            borderRadius: BorderRadius.circular(17),
+            child: _tile(
+              Icons.sync_rounded,
+              'REFRESH SUBSCRIPTION',
+              _refreshingSubscription
+                  ? 'Refreshing your authorised server profiles...'
+                  : 'Update your authorised server profiles',
+            ),
+          ),
 
           InkWell(
             onTap: _manageDns,
