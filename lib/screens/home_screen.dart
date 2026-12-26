@@ -698,7 +698,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             fontWeight: FontWeight.w900,
                           ),
                         ),
-                        ),
                         if (vpn.plugPin.isNotEmpty)
                           Row(
                             children: [
