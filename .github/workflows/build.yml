@@ -54,11 +54,11 @@ jobs:
 
           if [ -n "$SRC" ]; then
             convert "$SRC" -resize 1024x1024 \
-              -background "#071936" -gravity center \
+              -background "#160609" -gravity center \
               -extent 1024x1024 PNG32:assets/icon.png
           else
-            convert -size 1024x1024 xc:"#071936" \
-              -fill "#00E676" -gravity center \
+            convert -size 1024x1024 xc:"#160609" \
+              -fill "#FF3347" -gravity center \
               -pointsize 150 -annotate +0+0 "FS VPN" \
               assets/icon.png
           fi
@@ -279,12 +279,22 @@ jobs:
           }
 
           "$AAPT" dump badging FS-VPN.apk > /tmp/fs-vpn-apk-badging.txt
-          grep -F "package: name='com.fourseven.fs_vpn' versionCode='1008' versionName='1.0.7'" /tmp/fs-vpn-apk-badging.txt || {
-            echo "APK package/version/build code does not match the release configuration."
-            cat /tmp/fs-vpn-apk-badging.txt
-            exit 1
-          }
-          echo "Verified package ID, version name 1.0.7, and Android version code 1008."
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          pubspec = Path("pubspec.yaml").read_text(encoding="utf-8")
+          match = re.search(r"^version:\s*([0-9]+\\.[0-9]+\\.[0-9]+)\\+([0-9]+)\\s*$", pubspec, re.M)
+          if not match:
+              raise SystemExit("Could not read app version from pubspec.yaml")
+
+          version, build = match.group(1), match.group(2)
+          badging = Path("/tmp/fs-vpn-apk-badging.txt").read_text(encoding="utf-8")
+          expected = f"package: name='com.fourseven.fs_vpn' versionCode='{build}' versionName='{version}'"
+          if expected not in badging:
+              raise SystemExit("APK package/version/build code does not match the release configuration.\\n" + badging)
+          print(f"Verified package ID, version name {version}, and Android version code {build}.")
+          PY
 
       - name: Upload FS VPN APK artifact
         uses: actions/upload-artifact@v4
