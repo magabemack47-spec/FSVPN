@@ -2,6 +2,11 @@ name: Build FS VPN signed release
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Version to publish; must match pubspec.yaml (for example v1.0.8)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -11,6 +16,8 @@ jobs:
     # Reuse the production-tested workflow so signing, versioning,
     # APK verification, artifacts, and tagged GitHub releases stay in sync.
     uses: ./.github/workflows/build.yml
+    with:
+      release_tag: ${{ inputs.release_tag }}
     secrets: inherit
     permissions:
       contents: write
