@@ -925,63 +925,80 @@ Future<void> refreshFromPanel() async {
       final info = await PackageInfo.fromPlatform();
       final installedBuild = int.tryParse(info.buildNumber) ?? 0;
       addLog('Installed version: ${info.version} (build ${info.buildNumber})');
-      final manifestUri = Uri.parse(
-        'https://raw.githubusercontent.com/magabemack47-spec/FSVPN/main/update.json',
-      ).replace(queryParameters: {
-        'cache_bust': DateTime.now().millisecondsSinceEpoch.toString(),
-      });
-      final response = await _httpClient.get(manifestUri, headers: {
-        'Accept': 'application/json',
-        'Cache-Control': 'no-cache',
-        'Pragma': 'no-cache',
-      }).timeout(requestTimeout);
-      if (response.statusCode != 200) {
-        addLog('Update manifest returned HTTP ${response.statusCode}.');
-        return null;
+      final manifestUris = [
+        Uri.parse('$panelApiUrl/api/client/update'),
+        Uri.parse(
+          'https://raw.githubusercontent.com/magabemack47-spec/FSVPN/main/update.json',
+        ),
+      ];
+      for (final sourceUri in manifestUris) {
+        final manifestUri = sourceUri.replace(queryParameters: {
+          'cache_bust': DateTime.now().millisecondsSinceEpoch.toString(),
+        });
+        try {
+          final response = await _httpClient.get(manifestUri, headers: {
+            'Accept': 'application/json',
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
+          }).timeout(requestTimeout);
+          if (response.statusCode != 200) {
+            addLog(
+              'Update source ${sourceUri.host} returned HTTP ${response.statusCode}.',
+            );
+            continue;
+          }
+          final decoded = jsonDecode(response.body);
+          if (decoded is! Map<String, dynamic>) {
+            addLog('Update manifest from ${sourceUri.host} has an invalid format.');
+            continue;
+          }
+          final latestBuild =
+              int.tryParse(decoded['latest_build']?.toString() ?? '') ?? 0;
+          final minimumBuild =
+              int.tryParse(decoded['minimum_supported_build']?.toString() ?? '') ??
+                  0;
+          final apkUrl = (decoded['apk_url'] ?? '').toString();
+          final releasePage = (decoded['release_page'] ?? '').toString();
+          final checksum = (decoded['sha256'] ?? '').toString().toLowerCase();
+          final apkUri = Uri.tryParse(apkUrl);
+          final releaseUri = Uri.tryParse(releasePage);
+          if (latestBuild <= 0 ||
+              minimumBuild < 0 ||
+              minimumBuild > latestBuild ||
+              apkUri == null ||
+              apkUri.scheme != 'https' ||
+              apkUri.host.toLowerCase() != 'github.com' ||
+              !apkUri.path.contains('/releases/download/') ||
+              releaseUri == null ||
+              releaseUri.scheme != 'https' ||
+              releaseUri.host.toLowerCase() != 'github.com' ||
+              !releaseUri.path.contains('/releases/') ||
+              !RegExp(r'^[a-f0-9]{64}$').hasMatch(checksum)) {
+            addLog('Update manifest from ${sourceUri.host} is invalid.');
+            continue;
+          }
+          if (latestBuild <= installedBuild) {
+            addLog('No newer build found at ${sourceUri.host}.');
+            continue;
+          }
+          addLog('A new FS VPN version is available.');
+          return {
+            'app_name': (decoded['app_name'] ?? 'FS VPN').toString(),
+            'latest_version': (decoded['latest_version'] ?? '').toString(),
+            'latest_build': latestBuild,
+            'minimum_supported_build': minimumBuild,
+            'apk_url': apkUrl,
+            'release_page': releasePage,
+            'release_notes': (decoded['release_notes'] ?? '').toString(),
+            'sha256': checksum,
+            'update_required': installedBuild < minimumBuild,
+          };
+        } catch (error) {
+          addLog('Update source ${sourceUri.host} unavailable: $error');
+        }
       }
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
-        addLog('Update manifest format is invalid.');
-        return null;
-      }
-      final latestBuild = int.tryParse(decoded['latest_build']?.toString() ?? '') ?? 0;
-      final minimumBuild = int.tryParse(decoded['minimum_supported_build']?.toString() ?? '') ?? 0;
-      final apkUrl = (decoded['apk_url'] ?? '').toString();
-      final releasePage = (decoded['release_page'] ?? '').toString();
-      final checksum = (decoded['sha256'] ?? '').toString().toLowerCase();
-      final apkUri = Uri.tryParse(apkUrl);
-      final releaseUri = Uri.tryParse(releasePage);
-      if (latestBuild <= 0 ||
-          minimumBuild < 0 ||
-          minimumBuild > latestBuild ||
-          apkUri == null ||
-          apkUri.scheme != 'https' ||
-          apkUri.host.toLowerCase() != 'github.com' ||
-          !apkUri.path.contains('/releases/download/') ||
-          releaseUri == null ||
-          releaseUri.scheme != 'https' ||
-          releaseUri.host.toLowerCase() != 'github.com' ||
-          !releaseUri.path.contains('/releases/') ||
-          !RegExp(r'^[a-f0-9]{64}$').hasMatch(checksum)) {
-        addLog('Update manifest contains invalid release information.');
-        return null;
-      }
-      if (latestBuild <= installedBuild) {
-        addLog('FS VPN is up to date.');
-        return null;
-      }
-      addLog('A new FS VPN version is available.');
-      return {
-        'app_name': (decoded['app_name'] ?? 'FS VPN').toString(),
-        'latest_version': (decoded['latest_version'] ?? '').toString(),
-        'latest_build': latestBuild,
-        'minimum_supported_build': minimumBuild,
-        'apk_url': apkUrl,
-        'release_page': releasePage,
-        'release_notes': (decoded['release_notes'] ?? '').toString(),
-        'sha256': checksum,
-        'update_required': installedBuild < minimumBuild,
-      };
+      addLog('No newer update was found on the available update sources.');
+      return null;
     } catch (error) {
       addLog('Update check unavailable: $error');
       return null;
