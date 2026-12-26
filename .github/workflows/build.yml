@@ -429,9 +429,10 @@ jobs:
           git fetch origin main
           git checkout -B update-manifest origin/main
           cp /tmp/fs-vpn-update.json update.json
+          cp /tmp/fs-vpn-update.json panel/update.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add update.json
+          git add update.json panel/update.json
           if git diff --cached --quiet; then
             echo "Update manifest is already current."
           else

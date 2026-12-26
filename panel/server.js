@@ -26,6 +26,11 @@ app.disable('x-powered-by');
 app.use(cors({ methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'], allowedHeaders: ['Content-Type','Authorization'] }));
 app.use(express.json({ limit: '2mb' }));
 
+const updateManifest = require('./update.json');
+app.get('/api/client/update', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(updateManifest);
+});
+
 const protocols = ['VLESS','VMess','Trojan','Shadowsocks','SOCKS','HTTP'];
 
 async function run(sql, args = []) { return db.execute({ sql, args }); }
