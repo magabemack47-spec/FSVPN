@@ -63,6 +63,8 @@ class VpnService {
   String network = '';
   String hostNetwork = '';
   String validUntil = '';
+  String expiresAt = '';
+  String accountType = 'subscription';
   String daysLeft = '';
 
   double dataUsedGB = 0;
@@ -254,6 +256,8 @@ Future<void> loadSavedLink() async {
     }
 
     validUntil = (decoded['valid_until'] ?? '').toString();
+    expiresAt = (decoded['expires_at'] ?? '').toString();
+    accountType = (decoded['account_type'] ?? 'subscription').toString();
     daysLeft = (decoded['days_left'] ?? '').toString();
     dataLimitGB = _toDouble(decoded['data_limit_gb']);
     dataUsedGB = _toDouble(decoded['data_used_gb']);
@@ -307,7 +311,7 @@ Future<void> unlinkDevice() async {
   await prefs.remove('fs_vpn_saved_link');
   await prefs.remove(_cachedProfileKey);
   linkedSubUrl = null; serverName = ''; planName = ''; network = ''; hostNetwork = '';
-  validUntil = ''; daysLeft = ''; dataLimitGB = 0; dataUsedGB = 0;
+  validUntil = ''; expiresAt = ''; accountType = 'subscription'; daysLeft = ''; dataLimitGB = 0; dataUsedGB = 0;
   plugPin = ''; plugs = []; announcements = [];
   isLinked = false; isBlocked = false; isExpired = false;
   statusMessage = 'NO ACTIVE PLUG';
@@ -498,7 +502,7 @@ Future<void> connect() async {
   // Cached data is for offline display only, never fresh tunnel authorization.
   await refreshFromPanel();
   if (!isPanelConnected) {
-    throw Exception('Cannot verify your account. Use an operator-approved network route and try again.');
+    throw Exception('FS VPN cannot reach the panel. Your saved account can be viewed offline, but starting a VPN tunnel requires a working Wi-Fi or mobile-data connection and a reachable authorised VPN server.');
   }
   if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
     throw Exception('No active plug. Send your Device ID to your seller first.');
@@ -759,6 +763,8 @@ Future<void> refreshFromPanel() async {
         hostNetwork = (data['host_network'] ?? network).toString();
       }
       validUntil = (data['valid_until'] ?? '').toString();
+      expiresAt = (data['expires_at'] ?? '').toString();
+      accountType = (data['account_type'] ?? 'subscription').toString();
       daysLeft = (data['days_left'] ?? '').toString();
       dataLimitGB = _toDouble(data['data_limit_gb']);
       dataUsedGB = _toDouble(data['data_used_gb']);
