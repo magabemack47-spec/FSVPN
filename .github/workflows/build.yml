@@ -284,7 +284,7 @@ jobs:
           import re
 
           pubspec = Path("pubspec.yaml").read_text(encoding="utf-8")
-          match = re.search(r"^version:\s*([0-9]+\\.[0-9]+\\.[0-9]+)\\+([0-9]+)\\s*$", pubspec, re.M)
+          match = re.search(r"^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\s*$", pubspec, re.M)
           if not match:
               raise SystemExit("Could not read app version from pubspec.yaml")
 
@@ -292,7 +292,7 @@ jobs:
           badging = Path("/tmp/fs-vpn-apk-badging.txt").read_text(encoding="utf-8")
           expected = f"package: name='com.fourseven.fs_vpn' versionCode='{build}' versionName='{version}'"
           if expected not in badging:
-              raise SystemExit("APK package/version/build code does not match the release configuration.\\n" + badging)
+              raise SystemExit("APK package/version/build code does not match the release configuration.\n" + badging)
           print(f"Verified package ID, version name {version}, and Android version code {build}.")
           PY
 
