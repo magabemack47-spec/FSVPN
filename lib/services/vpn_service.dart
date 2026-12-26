@@ -325,7 +325,12 @@ Future<void> requestVpnPermissionOnly() async {
 }
 bool _isDirectProxyUri(Uri uri) {
   final scheme = uri.scheme.toLowerCase();
-  return (scheme == 'http' || scheme == 'socks' || scheme == 'socks5') && uri.hasAuthority && uri.hasPort && uri.host.isNotEmpty;
+  return (scheme == 'http' || scheme == 'socks' || scheme == 'socks5') &&
+      uri.hasAuthority &&
+      uri.host.isNotEmpty &&
+      (uri.hasPort || scheme == 'http') &&
+      (uri.path.isEmpty || uri.path == '/') &&
+      uri.query == null;
 }
 Future<String> _fetchSubscription(String value) async {
   final trimmed = value.trim();
@@ -363,12 +368,19 @@ List<String> _parseConfigurationLinks(String body) {
     if (supportedSchemes.contains(uri.scheme.toLowerCase())) links.add(value);
   }
   return links;
-}String _buildHttpOrSocksOutbound(String rawLink) {
+}
+
+String _buildHttpOrSocksOutbound(String rawLink) {
   final uri = Uri.parse(rawLink);
   final scheme = uri.scheme.toLowerCase();
   if (!_isDirectProxyUri(uri)) throw Exception('Invalid HTTP or SOCKS proxy address.');
   final type = scheme == 'http' ? 'http' : 'socks';
-  final outbound = <String, dynamic>{'type': type, 'tag': 'fs-vpn-server', 'server': uri.host, 'server_port': uri.port};
+  final outbound = <String, dynamic>{
+    'type': type,
+    'tag': 'fs-vpn-server',
+    'server': uri.host,
+    'server_port': uri.hasPort ? uri.port : 80,
+  };
   if (uri.userInfo.isNotEmpty) {
     final parts = uri.userInfo.split(':');
     outbound['username'] = Uri.decodeComponent(parts.first);
@@ -376,6 +388,18 @@ List<String> _parseConfigurationLinks(String body) {
   }
   return jsonEncode(outbound);
 }
+
+String _prepareDirectProxyConfiguration(String body) {
+  final links = _parseConfigurationLinks(body);
+  if (links.length != 1) return body;
+  final uri = Uri.tryParse(links.single);
+  if (uri == null ||
+      !['http', 'socks', 'socks5'].contains(uri.scheme.toLowerCase())) {
+    return body;
+  }
+  return _buildHttpOrSocksOutbound(links.single);
+}
+
 String _serverRemark(String rawLink) {
   final uri = Uri.tryParse(rawLink);
   if (uri == null) return 'FS VPN Server';
@@ -502,7 +526,9 @@ Future<void> connect() async {
   // Cached data is for offline display only, never fresh tunnel authorization.
   await refreshFromPanel();
   if (!isPanelConnected) {
-    throw Exception('FS VPN cannot reach the panel. Your saved account can be viewed offline, but starting a VPN tunnel requires a working Wi-Fi or mobile-data connection and a reachable authorised VPN server.');
+    throw Exception(
+      'FS VPN cannot reach the account panel. To connect using carrier zero-rated access, the carrier route must allow the panel, the subscription URL host (if separate), and your authorised VPN server. Zero-rating is controlled by your carrier; saved account details alone cannot authorize a tunnel.',
+    );
   }
   if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
     throw Exception('No active plug. Send your Device ID to your seller first.');
@@ -517,8 +543,11 @@ Future<void> connect() async {
   addLog('Preparing VPN connection...');
   try {
     await _ensureEngineInitialized();
-    final body = await _fetchSubscription(linkedSubUrl!);
-    if (body.trim().isEmpty) throw Exception('The subscription returned no configuration data.');
+    final subscriptionBody = await _fetchSubscription(linkedSubUrl!);
+    if (subscriptionBody.trim().isEmpty) {
+      throw Exception('The subscription returned no configuration data.');
+    }
+    final body = _prepareDirectProxyConfiguration(subscriptionBody);
 
     addLog('Importing and validating subscription profiles...');
     final imported = await _engine.importServerConfigs(body);
@@ -634,7 +663,8 @@ Future<void> refreshSubscription() async {
   final reconnectAfterRefresh = isConnected || isTunnelConnected;
   await _ensureEngineInitialized();
   addLog('Refreshing subscription profiles...');
-  final body = await _fetchSubscription(linkedSubUrl!);
+  final subscriptionBody = await _fetchSubscription(linkedSubUrl!);
+  final body = _prepareDirectProxyConfiguration(subscriptionBody);
   final imported = await _engine.importServerConfigs(body);
   // Never leave profiles from the previous plug visible after a refresh.
   serverProfiles = imported;
