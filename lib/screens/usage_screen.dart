@@ -209,17 +209,17 @@ class _UsageScreenState extends State<UsageScreen> {
                     color: Colors.white70,
                     fontSize: 13,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    vpnService.trafficStatsAvailable
-                        ? 'Metering: active tunnel counters'
-                        : vpnService.isConnected
-                            ? 'Waiting for tunnel traffic counters'
-                            : 'Usage updates when tunnel counters are reported',
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                    ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  vpnService.trafficStatsAvailable
+                      ? 'Metering: active tunnel counters'
+                      : vpnService.isConnected
+                          ? 'Waiting for tunnel traffic counters'
+                          : 'Usage updates when tunnel counters are reported',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
                   ),
                 ),
                 const SizedBox(height: 18),
