@@ -9,6 +9,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { createClient } = require('@libsql/client');
 const { validatePlugSubscription } = require('./subscription');
+const { counterDelta, heartbeatIsRecent } = require('./telemetry');
 
 const app = express();
 
@@ -32,6 +33,7 @@ app.get('/api/client/update', (_req, res) => {
 });
 
 const protocols = ['VLESS','VMess','Trojan','Shadowsocks','SOCKS','HTTP'];
+const heartbeatWindowSeconds = 90;
 
 async function run(sql, args = []) { return db.execute({ sql, args }); }
 
@@ -41,7 +43,7 @@ async function initDb() {
     `CREATE TABLE IF NOT EXISTS servers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, network TEXT DEFAULT 'all', protocol TEXT DEFAULT 'VLESS', config TEXT DEFAULT '', subscription_url TEXT DEFAULT '', status TEXT DEFAULT 'up', created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS resellers (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, allowed_networks TEXT DEFAULT 'all', daily_target INTEGER DEFAULT 50, monthly_target INTEGER DEFAULT 600, status TEXT DEFAULT 'active', created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS plugs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, network TEXT DEFAULT 'all', host_network TEXT DEFAULT 'all', data_limit_gb REAL DEFAULT 0, config TEXT DEFAULT '', active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
-    `CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT UNIQUE NOT NULL, nickname TEXT DEFAULT '', reseller_id INTEGER, plug_id INTEGER, network TEXT DEFAULT 'all', host_network TEXT DEFAULT 'all', plan_name TEXT DEFAULT '', days_left INTEGER DEFAULT 0, data_limit_gb REAL DEFAULT 0, data_used_gb REAL DEFAULT 0, last_down_mb REAL DEFAULT 0, last_up_mb REAL DEFAULT 0, expires_at TEXT, status TEXT DEFAULT 'active', plug_pin TEXT DEFAULT '', last_seen TEXT DEFAULT CURRENT_TIMESTAMP, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT UNIQUE NOT NULL, nickname TEXT DEFAULT '', reseller_id INTEGER, plug_id INTEGER, network TEXT DEFAULT 'all', host_network TEXT DEFAULT 'all', plan_name TEXT DEFAULT '', days_left INTEGER DEFAULT 0, data_limit_gb REAL DEFAULT 0, data_used_gb REAL DEFAULT 0, last_down_mb REAL DEFAULT 0, last_up_mb REAL DEFAULT 0, expires_at TEXT, status TEXT DEFAULT 'active', plug_pin TEXT DEFAULT '', last_seen TEXT DEFAULT CURRENT_TIMESTAMP, tunnel_connected INTEGER DEFAULT 0, traffic_available INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS client_plugs (client_id INTEGER NOT NULL, plug_id INTEGER NOT NULL, PRIMARY KEY (client_id, plug_id))`,
     `CREATE TABLE IF NOT EXISTS reseller_plugs (reseller_id INTEGER NOT NULL, plug_id INTEGER NOT NULL, allowed INTEGER DEFAULT 1, PRIMARY KEY (reseller_id, plug_id))`,
     `CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, reseller_id INTEGER, device_id TEXT, plug_name TEXT, action TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
@@ -71,7 +73,14 @@ async function initDb() {
   try { await run("ALTER TABLE announcements ADD COLUMN expires_at TEXT"); }
   catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
   await run("UPDATE announcements SET expires_at=datetime(date, '+5 hours') WHERE expires_at IS NULL");
-  for (const [table, column, definition] of [['resellers','daily_target','INTEGER DEFAULT 50'],['resellers','monthly_target','INTEGER DEFAULT 600'],['clients','last_down_mb','REAL DEFAULT 0'],['clients','last_up_mb','REAL DEFAULT 0']]) {
+  for (const [table, column, definition] of [
+    ['resellers','daily_target','INTEGER DEFAULT 50'],
+    ['resellers','monthly_target','INTEGER DEFAULT 600'],
+    ['clients','last_down_mb','REAL DEFAULT 0'],
+    ['clients','last_up_mb','REAL DEFAULT 0'],
+    ['clients','tunnel_connected','INTEGER DEFAULT 0'],
+    ['clients','traffic_available','INTEGER DEFAULT 0']
+  ]) {
     try { await run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`); }
     catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
   }
@@ -520,7 +529,13 @@ app.post('/api/reseller/change-password', auth('reseller'), async (req, res) => 
 
 app.get('/api/admin/clients', admin, async (req, res) => {
   const result = await run(`SELECT c.*, r.username AS reseller_username FROM clients c LEFT JOIN resellers r ON r.id=c.reseller_id ORDER BY c.id DESC`);
-  const clients = result.rows.map(c => ({ ...c, days_left: remainingDays(c.expires_at), expires_at: c.expires_at || null }));
+  const clients = result.rows.map(c => ({
+    ...c,
+    days_left: remainingDays(c.expires_at),
+    expires_at: c.expires_at || null,
+    online: c.status === 'active' && Number(c.tunnel_connected) === 1 &&
+      heartbeatIsRecent(c.last_seen)
+  }));
   res.json({ ok: true, clients });
 });
 
@@ -601,7 +616,11 @@ app.delete('/api/admin/clients/:id', admin, async (req, res) => {
 app.get('/api/admin/dashboard', admin, async (req, res) => {
   const clients = await run('SELECT COUNT(*) AS total FROM clients');
   const activeClients = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ?`, [new Date().toISOString()]);
-  const onlineClients = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ? AND last_seen >= datetime('now','-5 minutes')`, [new Date().toISOString()]);
+  const onlineClients = await run(
+    `SELECT COUNT(*) AS total FROM clients
+     WHERE status='active' AND expires_at > ? AND tunnel_connected=1
+       AND last_seen >= datetime('now','-${heartbeatWindowSeconds} seconds')`,
+    [new Date().toISOString()]);
   const expiringSoon = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ? AND expires_at <= ?`, [new Date().toISOString(), new Date(Date.now() + 3 * 86400000).toISOString()]);
   const resellers = await run('SELECT COUNT(*) AS total FROM resellers');
   const plugs = await run('SELECT COUNT(*) AS total FROM plugs');
@@ -801,8 +820,6 @@ app.get('/api/client/profile', async (req, res) => {
   if (client.status === 'blocked') return res.json({ status: 'blocked', ...commonProfile, days_left: 0 });
   if (client.status !== 'active' || days <= 0) return res.json({ status: 'expired', ...commonProfile, days_left: 0 });
 
-  await run(`UPDATE clients SET last_seen=CURRENT_TIMESTAMP,days_left=? WHERE id=?`, [days, client.id]);
-
   return res.json({
     status: 'active', ...commonProfile,
     // Only expose the assigned subscription when that exact plug is active.
@@ -826,14 +843,41 @@ app.post('/api/client/heartbeat', async (req, res) => {
   const result = await run('SELECT * FROM clients WHERE device_id=?', [deviceId]);
   if (!result.rows.length) return res.status(404).json({ error: 'Client not found' });
   const client = result.rows[0];
-  if (client.status !== 'active' || remainingDays(client.expires_at) <= 0) return res.status(403).json({ error: 'Subscription expired or blocked' });
+  const connected = req.body.connected === undefined ? true : req.body.connected;
+  const trafficAvailable = req.body.traffic_available === undefined
+    ? true
+    : req.body.traffic_available;
+  if (typeof connected !== 'boolean' || typeof trafficAvailable !== 'boolean') {
+    return res.status(400).json({ error: 'Invalid tunnel status or traffic availability' });
+  }
+  if (client.status !== 'active' || remainingDays(client.expires_at) <= 0) {
+    await run(
+      'UPDATE clients SET last_seen=CURRENT_TIMESTAMP,tunnel_connected=0 WHERE id=?',
+      [client.id]
+    );
+    return res.status(403).json({ error: 'Subscription expired or blocked' });
+  }
   const downMB = Number(req.body.down_mb || 0);
   const upMB = Number(req.body.up_mb || 0);
   if (!Number.isFinite(downMB) || !Number.isFinite(upMB) || downMB < 0 || upMB < 0) return res.status(400).json({ error: 'Invalid usage values' });
+  if (!trafficAvailable) {
+    await run(
+      `UPDATE clients SET last_seen=CURRENT_TIMESTAMP,tunnel_connected=?,traffic_available=0
+       WHERE id=?`,
+      [connected ? 1 : 0, client.id]
+    );
+    return res.json({
+      ok: true,
+      connected,
+      traffic_available: false,
+      data_used_gb: Number(client.data_used_gb || 0),
+      data_limit_gb: Number(client.data_limit_gb || 0)
+    });
+  }
   const previousDown = Number(client.last_down_mb || 0);
   const previousUp = Number(client.last_up_mb || 0);
-  const deltaDown = downMB >= previousDown ? downMB - previousDown : downMB;
-  const deltaUp = upMB >= previousUp ? upMB - previousUp : upMB;
+  const deltaDown = counterDelta(downMB, previousDown);
+  const deltaUp = counterDelta(upMB, previousUp);
   const usedGB = (deltaDown + deltaUp) / 1024;
   const newTotal = Number(client.data_used_gb || 0) + usedGB;
   const limit = Number(client.data_limit_gb || 0);
@@ -841,16 +885,23 @@ app.post('/api/client/heartbeat', async (req, res) => {
   await run(
     `UPDATE clients
      SET data_used_gb=data_used_gb+?, last_down_mb=?, last_up_mb=?,
-         last_seen=CURRENT_TIMESTAMP,
+         last_seen=CURRENT_TIMESTAMP,tunnel_connected=?,traffic_available=1,
          status=CASE WHEN ?=1 THEN 'expired' ELSE status END
      WHERE id=?`,
-    [usedGB, downMB, upMB, limitReached ? 1 : 0, client.id]
+    [usedGB, downMB, upMB, limitReached || !connected ? 0 : 1, limitReached ? 1 : 0, client.id]
   );
   if (limitReached) {
     await logAction(client.reseller_id, deviceId, client.plan_name || '', 'data_limit_reached');
     return res.status(403).json({ error: 'Data limit reached', status: 'expired' });
   }
-  res.json({ ok: true, added_gb: usedGB, data_used_gb: newTotal });
+  res.json({
+    ok: true,
+    added_gb: usedGB,
+    data_used_gb: newTotal,
+    data_limit_gb: limit,
+    connected: !limitReached && connected,
+    traffic_available: true
+  });
 });
 
 app.post('/api/client/message', async (req, res) => {

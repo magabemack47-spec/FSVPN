@@ -72,6 +72,7 @@ class VpnService {
   int pingMs = 0;
   double downloadMB = 0;
   double uploadMB = 0;
+  bool trafficStatsAvailable = false;
   bool autoConnect = false;
 
   String plugPin = '';
@@ -88,7 +89,8 @@ class VpnService {
   Stream<List<String>> get logStream => _logController.stream;
 
   Timer? _refreshTimer; Timer? _heartbeatTimer; Timer? _pingTimer;
-  bool _refreshing = false; bool _measuringPing = false; bool _disposed = false;
+  bool _refreshing = false; bool _measuringPing = false; bool _heartbeatInFlight = false; bool _disposed = false;
+  bool _loggedUnavailableTraffic = false;
   static SingBox get _engine => SingBox.instance;
 
   Future<void> _ensureEngineInitialized() async {
@@ -126,6 +128,8 @@ class VpnService {
       if (_disposed) return;
       downloadMB = stats.downloadTotal / (1024 * 1024);
       uploadMB = stats.uploadTotal / (1024 * 1024);
+      trafficStatsAvailable = stats.trafficAvailable;
+      if (trafficStatsAvailable) _loggedUnavailableTraffic = false;
     }, onError: (Object error) { addLog('VPN statistics unavailable: $error'); });
   }
   void addLog(String message) {
@@ -180,7 +184,7 @@ void startRealTime({required VoidCallback onChanged}) {
     if (!isLinked && isConnected) await disconnect();
     if (!_disposed) onChanged();
   });
-  _heartbeatTimer = Timer.periodic(const Duration(seconds: 60), (_) async {
+  _heartbeatTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
     if (isConnected) await sendHeartbeat();
   });
   _pingTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
@@ -438,6 +442,10 @@ Future<void> selectServerProfile(String id) async {
     isVerifying = false;
     isConnected = false;
     isTunnelConnected = false;
+    downloadMB = 0;
+    uploadMB = 0;
+    trafficStatsAvailable = false;
+    _loggedUnavailableTraffic = false;
     pingMs = 0;
     try {
       await _engine.connectToServer(server, requestPermission: true, waitUntilConnected: true);
@@ -543,6 +551,13 @@ Future<void> connect() async {
   addLog('Preparing VPN connection...');
   try {
     await _ensureEngineInitialized();
+  final source = Uri.tryParse(linkedSubUrl!);
+  final sourceScheme = source?.scheme.toUpperCase() ?? 'unknown';
+  final sourceHost = source?.host ?? '';
+  addLog(
+    'Loading the assigned "$planName" plug configuration from '
+    '$sourceScheme${sourceHost.isNotEmpty ? '://$sourceHost' : ''}.',
+  );
     final subscriptionBody = await _fetchSubscription(linkedSubUrl!);
     if (subscriptionBody.trim().isEmpty) {
       throw Exception('The subscription returned no configuration data.');
@@ -553,6 +568,7 @@ Future<void> connect() async {
     final imported = await _engine.importServerConfigs(body);
     if (imported.isNotEmpty) {
       serverProfiles = imported;
+      addLog('Connected using ${imported.length} profile(s) from the assigned plug subscription.');
       final prefs = await SharedPreferences.getInstance();
       final savedId = prefs.getString('fs_vpn_selected_server');
       selectedServerId = imported.any((server) => server.id == savedId)
@@ -623,11 +639,22 @@ Future<void> connect() async {
         'The VPN interface started, but the selected server did not respond through the tunnel.',
       );
     }
+    final initialStats = await _engine
+        .getConnectionStats(timeout: const Duration(seconds: 3));
+    trafficStatsAvailable = initialStats.trafficAvailable;
+    downloadMB = initialStats.downloadTotal / (1024 * 1024);
+    uploadMB = initialStats.uploadTotal / (1024 * 1024);
+    if (dataLimitGB > 0 && !trafficStatsAvailable) {
+      throw Exception(
+        'This account has a data limit, but the VPN configuration does not provide traffic counters. Ask the panel administrator to fix the plug before connecting.',
+      );
+    }
     isTunnelConnected = true;
     isConnected = true;
     pingMs = verification.ping;
     statusMessage = 'CONNECTED';
     addLog('Server verified through the VPN tunnel (' + verification.ping.toString() + ' ms).');
+    await sendHeartbeat();
   } catch (error) {
     try { await _engine.disconnect(); } catch (_) {}
     isConnected = false;
@@ -710,6 +737,7 @@ Future<void> disconnect() async {
   isConnected = false; isTunnelConnected = false; isConnecting = false; isVerifying = false; pingMs = 0;
   statusMessage = 'DISCONNECTED';
   addLog('VPN disconnected');
+  await sendHeartbeat();
 }
 Future<void> refreshFromPanel() async {
   // Serialize concurrent refreshes. Returning early here could let connect()
@@ -870,14 +898,30 @@ Future<void> refreshFromPanel() async {
     } catch (error) { addLog('Announcements unavailable: $error'); }
   }
   Future<void> sendHeartbeat() async {
+      if (_heartbeatInFlight || !isLinked || !isPanelConnected) return;
+      _heartbeatInFlight = true;
     try {
+        if (isConnected) {
+          try {
+            final stats = await _engine.getConnectionStats(
+              timeout: const Duration(seconds: 3),
+            );
+            trafficStatsAvailable = stats.trafficAvailable;
+            downloadMB = stats.downloadTotal / (1024 * 1024);
+            uploadMB = stats.uploadTotal / (1024 * 1024);
+          } catch (error) {
+            addLog('Could not read current VPN traffic counters: $error');
+          }
+        }
       final deviceId = await DeviceService.getDeviceId();
       final response = await _httpClient.post(Uri.parse('$panelApiUrl/api/client/heartbeat'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'device_id': deviceId,
           'down_mb': downloadMB,
-          'up_mb': uploadMB
+            'up_mb': uploadMB,
+            'connected': isConnected && isTunnelConnected,
+            'traffic_available': trafficStatsAvailable
         })
       ).timeout(requestTimeout);
       if (response.statusCode == 403) {
@@ -885,8 +929,21 @@ Future<void> refreshFromPanel() async {
         await refreshFromPanel();
       } else if (response.statusCode != 200) {
         addLog('Heartbeat rejected by panel: HTTP ${response.statusCode}');
+        } else {
+          final decoded = jsonDecode(response.body);
+          if (decoded is Map<String, dynamic>) {
+            dataUsedGB = _toDouble(decoded['data_used_gb']);
+            dataLimitGB = _toDouble(decoded['data_limit_gb']);
+            if (decoded['traffic_available'] == false && !_loggedUnavailableTraffic) {
+              addLog('Tunnel traffic counters are unavailable; usage cannot be metered for this configuration.');
+              _loggedUnavailableTraffic = true;
+            }
+          } else {
+            addLog('Heartbeat returned an invalid response.');
+          }
       }
-    } catch (error) { addLog('Heartbeat unavailable: $error'); }
+      } catch (error) { addLog('Heartbeat unavailable: $error'); }
+      finally { _heartbeatInFlight = false; }
   }
   Future<bool> sendClientMessage(String message) async {
     try {

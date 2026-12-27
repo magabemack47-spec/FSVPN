@@ -210,6 +210,18 @@ class _UsageScreenState extends State<UsageScreen> {
                     fontSize: 13,
                   ),
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  vpnService.trafficStatsAvailable
+                      ? 'Metering: active tunnel counters'
+                      : vpnService.isConnected
+                          ? 'Waiting for tunnel traffic counters'
+                          : 'Usage updates when tunnel counters are reported',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                  ),
+                ),
                 const SizedBox(height: 18),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(20),
