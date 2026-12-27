@@ -334,7 +334,7 @@ input::placeholder{color:#7288a6}
     <input id="p_name" placeholder="Plug name"><div class="grid2"><select id="p_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select><select id="p_host"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select></div>
     <input id="p_limit" type="number" min="0" placeholder="Default data limit GB (optional)">
     <textarea id="p_config" rows="4" placeholder="Paste an authorised VPN subscription URL or server configuration link here"></textarea>
-    <p class="item-meta">Paste an HTTPS subscription URL or authorised VLESS, VMess, Trojan, Shadowsocks, SOCKS/SOCKS5, or HTTP proxy links (one link per line). HTTP/SOCKS proxy links use host:port; subscription downloads must use HTTPS. For carrier zero-rating, the carrier must permit the panel, any subscription host, and the VPN endpoint.</p>
+    <p class="item-meta">This is the configuration the FS VPN app uses for customers assigned to this plug. Server Manager entries are inventory only; adding a server there does not add it to a customer plug. Paste an HTTPS subscription URL or authorised VLESS, VMess, Trojan, Shadowsocks, SOCKS/SOCKS5, or HTTP proxy links (one link per line). For carrier zero-rating, the carrier must permit the panel, any subscription host, and the VPN endpoint.</p>
     <button class="btn block" id="createPlugBtn">Create plug</button>
    </div><div class="card"><div class="card-title">Available plugs</div><div id="plugList" class="empty">Loading…</div></div>
   </section>
@@ -407,6 +407,7 @@ const TITLES={
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function num(v){const n=Number(v);return Number.isFinite(n)?n:0;}
 function fmt(v){return num(v).toFixed(2);}
+function dateLabel(v){if(!v)return"Never";const raw=String(v),date=new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(raw)?`${raw.replace(" ","T")}Z`:raw);return Number.isNaN(date.getTime())?esc(raw):esc(date.toLocaleString());}
 function toast(message,error=false){const t=$("toast");t.textContent=message;t.style.color=error?"#ff9ba7":"#28d8ee";t.style.borderColor=error?"#f05262":"#28d8ee";t.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display="none",2800);}
 function netClass(n){const s=String(n||"").toLowerCase();if(s.includes("mtn"))return"net-mtn";if(s.includes("cell"))return"net-cellc";if(s.includes("voda"))return"net-voda";return"net-telkom";}
 function netTag(n){return `<span class="net ${netClass(n)}">${esc(n||"Telkom")}</span>`;}
@@ -496,7 +497,7 @@ async function loadDashboard(){
  $("dashServer").textContent="Loading server overview…";
  try{
   const d=await api("/api/admin/dashboard");
-  const stats=[["Devices",d.devices,"Registered"],["Online",d.online,"Seen in the last 5 minutes"],["Data Used",`${fmt(d.data_used_gb)} GB`,"All devices"],["Expiring Soon",d.expiring_soon||0,"Within 3 days"],["Expired",d.expired,"Out of time"],["Blocked",d.blocked,"Devices"],["Servers",d.servers,`${d.server_status||"Unknown"} status`]];
+  const stats=[["Devices",d.devices,"Registered"],["Tunnel connected",d.online,"Fresh heartbeat within 90 seconds"],["Data Used",`${fmt(d.data_used_gb)} GB`,"Reported by app tunnel counters"],["Expiring Soon",d.expiring_soon||0,"Within 3 days"],["Expired",d.expired,"Out of time"],["Blocked",d.blocked,"Devices"],["Servers",d.servers,`${d.server_status||"Unknown"} status`]];
   $("dashStats").innerHTML=stats.map(([a,b,c])=>`<div class="stat"><div class="stat-label">${esc(a)}</div><div class="stat-value">${esc(b??0)}</div><div class="stat-sub">${esc(c)}</div></div>`).join("");
   $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Infrastructure</div><div class="item-name">Overall server status</div></div>${statusTag(d.server_status)}</div><p class="item-meta">Server count: ${esc(d.servers??0)}. Use Server Manager to update server records and status.</p>`;
  }catch(e){
@@ -548,7 +549,7 @@ async function loadClients(){
  const list=arrayData(await api("/api/admin/clients"),"clients");const q=$("userSearch").value.trim().toLowerCase();
  const filtered=list.filter(c=>[c.device_id,c.nickname,c.network].some(v=>String(v||"").toLowerCase().includes(q)));
  const el=$("clientsList");if(!filtered.length)return empty(el,"No matching customers.");
- el.innerHTML=filtered.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="client-edit" data-id="${num(c.id)}" data-nickname="${esc(c.nickname||"")}" data-days="${num(c.days_left)}" data-limit="${num(c.data_limit_gb)}">Edit</button><button class="btn small secondary" data-action="client-plugs" data-id="${num(c.id)}">Manage plugs</button><button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left · Expires: ${c.expires_at?esc(new Date(c.expires_at).toLocaleString()):"Not set"}<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${num(c.data_limit_gb)===0?"Unlimited": "Limited"} · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div></div>`).join("");
+ el.innerHTML=filtered.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="client-edit" data-id="${num(c.id)}" data-nickname="${esc(c.nickname||"")}" data-limit="${num(c.data_limit_gb)}">Edit details</button><button class="btn small secondary" data-action="client-days" data-id="${num(c.id)}" data-days="${num(c.days_left)}">Edit days</button><button class="btn small secondary" data-action="client-plugs" data-id="${num(c.id)}">Manage plugs</button><button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left · Expires: ${dateLabel(c.expires_at)}<br>Tunnel: ${c.online?"CONNECTED":(Number(c.tunnel_connected)===1?"STALE":"DISCONNECTED")} · Last seen: ${dateLabel(c.last_seen)} · Meter: ${Number(c.traffic_available)===1?"available":"unavailable"}<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${num(c.data_limit_gb)===0?"Unlimited": "Limited"} · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div></div>`).join("");
 }
 async function loadTrialPlugSelect(){
  const plugs=arrayData(await api("/api/admin/plugs"),"plugs").filter(p=>Number(p.active)!==0);
@@ -677,12 +678,17 @@ async function action(actionName,id,extra={}){
  if(actionName==="client-edit"){
   const item=document.querySelector(`[data-action="client-edit"][data-id="${CSS.escape(String(id))}"]`);
   const nickname=prompt("Customer nickname:",item?.dataset.nickname||"");if(nickname===null)return;
-  const daysText=prompt("Days remaining (0–365):",item?.dataset.days||"0");if(daysText===null)return;
-  const days=Number(daysText);if(!Number.isInteger(days)||days<0||days>365){toast("Enter a whole number from 0 to 365.",true);return;}
   const limitText=prompt("Data limit in GB (0 means unlimited):",item?.dataset.limit||"0");if(limitText===null)return;
   const limit=Number(limitText);if(!Number.isFinite(limit)||limit<0){toast("Enter a valid data limit.",true);return;}
-  await api(`/api/admin/clients/${id}`,{method:"PATCH",body:JSON.stringify({nickname,days_left:days,data_limit_gb:limit})});
+  await api(`/api/admin/clients/${id}`,{method:"PATCH",body:JSON.stringify({nickname,data_limit_gb:limit})});
   toast("Customer details updated.");await loadClients();return;
+ }
+ if(actionName==="client-days"){
+  const item=document.querySelector(`[data-action="client-days"][data-id="${CSS.escape(String(id))}"]`);
+  const daysText=prompt("Set days remaining from today (0–365):",item?.dataset.days||"0");if(daysText===null)return;
+  const days=Number(daysText);if(!Number.isInteger(days)||days<0||days>365){toast("Enter a whole number from 0 to 365.",true);return;}
+  await api(`/api/admin/clients/${id}`,{method:"PATCH",body:JSON.stringify({days_left:days})});
+  toast("Customer expiry updated.");await loadClients();return;
  }
  if(actionName==="reseller-pass"){
   const np=prompt("Enter a new reseller password (minimum 8 characters):");if(!np)return;if(np.length<8){toast("Password must be at least 8 characters.",true);return;}
