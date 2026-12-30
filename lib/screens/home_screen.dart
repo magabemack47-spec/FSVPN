@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,11 +19,15 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   String _deviceId = "Loading...";
   String _plugSearch = "";
+  Timer? _durationRefreshTimer;
 
   @override
   void initState() {
     super.initState();
     _init();
+    _durationRefreshTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && widget.vpnService.isConnected) setState(() {});
+    });
     widget.vpnService.startRealTime(onChanged: () {
       if (mounted) setState(() {});
     });
@@ -29,6 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _durationRefreshTimer?.cancel();
     widget.vpnService.stopRealTime();
     super.dispose();
   }
@@ -468,6 +475,18 @@ class _HomeScreenState extends State<HomeScreen> {
               fontWeight: FontWeight.w700,
             ),
           ),
+          if (vpn.isConnected && vpn.isTunnelConnected)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'CONNECTED FOR ${vpn.connectionDuration}',
+                style: const TextStyle(
+                  color: AppColors.neonGreen,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.1,
+                ),
+              ),
+            ),
           if (vpn.isLinked && !vpn.isConnected && !vpn.isConnecting)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
