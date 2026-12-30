@@ -281,7 +281,7 @@ app.get('/api/admin/servers/health', admin, async (req, res) => {
 app.get('/api/admin/resellers', admin, async (req, res) => {
   const result = await run(\`SELECT r.*,
     (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id) AS clients_count,
-    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id AND c.status='active' AND c.expires_at>?) AS plugged_clients,
+    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id AND c.status='active' AND c.expires_at>?) AS active_clients,
     (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id AND c.status='active' AND c.expires_at>? AND c.tunnel_connected=1 AND c.last_seen>=datetime('now','-\${heartbeatWindowSeconds} seconds')) AS online_clients,
     (SELECT COALESCE(SUM(c.data_used_gb),0) FROM clients c WHERE c.reseller_id=r.id) AS total_data_used
     FROM resellers r ORDER BY r.id DESC\`, [new Date().toISOString(), new Date().toISOString()]);
