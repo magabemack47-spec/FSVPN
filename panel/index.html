@@ -369,6 +369,14 @@ input::placeholder{color:#7288a6}
    <div class="card"><div class="row-between"><div class="card-title">Active announcements</div><button class="btn small secondary" id="refreshAnnouncementsBtn">Refresh</button></div><div id="announcementList" class="empty">Loading announcements…</div></div>
   </section>
   <section class="section" id="page-password">
+   <div class="card"><div class="eyebrow">Community</div><div class="card-title">WhatsApp social links</div>
+    <label for="socialGroupLink">WhatsApp Group invite link</label><input id="socialGroupLink" type="url" inputmode="url" placeholder="https://chat.whatsapp.com/…">
+    <label for="socialChannelLink">WhatsApp Channel link</label><input id="socialChannelLink" type="url" inputmode="url" placeholder="https://whatsapp.com/channel/…">
+    <button class="btn block" id="saveSocialLinksBtn">Save social links</button>
+    <p class="muted small-text">These links appear under Join Social in the app. Leave the group link empty to hide the group button. Changes apply without an APK update.</p>
+   </div>
+   <div class="card"><div class="eyebrow">Account security</div><div class="card-title">Change admin password</div><input id="ap_new" type="password" autocomplete="new-password" placeholder="New password (minimum 8 characters)"><button class="btn block" id="changePasswordBtn">Save new password</button><p class="muted small-text">Only the administrator can change the administrator password or reset a reseller password.</p></div>
+  </section>
    <div class="card"><div class="eyebrow">Account security</div><div class="card-title">Change admin password</div><input id="ap_new" type="password" autocomplete="new-password" placeholder="New password (minimum 8 characters)"><button class="btn block" id="changePasswordBtn">Save new password</button><p class="muted small-text">Only the administrator can change the administrator password or reset a reseller password.</p></div>
   </section>
 
@@ -478,7 +486,7 @@ function loadPage(page){
  dash:loadDashboard,servers:loadServers,resellers:loadResellers,plugs:loadPlugs,
  users:async()=>{await Promise.all([loadClients(),loadAdminPlugSelect()]);},
  trials:async()=>{await Promise.all([loadTrialPlugSelect(),loadTrials()]);},
- history:loadHistory,announcements:loadAnnouncements,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
+ history:loadHistory,announcements:loadAnnouncements,password:loadSocialSettings,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
  };
  if(jobs[page])jobs[page]().catch(e=>toast(e.message,true));
 }
@@ -588,6 +596,18 @@ async function loadAnnouncements(){
 async function sendAnnouncement(){
  const title=$("a_title").value.trim(),message=$("a_body").value.trim();if(!title||!message){toast("Enter an announcement title and message.",true);return;}
  await api("/api/admin/announcements",body({title,body:message}));$("a_title").value="";$("a_body").value="";toast("Announcement sent. It will expire in 5 hours.");await loadAnnouncements();
+}
+async function loadSocialSettings(){
+ const data=await api("/api/admin/social-links");
+ $("socialGroupLink").value=String(data.group_link||"");
+ $("socialChannelLink").value=String(data.channel_link||"");
+}
+async function saveSocialLinks(){
+ const group_link=$("socialGroupLink").value.trim();
+ const channel_link=$("socialChannelLink").value.trim();
+ await api("/api/admin/social-links",put({group_link,channel_link}));
+ toast("WhatsApp social links saved. App users will see the updated links.");
+ await loadSocialSettings();
 }
 async function changeAdminPassword(){
  const password=$("ap_new").value;if(password.length<12){toast("Use at least 12 characters for the new password.",true);return;}
@@ -717,6 +737,7 @@ $("username").addEventListener("keydown",e=>{if(e.key==="Enter")$("password").fo
 $("createServerBtn").addEventListener("click",()=>run(createServer));$("createResellerBtn").addEventListener("click",()=>run(createReseller));
 $("createPlugBtn").addEventListener("click",()=>run(createPlug));$("adminPlugBtn").addEventListener("click",()=>run(adminPlugDevice));
 $("sendAnnouncementBtn").addEventListener("click",()=>run(sendAnnouncement));$("createTrialBtn").addEventListener("click",()=>run(createTrialCodes));$("refreshTrials").addEventListener("click",()=>run(loadTrials));$("refreshAnnouncementsBtn").addEventListener("click",()=>run(loadAnnouncements));$("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
+$("saveSocialLinksBtn").addEventListener("click",()=>run(saveSocialLinks));
 $("activateDeviceBtn").addEventListener("click",()=>run(activateDevice));$("refreshClients").addEventListener("click",()=>run(loadClients));
 $("userSearch").addEventListener("input",()=>run(loadClients));
 async function run(fn){try{await fn();}catch(e){toast(e.message||"Something went wrong.",true);}}
