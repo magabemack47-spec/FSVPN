@@ -88,7 +88,29 @@ class VpnService {
   final StreamController<List<String>> _logController = StreamController<List<String>>.broadcast();
   Stream<List<String>> get logStream => _logController.stream;
 
-  Timer? _refreshTimer; Timer? _heartbeatTimer; Timer? _pingTimer;
+  Timer? _refreshTimer; Timer? _heartbeatTimer; Timer? _pingTimer; Timer? _connectionTimer;
+  DateTime? connectedSince;
+  String get connectionDuration {
+    final start = connectedSince;
+    if (start == null || !isConnected || !isTunnelConnected) return '00:00:00';
+    final elapsed = DateTime.now().difference(start);
+    final hours = elapsed.inHours.toString().padLeft(2, '0');
+    final minutes = (elapsed.inMinutes % 60).toString().padLeft(2, '0');
+    final seconds = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+    return '$hours:$minutes:$seconds';
+  }
+  void _startConnectionTimer() {
+    if (connectedSince != null && _connectionTimer != null) return;
+    connectedSince = DateTime.now();
+    _connectionTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {});
+    SharedPreferences.getInstance().then((prefs) => prefs.setString('fs_vpn_connected_since', connectedSince!.toIso8601String()));
+  }
+  void _stopConnectionTimer() {
+    _connectionTimer?.cancel();
+    _connectionTimer = null;
+    connectedSince = null;
+    SharedPreferences.getInstance().then((prefs) => prefs.remove('fs_vpn_connected_since'));
+  }
   bool _refreshing = false; bool _measuringPing = false; bool _heartbeatInFlight = false; bool _disposed = false;
   bool _loggedUnavailableTraffic = false;
   static SingBox get _engine => SingBox.instance;
@@ -119,6 +141,7 @@ class VpnService {
       if (!isTunnelConnected) {
         isConnected = false;
         pingMs = 0;
+        _stopConnectionTimer();
       }
       isConnecting = isVerifying || status == SingBoxConnectionStatus.connecting || status == SingBoxConnectionStatus.disconnecting;
       if (status == SingBoxConnectionStatus.disconnected && !isConnecting) statusMessage = 'DISCONNECTED';
@@ -459,6 +482,7 @@ Future<void> selectServerProfile(String id) async {
       }
       isTunnelConnected = true;
       isConnected = true;
+      _startConnectionTimer();
       pingMs = verification.ping;
       statusMessage = 'CONNECTED';
       addLog('Switched to verified server profile: ${server.name} (${verification.ping} ms).');
@@ -651,6 +675,7 @@ Future<void> connect() async {
     }
     isTunnelConnected = true;
     isConnected = true;
+    _startConnectionTimer();
     pingMs = verification.ping;
     statusMessage = 'CONNECTED';
     addLog('Server verified through the VPN tunnel (' + verification.ping.toString() + ' ms).');
@@ -735,6 +760,7 @@ Future<void> disconnect() async {
   try { await _ensureEngineInitialized(); await _engine.disconnect(); }
   catch (error) { addLog('VPN stop warning: $error'); }
   isConnected = false; isTunnelConnected = false; isConnecting = false; isVerifying = false; pingMs = 0;
+  _stopConnectionTimer();
   statusMessage = 'DISCONNECTED';
   addLog('VPN disconnected');
   await sendHeartbeat();
