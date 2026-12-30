@@ -279,21 +279,29 @@ app.get('/api/admin/servers/health', admin, async (req, res) => {
 });
 
 app.get('/api/admin/resellers', admin, async (req, res) => {
-  const result = await run(`SELECT r.*, (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id) AS clients_count, (SELECT COALESCE(SUM(c.data_used_gb),0) FROM clients c WHERE c.reseller_id=r.id) AS total_data_used FROM resellers r ORDER BY r.id DESC`);
+  const result = await run(\`SELECT r.*,
+    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id) AS clients_count,
+    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id AND c.status='active' AND c.expires_at>?) AS plugged_clients,
+    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id AND c.status='active' AND c.expires_at>? AND c.tunnel_connected=1 AND c.last_seen>=datetime('now','-\${heartbeatWindowSeconds} seconds')) AS online_clients,
+    (SELECT COALESCE(SUM(c.data_used_gb),0) FROM clients c WHERE c.reseller_id=r.id) AS total_data_used
+    FROM resellers r ORDER BY r.id DESC\`, [new Date().toISOString(), new Date().toISOString()]);
   res.json(result.rows);
 });
 app.post('/api/admin/resellers', admin, async (req, res) => {
   const body = req.body;
   const username = textValue(body.username, 80);
   const password = String(body.password || '');
+  const plugIds = Array.isArray(body.plug_ids) ? [...new Set(body.plug_ids.map(Number))] : [];
   if (!username || password.length < 8) return res.status(400).json({ error: 'Username and password (8+ characters) required' });
+  if (plugIds.some(id => !Number.isInteger(id) || id <= 0)) return res.status(400).json({ error: 'Invalid plug selection' });
   try {
-    const result = await run(`INSERT INTO resellers (username,password_hash,allowed_networks,daily_target,monthly_target) VALUES (?,?,?,?,?)`,
-      [username, bcrypt.hashSync(password, 12), body.allowed_networks || 'all', Math.max(0, Number(body.daily_target) || 50), Math.max(0, Number(body.monthly_target) || 600)]);
+    const result = await run('INSERT INTO resellers (username,password_hash,allowed_networks) VALUES (?,?,?)',
+      [username, bcrypt.hashSync(password, 12), body.allowed_networks || 'all']);
     const resellerId = Number(result.lastInsertRowid);
-    const plugs = await run('SELECT id FROM plugs WHERE active=1');
-    for (const plug of plugs.rows) {
-      await run(`INSERT OR IGNORE INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,1)`, [resellerId, plug.id]);
+    for (const plugId of plugIds) {
+      const found = await run('SELECT id FROM plugs WHERE id=? AND active=1', [plugId]);
+      if (!found.rows.length) return res.status(400).json({ error: 'One selected plug is unavailable' });
+      await run('INSERT OR REPLACE INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,1)', [resellerId, plugId]);
     }
     res.json({ id: resellerId });
   } catch { res.status(400).json({ error: 'Could not create reseller; username may exist' }); }
@@ -305,8 +313,19 @@ app.put('/api/admin/resellers/:id', admin, async (req, res) => {
   const body = req.body;
   if (body.status && !['active','blocked'].includes(body.status)) return res.status(400).json({ error: 'Invalid reseller status' });
   if (body.password !== undefined && String(body.password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
-  await run(`UPDATE resellers SET status=?,allowed_networks=?,daily_target=?,monthly_target=? WHERE id=?`, [body.status ?? old.status, body.allowed_networks ?? old.allowed_networks, body.daily_target !== undefined ? Math.max(0, Number(body.daily_target) || 0) : Number(old.daily_target || 50), body.monthly_target !== undefined ? Math.max(0, Number(body.monthly_target) || 0) : Number(old.monthly_target || 600), old.id]);
+  const plugIds = body.plug_ids === undefined ? null : (Array.isArray(body.plug_ids) ? [...new Set(body.plug_ids.map(Number))] : []);
+  if (plugIds && plugIds.some(id => !Number.isInteger(id) || id <= 0)) return res.status(400).json({ error: 'Invalid plug selection' });
+  if (plugIds) {
+    const valid = await run(\`SELECT id FROM plugs WHERE active=1 AND id IN (\${plugIds.length ? plugIds.map(() => '?').join(',') : 'NULL'})\`, plugIds);
+    if (valid.rows.length !== plugIds.length) return res.status(400).json({ error: 'One or more selected plugs are unavailable' });
+  }
+  await run('UPDATE resellers SET status=?,allowed_networks=? WHERE id=?',
+    [body.status ?? old.status, body.allowed_networks ?? old.allowed_networks, old.id]);
   if (body.password) await run('UPDATE resellers SET password_hash=? WHERE id=?', [bcrypt.hashSync(String(body.password), 12), old.id]);
+  if (plugIds) {
+    await run('DELETE FROM reseller_plugs WHERE reseller_id=?', [old.id]);
+    for (const plugId of plugIds) await run('INSERT INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,1)', [old.id, plugId]);
+  }
   res.json({ ok: true });
 });
 app.delete('/api/admin/resellers/:id', admin, async (req, res) => {
@@ -706,6 +725,8 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
      WHERE status='active' AND expires_at > ? AND tunnel_connected=1
        AND last_seen >= datetime('now','-${heartbeatWindowSeconds} seconds')`,
     [new Date().toISOString()]);
+  const adminPlugged = await run(`SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NULL AND status='active' AND expires_at>?`, [new Date().toISOString()]);
+  const resellerPlugged = await run(`SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NOT NULL AND status='active' AND expires_at>?`, [new Date().toISOString()]);
   const expiringSoon = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ? AND expires_at <= ?`, [new Date().toISOString(), new Date(Date.now() + 3 * 86400000).toISOString()]);
   const resellers = await run('SELECT COUNT(*) AS total FROM resellers');
   const plugs = await run('SELECT COUNT(*) AS total FROM plugs');
@@ -719,6 +740,9 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     clients: Number(clients.rows[0].total),
     activeClients: Number(activeClients.rows[0].total),
     devices: Number(clients.rows[0].total),
+    total_plugged: Number(activeClients.rows[0].total),
+    admin_plugged: Number(adminPlugged.rows[0].total),
+    reseller_plugged: Number(resellerPlugged.rows[0].total),
     online: Number(onlineClients.rows[0].total),
     expiring_soon: Number(expiringSoon.rows[0].total),
     resellers: Number(resellers.rows[0].total),
@@ -809,8 +833,6 @@ app.get('/api/reseller/stats', resellerAuth, async (req, res) => {
     today_count: Number(today.rows[0].total),
     month_generated: Number(month.rows[0].total),
     total_count: Number(clients.rows[0].total),
-    daily_target: Number(req.reseller.daily_target || 50),
-    monthly_target: Number(req.reseller.monthly_target || 600),
     allowed_networks: req.reseller.allowed_networks || 'all'
   });
 });
