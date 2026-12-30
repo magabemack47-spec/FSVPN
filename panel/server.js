@@ -207,7 +207,7 @@ function validWhatsAppLink(value, kind) {
   if (parsed.protocol !== 'https:') return false;
   const host = parsed.hostname.toLowerCase();
   if (kind === 'group') {
-    return (host === 'chat.whatsapp.com' || host === 'wa.me') &&
+    return host === 'chat.whatsapp.com' &&
       parsed.pathname.length > 1;
   }
   return (host === 'whatsapp.com' || host === 'www.whatsapp.com') &&
