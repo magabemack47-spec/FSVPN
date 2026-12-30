@@ -352,7 +352,11 @@ input::placeholder{color:#7288a6}
    <div class="card"><div class="eyebrow">Trial access</div><div class="card-title">Create trial codes</div>
     <label class="field-label" for="t_plug">Subscription plug</label><select id="t_plug"></select>
     <label class="field-label" for="t_network">Customer network</label><select id="t_network"><option>Cell C</option><option>Vodacom</option><option>MTN</option><option>Telkom</option></select>
-    <div class="grid3"><input id="t_days" type="number" min="0" max="30" value="1" placeholder="Days"><input id="t_hours" type="number" min="0" max="23" value="0" placeholder="Hours"><input id="t_quantity" type="number" min="1" max="100" value="1" placeholder="Quantity"></div>
+    <div class="grid3"><input id="t_days" type="number" min="0" max="30" value="1" placeholder="Access days"><input id="t_hours" type="number" min="0" max="23" value="0" placeholder="Access hours"><input id="t_quantity" type="number" min="1" max="100" value="1" placeholder="Quantity"></div>
+    <label class="field-label">Import deadline — code must be redeemed before this time</label>
+    <div class="grid2"><input id="t_import_hours" type="number" min="0" max="168" value="24" placeholder="Import hours"><input id="t_import_minutes" type="number" min="0" max="59" value="0" placeholder="Extra minutes"></div>
+    <label class="field-label">Data allowance (0 means use the plug's limit)</label>
+    <div class="grid2"><input id="t_limit_mb" type="number" min="0" step="1" value="0" placeholder="Limit MB"><input id="t_limit_gb" type="number" min="0" step="0.1" value="0" placeholder="Limit GB"></div>
     <button class="btn block" id="createTrialBtn">Generate trial codes</button><div id="trialCreated" class="item-meta"></div>
    </div><div class="card"><div class="row-between"><div class="card-title">Trial code records</div><button class="btn small secondary" id="refreshTrials">Refresh</button></div><div id="trialList" class="empty">Loading…</div></div>
   </section>
@@ -558,14 +562,16 @@ async function loadTrialPlugSelect(){
 async function loadTrials(){
  const list=arrayData(await api("/api/admin/trial-codes"),"trial_codes");
  const el=$("trialList");if(!list.length)return empty(el,"No trial codes created yet.");
- el.innerHTML=list.map(t=>`<div class="item"><div class="row-between"><b class="item-name">${esc(t.code)}</b><span class="status ${t.status==="unused"?"active":"blocked"}">${esc(t.status)}</span></div><div class="item-meta">${esc(t.plug_name||"Plug")} · ${esc(t.network)} · ${Math.floor(num(t.duration_seconds)/3600)} hours<br>Code expiry: ${esc(new Date(t.expires_at).toLocaleString())}<br>${t.redeemed_device_id?"Device: "+esc(t.redeemed_device_id):"Not redeemed"}</div><div class="actions"><button class="btn small secondary" data-action="trial-copy" data-code="${esc(t.code)}">Copy</button>${t.status==="unused"?`<button class="btn small danger" data-action="trial-revoke" data-id="${num(t.id)}">Revoke</button>`:""}</div></div>`).join("");
+ el.innerHTML=list.map(t=>{const deadline=t.import_deadline_at||t.expires_at;const expired=t.status==="unused"&&new Date(deadline).getTime()<=Date.now();const status=expired?"expired":t.status;return `<div class="item"><div class="row-between"><b class="item-name">${esc(t.code)}</b><span class="status ${status==="unused"?"active":"blocked"}">${esc(status)}</span></div><div class="item-meta">${esc(t.plug_name||"Plug")} · ${esc(t.network)} · Access: ${Math.floor(num(t.access_duration_seconds||t.duration_seconds)/3600)} hours<br>Redeem before: ${esc(new Date(deadline).toLocaleString())}<br>Data cap: ${num(t.data_limit_mb)} MB + ${num(t.data_limit_gb)} GB<br>${t.redeemed_device_id?"Device: "+esc(t.redeemed_device_id)+" · Redeemed: "+esc(t.redeemed_at||""):"Not redeemed"}</div><div class="actions"><button class="btn small secondary" data-action="trial-copy" data-code="${esc(t.code)}">Copy</button>${status==="unused"?`<button class="btn small danger" data-action="trial-revoke" data-id="${num(t.id)}">Revoke</button>`:""}</div></div>`}).join("");
 }
 async function createTrialCodes(){
  const days=num($("t_days").value),hours=num($("t_hours").value),quantity=num($("t_quantity").value);
+ const import_hours=num($("t_import_hours").value),import_minutes=num($("t_import_minutes").value);
+ const data_limit_mb=num($("t_limit_mb").value),data_limit_gb=num($("t_limit_gb").value);
  const plug_id=num($("t_plug").value),network=$("t_network").value;
- if(!plug_id||days*24+hours<1||days>30||hours>23||quantity<1||quantity>100){toast("Enter a valid plug, duration and quantity.",true);return;}
- const result=await api("/api/admin/trial-codes",body({plug_id,network,days,hours,quantity}));
- $("trialCreated").textContent="Created codes: "+result.codes.join(", ")+" · Redeem before "+new Date(result.expires_at).toLocaleString();
+ if(!plug_id||days*24+hours<1||days>30||hours>23||quantity<1||quantity>100||import_hours*60+import_minutes<1||import_hours>168||import_minutes>59||data_limit_mb<0||data_limit_gb<0){toast("Enter valid access duration, import deadline, data caps and quantity.",true);return;}
+ const result=await api("/api/admin/trial-codes",body({plug_id,network,days,hours,quantity,import_hours,import_minutes,data_limit_mb,data_limit_gb}));
+ $("trialCreated").textContent="Created codes: "+result.codes.join(", ")+" · Import before "+new Date(result.import_deadline_at||result.expires_at).toLocaleString()+" · Access duration starts after redemption.";
  toast("Trial codes created.");await loadTrials();
 }
 
