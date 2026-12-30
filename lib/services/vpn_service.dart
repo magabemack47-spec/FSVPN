@@ -88,7 +88,7 @@ class VpnService {
   final StreamController<List<String>> _logController = StreamController<List<String>>.broadcast();
   Stream<List<String>> get logStream => _logController.stream;
 
-  Timer? _refreshTimer; Timer? _heartbeatTimer; Timer? _pingTimer; Timer? _connectionTimer;
+  Timer? _refreshTimer; Timer? _heartbeatTimer; Timer? _pingTimer;
   DateTime? connectedSince;
   String get connectionDuration {
     final start = connectedSince;
@@ -100,14 +100,12 @@ class VpnService {
     return '$hours:$minutes:$seconds';
   }
   void _startConnectionTimer() {
-    if (connectedSince != null && _connectionTimer != null) return;
-    connectedSince = DateTime.now();
-    _connectionTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {});
-    SharedPreferences.getInstance().then((prefs) => prefs.setString('fs_vpn_connected_since', connectedSince!.toIso8601String()));
+    if (connectedSince != null) return;
+    final startedAt = DateTime.now();
+    connectedSince = startedAt;
+    SharedPreferences.getInstance().then((prefs) => prefs.setString('fs_vpn_connected_since', startedAt.toIso8601String()));
   }
   void _stopConnectionTimer() {
-    _connectionTimer?.cancel();
-    _connectionTimer = null;
     connectedSince = null;
     SharedPreferences.getInstance().then((prefs) => prefs.remove('fs_vpn_connected_since'));
   }
