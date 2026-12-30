@@ -545,11 +545,11 @@ function selectedResellerPlugIds(){
 }
 async function loadResellers(){
  const list=arrayData(await api("/api/admin/resellers"),"resellers");const el=$("resellerList");
- const total=list.reduce((n,r)=>n+num(r.plugged_clients),0);
+ const total=list.reduce((n,r)=>n+num(r.active_clients),0);
  const online=list.reduce((n,r)=>n+num(r.online_clients),0);
  $("resellerTotals").innerHTML=`<div class="stat"><div class="stat-label">Clients activated by resellers</div><div class="stat-value">${total}</div><div class="stat-sub">Across all reseller accounts</div></div><div class="stat"><div class="stat-label">Online reseller clients</div><div class="stat-value">${online}</div><div class="stat-sub">Fresh verified heartbeat</div></div>`;
  if(!list.length)return empty(el);
- el.innerHTML=list.map(r=>`<div class="item"><div class="row-between"><div class="item-name">${esc(r.username)} <span class="status ${r.status==="active"?"active":"blocked"}">${esc(r.status)}</span></div><div class="actions"><button class="btn small secondary" data-action="reseller-edit" data-id="${num(r.id)}">Edit</button><button class="btn small secondary" data-action="reseller-toggle" data-id="${num(r.id)}" data-status="${r.status==="active"?"blocked":"active"}">${r.status==="active"?"Block":"Unblock"}</button><button class="btn small secondary" data-action="reseller-pass" data-id="${num(r.id)}">Password</button><button class="btn small danger" data-action="reseller-delete" data-id="${num(r.id)}">Delete</button></div></div><div class="item-meta">Total customers: ${num(r.clients_count)} · Plugged/active: ${num(r.plugged_clients)} · Online now: ${num(r.online_clients)}<br>Data used: ${fmt(r.total_data_used)} GB · Networks: ${esc(r.allowed_networks||"all")}</div></div>`).join("");
+ el.innerHTML=list.map(r=>`<div class="item"><div class="row-between"><div class="item-name">${esc(r.username)} <span class="status ${r.status==="active"?"active":"blocked"}">${esc(r.status)}</span></div><div class="actions"><button class="btn small secondary" data-action="reseller-edit" data-id="${num(r.id)}" data-networks="${esc(r.allowed_networks||"all")}">Edit plugs / networks</button><button class="btn small secondary" data-action="reseller-toggle" data-id="${num(r.id)}" data-status="${r.status==="active"?"blocked":"active"}">${r.status==="active"?"Block":"Unblock"}</button><button class="btn small secondary" data-action="reseller-pass" data-id="${num(r.id)}">Password</button><button class="btn small danger" data-action="reseller-delete" data-id="${num(r.id)}">Delete</button></div></div><div class="item-meta">Total customers: ${num(r.clients_count)} · Plugged/active: ${num(r.plugged_clients)} · Online now: ${num(r.online_clients)}<br>Data used: ${fmt(r.total_data_used)} GB · Networks: ${esc(r.allowed_networks||"all")}</div></div>`).join("");
 }
 async function createReseller(){
  const username=$("r_user").value.trim(),password=$("r_pass").value;
@@ -733,6 +733,20 @@ async function action(actionName,id,extra={}){
   const days=Number(daysText);if(!Number.isInteger(days)||days<0||days>365){toast("Enter a whole number from 0 to 365.",true);return;}
   await api(`/api/admin/clients/${id}`,{method:"PATCH",body:JSON.stringify({days_left:days})});
   toast("Customer expiry updated.");await loadClients();return;
+ }
+ if(actionName==="reseller-edit"){
+  const row=document.querySelector(`[data-action="reseller-edit"][data-id="${CSS.escape(String(id))}"]`);
+  const data=await api(`/api/admin/resellers/${id}/plugs`);
+  const current=(Array.isArray(data)?data:[]).filter(p=>Number(p.allowed)===1).map(p=>Number(p.id));
+  const all=(Array.isArray(data)?data:[]).map(p=>`${p.id}: ${p.name} (${p.network||"all"})`).join("\n");
+  const selected=prompt(`Enter plug IDs this reseller may sell, separated by commas. Leave blank for no plugs.\n\nAvailable plugs:\n${all}`,current.join(","));
+  if(selected===null)return;
+  const plug_ids=selected.trim()?selected.split(",").map(v=>Number(v.trim())):[];
+  if(plug_ids.some(v=>!Number.isInteger(v)||v<=0)||new Set(plug_ids).size!==plug_ids.length){toast("Enter valid, unique plug IDs.",true);return;}
+  const networks=prompt("Allowed networks (all, Telkom, MTN, Cell C, Vodacom, or comma-separated):",row?.dataset.networks||"all");
+  if(networks===null)return;
+  await api(`/api/admin/resellers/${id}`,put({plug_ids,allowed_networks:networks.trim()||"all"}));
+  toast("Reseller permissions updated.");await loadResellers();return;
  }
  if(actionName==="reseller-pass"){
   const np=prompt("Enter a new reseller password (minimum 8 characters):");if(!np)return;if(np.length<8){toast("Password must be at least 8 characters.",true);return;}
