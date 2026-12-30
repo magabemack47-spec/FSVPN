@@ -340,6 +340,16 @@ app.post('/api/admin/trial-codes/:id/revoke', admin, async (req, res) => {
   res.json({ ok: true });
 });
 
+app.delete('/api/admin/trial-codes/:id', admin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid trial code ID.' });
+  const found = await run('SELECT id,code,status FROM trial_codes WHERE id=?', [id]);
+  if (!found.rows.length) return res.status(404).json({ error: 'Trial code record not found.' });
+  await run('DELETE FROM trial_codes WHERE id=?', [id]);
+  await logAction(null, 'admin', found.rows[0].code, 'trial_code_record_deleted');
+  res.json({ ok: true });
+});
+
 app.post('/api/client/redeem-trial', async (req, res) => {
   const deviceId = req.body.device_id || req.body.deviceId;
   const code = String(req.body.code || '').trim().toUpperCase();
