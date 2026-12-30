@@ -456,7 +456,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (uri == null || uri.scheme != 'https') return '';
     final host = uri.host.toLowerCase();
     if (kind == 'group' &&
-        (host == 'chat.whatsapp.com' || host == 'wa.me') &&
+        host == 'chat.whatsapp.com' &&
         uri.path.length > 1) {
       return uri.toString();
     }
