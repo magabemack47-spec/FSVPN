@@ -725,8 +725,8 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
      WHERE status='active' AND expires_at > ? AND tunnel_connected=1
        AND last_seen >= datetime('now','-${heartbeatWindowSeconds} seconds')`,
     [new Date().toISOString()]);
-  const adminPlugged = await run(`SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NULL AND status='active' AND expires_at>?`, [new Date().toISOString()]);
-  const resellerPlugged = await run(`SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NOT NULL AND status='active' AND expires_at>?`, [new Date().toISOString()]);
+  const adminPlugged = await run('SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NULL');
+  const resellerPlugged = await run('SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NOT NULL');
   const expiringSoon = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ? AND expires_at <= ?`, [new Date().toISOString(), new Date(Date.now() + 3 * 86400000).toISOString()]);
   const resellers = await run('SELECT COUNT(*) AS total FROM resellers');
   const plugs = await run('SELECT COUNT(*) AS total FROM plugs');
@@ -740,7 +740,7 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     clients: Number(clients.rows[0].total),
     activeClients: Number(activeClients.rows[0].total),
     devices: Number(clients.rows[0].total),
-    total_plugged: Number(activeClients.rows[0].total),
+    total_plugged: Number(clients.rows[0].total),
     admin_plugged: Number(adminPlugged.rows[0].total),
     reseller_plugged: Number(resellerPlugged.rows[0].total),
     online: Number(onlineClients.rows[0].total),
@@ -820,19 +820,17 @@ app.get('/api/reseller/plugs', resellerAuth, async (req, res) => {
 app.get('/api/reseller/stats', resellerAuth, async (req, res) => {
   const clients = await run('SELECT COUNT(*) AS total FROM clients WHERE reseller_id=?', [req.reseller.id]);
   const active = await run(`SELECT COUNT(*) AS total FROM clients WHERE reseller_id=? AND status='active' AND expires_at > ?`, [req.reseller.id, new Date().toISOString()]);
+  const online = await run(`SELECT COUNT(*) AS total FROM clients WHERE reseller_id=? AND status='active' AND expires_at>? AND tunnel_connected=1 AND last_seen>=datetime('now','-${heartbeatWindowSeconds} seconds')`, [req.reseller.id, new Date().toISOString()]);
   const dataUsed = await run('SELECT COALESCE(SUM(data_used_gb),0) AS total FROM clients WHERE reseller_id=?', [req.reseller.id]);
-  const today = await run(`SELECT COUNT(*) AS total FROM history WHERE reseller_id=? AND date(created_at)=date('now')`, [req.reseller.id]);
-  const month = await run(`SELECT COUNT(*) AS total FROM history WHERE reseller_id=? AND strftime('%Y-%m',created_at)=strftime('%Y-%m','now')`, [req.reseller.id]);
+  const plugs = await run('SELECT COUNT(*) AS total FROM reseller_plugs rp JOIN plugs p ON p.id=rp.plug_id WHERE rp.reseller_id=? AND rp.allowed=1 AND p.active=1', [req.reseller.id]);
   res.json({
     ok: true,
     clients: Number(clients.rows[0].total),
     activeClients: Number(active.rows[0].total),
     people_plugged: Number(clients.rows[0].total),
+    online_clients: Number(online.rows[0].total),
+    allowed_plugs: Number(plugs.rows[0].total),
     total_data_used: Number(dataUsed.rows[0].total),
-    today_sold: Number(today.rows[0].total),
-    today_count: Number(today.rows[0].total),
-    month_generated: Number(month.rows[0].total),
-    total_count: Number(clients.rows[0].total),
     allowed_networks: req.reseller.allowed_networks || 'all'
   });
 });
