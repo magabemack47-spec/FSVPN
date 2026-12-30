@@ -99,6 +99,10 @@ async function initDb() {
   await run("UPDATE trial_codes SET import_deadline_at=expires_at WHERE import_deadline_at IS NULL");
   await run("UPDATE trial_codes SET access_duration_seconds=duration_seconds WHERE access_duration_seconds IS NULL OR access_duration_seconds=0");
 
+  // Default social links are safe to override from the admin panel.
+  await run("INSERT OR IGNORE INTO settings (key,value) VALUES ('social_group_link','')");
+  await run("INSERT OR IGNORE INTO settings (key,value) VALUES ('social_channel_link',?)", ['https://whatsapp.com/channel/0029VbEfPIoElagsKajjIe3M']);
+
   const existing = await run("SELECT value FROM settings WHERE key='admin_hash'");
   if (!existing.rows.length) {
     await run("INSERT OR REPLACE INTO settings (key,value) VALUES ('admin_user',?)", [ADMIN_USERNAME]);
@@ -192,6 +196,51 @@ app.post('/api/admin/change-password', admin, async (req, res) => {
   if (password.length < 12) return res.status(400).json({ error: 'Password must be 12 characters or longer' });
   await run("UPDATE settings SET value=? WHERE key='admin_hash'", [bcrypt.hashSync(password, 12)]);
   res.json({ ok: true });
+});
+
+function validWhatsAppLink(value, kind) {
+  if (typeof value !== 'string') return false;
+  const raw = value.trim();
+  if (!raw) return true;
+  let parsed;
+  try { parsed = new URL(raw); } catch { return false; }
+  if (parsed.protocol !== 'https:') return false;
+  const host = parsed.hostname.toLowerCase();
+  if (kind === 'group') {
+    return (host === 'chat.whatsapp.com' || host === 'wa.me') &&
+      parsed.pathname.length > 1;
+  }
+  return (host === 'whatsapp.com' || host === 'www.whatsapp.com') &&
+    parsed.pathname.startsWith('/channel/') && parsed.pathname.length > 9;
+}
+
+async function readSocialLinks() {
+  const result = await run("SELECT key,value FROM settings WHERE key IN ('social_group_link','social_channel_link')");
+  const values = Object.fromEntries(result.rows.map(row => [row.key, row.value]));
+  return {
+    group_link: String(values.social_group_link || ''),
+    channel_link: String(values.social_channel_link || '')
+  };
+}
+
+app.get('/api/client/social-links', async (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(await readSocialLinks());
+});
+app.get('/api/admin/social-links', admin, async (_req, res) => {
+  res.json(await readSocialLinks());
+});
+app.put('/api/admin/social-links', admin, async (req, res) => {
+  const group = String(req.body.group_link || '').trim();
+  const channel = String(req.body.channel_link || '').trim();
+  if (!validWhatsAppLink(group, 'group')) {
+    return res.status(400).json({ error: 'Enter a valid HTTPS WhatsApp group invite link, or leave it empty.' });
+  }
+  if (!validWhatsAppLink(channel, 'channel')) {
+    return res.status(400).json({ error: 'Enter a valid HTTPS WhatsApp Channel link, or leave it empty.' });
+  }
+  await run("UPDATE settings SET value=? WHERE key='social_group_link'", [group]);
+  await run("UPDATE settings SET value=? WHERE key='social_channel_link'", [channel]);
+  res.set('Cache-Control', 'no-store').json({ ok: true, ...(await readSocialLinks()) });
 });
 
 app.get('/api/admin/servers', admin, async (req, res) => {
