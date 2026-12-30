@@ -323,10 +323,13 @@ input::placeholder{color:#7288a6}
 
   <section class="section" id="page-resellers">
    <div class="card"><div class="eyebrow">Team management</div><div class="card-title">Create reseller</div>
-    <div class="grid2"><input id="r_user" placeholder="Username"><input id="r_pass" type="password" placeholder="Password"><input id="r_daily" type="number" min="0" placeholder="Daily target" value="50"><input id="r_month" type="number" min="0" placeholder="Monthly target" value="600"></div>
+    <input id="r_user" placeholder="Username"><input id="r_pass" type="password" placeholder="Password (minimum 8 characters)">
+    <label class="field-label">Allowed networks</label>
     <select id="r_networks"><option value="all">All Networks</option><option value="Telkom">Telkom only</option><option value="MTN">MTN only</option><option value="Cell C">Cell C only</option><option value="Vodacom">Vodacom only</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
+    <label class="field-label">Plugs this reseller can sell</label><div id="resellerPlugChoices" class="empty">Loading available plugs…</div>
     <button class="btn block" id="createResellerBtn">Create reseller</button>
-   </div><div class="card"><div class="card-title">Reseller accounts</div><div id="resellerList" class="empty">Loading…</div></div>
+   </div><div class="card"><div class="card-title">Reseller performance</div><div id="resellerTotals" class="grid2"></div></div>
+   <div class="card"><div class="card-title">Reseller accounts</div><div id="resellerList" class="empty">Loading…</div></div>
   </section>
 
   <section class="section" id="page-plugs">
@@ -481,7 +484,7 @@ function showApp(){
 }
 function loadPage(page){
  const jobs={
- dash:loadDashboard,servers:loadServers,resellers:loadResellers,plugs:loadPlugs,
+ dash:loadDashboard,servers:loadServers,resellers:async()=>{await Promise.all([loadResellers(),loadResellerPlugOptions()]);},plugs:loadPlugs,
  users:async()=>{await Promise.all([loadClients(),loadAdminPlugSelect()]);},
  trials:async()=>{await Promise.all([loadTrialPlugSelect(),loadTrials()]);},
  history:loadHistory,announcements:loadAnnouncements,password:loadSocialSettings,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
@@ -507,9 +510,12 @@ async function loadDashboard(){
  $("dashServer").textContent="Loading server overview…";
  try{
   const d=await api("/api/admin/dashboard");
-  const stats=[["Devices",d.devices,"Registered"],["Tunnel connected",d.online,"Fresh heartbeat within 90 seconds"],["Data Used",`${fmt(d.data_used_gb)} GB`,"Reported by app tunnel counters"],["Expiring Soon",d.expiring_soon||0,"Within 3 days"],["Expired",d.expired,"Out of time"],["Blocked",d.blocked,"Devices"],["Servers",d.servers,`${d.server_status||"Unknown"} status`]];
+  const stats=[
+   ["Online Clients",d.online,"Verified heartbeat within 90 seconds"],
+   ["Total Plugs",d.plugs,"Configured customer connection plugs"]
+  ];
   $("dashStats").innerHTML=stats.map(([a,b,c])=>`<div class="stat"><div class="stat-label">${esc(a)}</div><div class="stat-value">${esc(b??0)}</div><div class="stat-sub">${esc(c)}</div></div>`).join("");
-  $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Infrastructure</div><div class="item-name">Overall server status</div></div>${statusTag(d.server_status)}</div><p class="item-meta">Server count: ${esc(d.servers??0)}. Use Server Manager to update server records and status.</p>`;
+  $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Customer accounts</div><div class="item-name">Total plugged clients</div></div><b class="stat-value">${esc(d.total_plugged??0)}</b></div><p class="item-meta">Admin activated: ${esc(d.admin_plugged??0)} · Reseller activated: ${esc(d.reseller_plugged??0)}. Each device is counted once.</p>`;
  }catch(e){
   empty($("dashStats"),e.message||"Dashboard data could not be loaded.");
   empty($("dashServer"),"Dashboard overview unavailable. "+(e.message||"Check the panel API."));
@@ -528,14 +534,32 @@ async function createServer(){
  await api("/api/admin/servers",body({name,network:$("s_network").value,subscription_url:url,status:$("s_status").value}));
  $("s_name").value="";$("s_sub").value="";toast("Server saved.");loadServers();
 }
+async function loadResellerPlugOptions(selected=[]){
+ const plugs=arrayData(await api("/api/admin/plugs"),"plugs").filter(p=>Number(p.active)!==0);
+ const el=$("resellerPlugChoices");
+ if(!plugs.length){empty(el,"Create an active plug first.");return;}
+ el.innerHTML=plugs.map(p=>`<label class="item" style="display:flex;align-items:center;gap:10px"><input type="checkbox" class="reseller-plug-choice" value="${num(p.id)}" ${selected.includes(Number(p.id))?"checked":""} style="width:auto;margin:0"><span>${esc(p.name)} · ${esc(p.network||"all")}</span></label>`).join("");
+}
+function selectedResellerPlugIds(){
+ return [...document.querySelectorAll(".reseller-plug-choice:checked")].map(el=>Number(el.value));
+}
 async function loadResellers(){
- const list=arrayData(await api("/api/admin/resellers"),"resellers");const el=$("resellerList");if(!list.length)return empty(el);
- el.innerHTML=list.map(r=>`<div class="item"><div class="row-between"><div class="item-name">${esc(r.username)} <span class="status ${r.status==="active"?"active":"blocked"}">${esc(r.status)}</span></div><div class="actions"><button class="btn small secondary" data-action="reseller-toggle" data-id="${num(r.id)}" data-status="${r.status==="active"?"blocked":"active"}">${r.status==="active"?"Block":"Unblock"}</button><button class="btn small secondary" data-action="reseller-pass" data-id="${num(r.id)}">Password</button><button class="btn small danger" data-action="reseller-delete" data-id="${num(r.id)}">Delete</button></div></div><div class="item-meta">Clients: ${num(r.clients_count)} · Data: ${fmt(r.total_data_used)} GB<br>Networks: ${esc(r.allowed_networks||"all")} · Daily target: ${num(r.daily_target)} · Monthly target: ${num(r.monthly_target)}</div></div>`).join("");
+ const list=arrayData(await api("/api/admin/resellers"),"resellers");const el=$("resellerList");
+ const total=list.reduce((n,r)=>n+num(r.plugged_clients),0);
+ const online=list.reduce((n,r)=>n+num(r.online_clients),0);
+ $("resellerTotals").innerHTML=`<div class="stat"><div class="stat-label">Clients activated by resellers</div><div class="stat-value">${total}</div><div class="stat-sub">Across all reseller accounts</div></div><div class="stat"><div class="stat-label">Online reseller clients</div><div class="stat-value">${online}</div><div class="stat-sub">Fresh verified heartbeat</div></div>`;
+ if(!list.length)return empty(el);
+ el.innerHTML=list.map(r=>`<div class="item"><div class="row-between"><div class="item-name">${esc(r.username)} <span class="status ${r.status==="active"?"active":"blocked"}">${esc(r.status)}</span></div><div class="actions"><button class="btn small secondary" data-action="reseller-edit" data-id="${num(r.id)}">Edit</button><button class="btn small secondary" data-action="reseller-toggle" data-id="${num(r.id)}" data-status="${r.status==="active"?"blocked":"active"}">${r.status==="active"?"Block":"Unblock"}</button><button class="btn small secondary" data-action="reseller-pass" data-id="${num(r.id)}">Password</button><button class="btn small danger" data-action="reseller-delete" data-id="${num(r.id)}">Delete</button></div></div><div class="item-meta">Total customers: ${num(r.clients_count)} · Plugged/active: ${num(r.plugged_clients)} · Online now: ${num(r.online_clients)}<br>Data used: ${fmt(r.total_data_used)} GB · Networks: ${esc(r.allowed_networks||"all")}</div></div>`).join("");
 }
 async function createReseller(){
- const username=$("r_user").value.trim(),password=$("r_pass").value;if(!username||password.length<8){toast("Enter a username and a password of at least 8 characters.",true);return;}
- await api("/api/admin/resellers",body({username,password,daily_target:num($("r_daily").value),monthly_target:num($("r_month").value),allowed_networks:$("r_networks").value}));
- $("r_user").value="";$("r_pass").value="";toast("Reseller created.");loadResellers();
+ const username=$("r_user").value.trim(),password=$("r_pass").value;
+ if(!username||password.length<8){toast("Enter a username and a password of at least 8 characters.",true);return;}
+ const plug_ids=selectedResellerPlugIds();
+ if(!plug_ids.length){toast("Select at least one plug this reseller is allowed to sell.",true);return;}
+ await api("/api/admin/resellers",body({username,password,plug_ids,allowed_networks:$("r_networks").value}));
+ $("r_user").value="";$("r_pass").value="";
+ document.querySelectorAll(".reseller-plug-choice").forEach(el=>el.checked=false);
+ toast("Reseller created with selected plug permissions.");await loadResellers();
 }
 async function loadPlugs(){
  const list=arrayData(await api("/api/admin/plugs"),"plugs");const el=$("plugList");if(!list.length)return empty(el);
@@ -612,17 +636,12 @@ async function changeAdminPassword(){
  await api("/api/admin/change-password",body({new_password:password}));$("ap_new").value="";toast("Password changed.");
 }
 async function loadResellerHome(){
- const s=await api("/api/reseller/stats");const today=num(s.today_count),month=num(s.month_generated);
- const daily=num(s.daily_target),monthly=num(s.monthly_target);
- const pct=(v,t)=>t>0?Math.min(100,v/t*100):0;
+ const s=await api("/api/reseller/stats");
  $("rHome").innerHTML=`<div class="grid2">
- <div class="stat"><div class="stat-label">Today</div><div class="stat-value">${today}</div><div class="stat-sub">Sold today</div></div>
- <div class="stat"><div class="stat-label">This month</div><div class="stat-value">${month}</div><div class="stat-sub">Sold this month</div></div>
- <div class="stat"><div class="stat-label">Total sold</div><div class="stat-value">${num(s.total_count)}</div><div class="stat-sub">All time</div></div>
- <div class="stat"><div class="stat-label">People plugged</div><div class="stat-value">${num(s.people_plugged)}</div><div class="stat-sub">Your customers</div></div>
- <div class="stat"><div class="stat-label">Data used</div><div class="stat-value">${fmt(s.total_data_used)} GB</div><div class="stat-sub">All clients</div></div></div>
- <div class="card" style="margin-top:13px"><div class="row-between"><b class="item-name">Daily target</b><span class="muted small-text">${today} / ${daily}</span></div><div class="progress"><span style="width:${pct(today,daily)}%"></span></div></div>
- <div class="card"><div class="row-between"><b class="item-name">Monthly target</b><span class="muted small-text">${month} / ${monthly}</span></div><div class="progress"><span style="width:${pct(month,monthly)}%"></span></div></div>
+ <div class="stat"><div class="stat-label">Your plugged clients</div><div class="stat-value">${num(s.people_plugged)}</div><div class="stat-sub">Customer accounts you activated</div></div>
+ <div class="stat"><div class="stat-label">Active clients</div><div class="stat-value">${num(s.activeClients)}</div><div class="stat-sub">Currently within subscription dates</div></div>
+ <div class="stat"><div class="stat-label">Online clients</div><div class="stat-value">${num(s.online_clients)}</div><div class="stat-sub">Verified recent connection</div></div>
+ <div class="stat"><div class="stat-label">Allowed plugs</div><div class="stat-value">${num(s.allowed_plugs)}</div><div class="stat-sub">Assigned by administrator</div></div></div>
  <div class="notice">Allowed networks: ${esc(s.allowed_networks||"all")}</div>
  <button class="btn block" data-go="myusers">＋ Activate a customer</button>`;
 }
