@@ -279,12 +279,12 @@ app.get('/api/admin/servers/health', admin, async (req, res) => {
 });
 
 app.get('/api/admin/resellers', admin, async (req, res) => {
-  const result = await run(\`SELECT r.*,
+  const result = await run(`SELECT r.*,
     (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id) AS clients_count,
     (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id AND c.status='active' AND c.expires_at>?) AS active_clients,
-    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id AND c.status='active' AND c.expires_at>? AND c.tunnel_connected=1 AND c.last_seen>=datetime('now','-\${heartbeatWindowSeconds} seconds')) AS online_clients,
+    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id AND c.status='active' AND c.expires_at>? AND c.tunnel_connected=1 AND c.last_seen>=datetime('now','-${heartbeatWindowSeconds} seconds')) AS online_clients,
     (SELECT COALESCE(SUM(c.data_used_gb),0) FROM clients c WHERE c.reseller_id=r.id) AS total_data_used
-    FROM resellers r ORDER BY r.id DESC\`, [new Date().toISOString(), new Date().toISOString()]);
+    FROM resellers r ORDER BY r.id DESC`, [new Date().toISOString(), new Date().toISOString()]);
   res.json(result.rows);
 });
 app.post('/api/admin/resellers', admin, async (req, res) => {
@@ -316,7 +316,7 @@ app.put('/api/admin/resellers/:id', admin, async (req, res) => {
   const plugIds = body.plug_ids === undefined ? null : (Array.isArray(body.plug_ids) ? [...new Set(body.plug_ids.map(Number))] : []);
   if (plugIds && plugIds.some(id => !Number.isInteger(id) || id <= 0)) return res.status(400).json({ error: 'Invalid plug selection' });
   if (plugIds) {
-    const valid = await run(\`SELECT id FROM plugs WHERE active=1 AND id IN (\${plugIds.length ? plugIds.map(() => '?').join(',') : 'NULL'})\`, plugIds);
+    const valid = await run(`SELECT id FROM plugs WHERE active=1 AND id IN (${plugIds.length ? plugIds.map(() => '?').join(',') : 'NULL'})`, plugIds);
     if (valid.rows.length !== plugIds.length) return res.status(400).json({ error: 'One or more selected plugs are unavailable' });
   }
   await run('UPDATE resellers SET status=?,allowed_networks=? WHERE id=?',
