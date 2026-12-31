@@ -519,11 +519,11 @@ app.post('/api/client/redeem-trial', async (req, res) => {
   let claimed;
   try {
     claimed = await run(`INSERT INTO trial_code_devices (trial_code_id,device_id,redeemed_at)
-      SELECT id,?,?,? FROM trial_codes
+      SELECT id,?,? FROM trial_codes
       WHERE code=? AND status IN ('unused','redeemed')
         AND COALESCE(import_deadline_at,expires_at)>?
         AND (SELECT COUNT(*) FROM trial_code_devices WHERE trial_code_id=trial_codes.id)<COALESCE(max_devices,1)`,
-      [deviceId, now, trial.id, code, now]);
+      [deviceId, now, code, now]);
   } catch (error) {
     if (String(error.message || '').toLowerCase().includes('unique')) return res.status(409).json({ error: 'This device has already redeemed this trial code.' });
     throw error;
