@@ -810,10 +810,14 @@ Future<void> refreshSubscription() async {
   await _ensureEngineInitialized();
   addLog('Refreshing subscription profiles...');
   final subscriptionBody = await _fetchSubscription(linkedSubUrl!);
+  // Apply the same protocol and payload checks used by first-time connection.
+  // A malformed refresh must not replace the currently usable server list.
+  _validateSubscriptionBody(subscriptionBody);
   final body = _prepareDirectProxyConfiguration(subscriptionBody);
   final imported = await _engine.importServerConfigs(body);
   // Never leave profiles from the previous plug visible after a refresh.
   serverProfiles = imported;
+  serverLatencyMs.clear();
   if (imported.isEmpty) {
     selectedServerId = null;
     serverLatencyMs.clear();
