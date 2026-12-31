@@ -369,7 +369,10 @@ Future<void> requestVpnPermissionOnly() async {
 }
 bool _isDirectProxyUri(Uri uri) {
   final scheme = uri.scheme.toLowerCase();
-  return (scheme == 'http' || scheme == 'socks' || scheme == 'socks5') &&
+  return (scheme == 'http' ||
+          scheme == 'https' ||
+          scheme == 'socks' ||
+          scheme == 'socks5') &&
       uri.hasAuthority &&
       uri.host.isNotEmpty &&
       (uri.hasPort || scheme == 'http') &&
@@ -567,7 +570,7 @@ List<String> _parseConfigurationLinks(String body) {
     final uri = Uri.tryParse(value);
     if (uri == null) continue;
     // Keep app imports identical to the protocols accepted by the panel.
-    const supportedSchemes = ['vless','vmess','trojan','ss','socks','socks5','http'];
+    const supportedSchemes = ['vless','vmess','trojan','ss','socks','socks5','http','https'];
     if (supportedSchemes.contains(uri.scheme.toLowerCase())) links.add(value);
   }
   return links;
@@ -577,12 +580,13 @@ String _buildHttpOrSocksOutbound(String rawLink) {
   final uri = Uri.parse(rawLink);
   final scheme = uri.scheme.toLowerCase();
   if (!_isDirectProxyUri(uri)) throw Exception('Invalid HTTP or SOCKS proxy address.');
-  final type = scheme == 'http' ? 'http' : 'socks';
+  final isHttp = scheme == 'http' || scheme == 'https';
   final outbound = <String, dynamic>{
-    'type': type,
+    'type': isHttp ? 'http' : 'socks',
     'tag': 'fs-vpn-server',
     'server': uri.host,
-    'server_port': uri.hasPort ? uri.port : 80,
+    'server_port': uri.hasPort ? uri.port : (scheme == 'https' ? 443 : 80),
+    if (scheme == 'https') 'tls': {'enabled': true},
   };
   if (uri.userInfo.isNotEmpty) {
     final parts = uri.userInfo.split(':');
