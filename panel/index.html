@@ -821,14 +821,6 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
 
    <div class="grid2" id="dashStats" style="margin-bottom:13px"></div>
    <div class="grid3" id="dashUsageStats" style="margin-bottom:13px"></div>
-   <div class="card">
-    <div class="row-between">
-     <div><div class="card-title">All users and data usage</div><div class="item-meta">Regular accounts and trial accounts together</div></div>
-     <button class="btn small secondary" id="refreshDashboardUsers">Refresh</button>
-    </div>
-    <input id="dashUserSearch" placeholder="Search name, device ID, network or account type" autocomplete="off">
-    <div id="dashUsersList" class="usage-users-list"><div class="empty">Loading all user records…</div></div>
-   </div>
    <div class="card" id="dashServer"><div class="empty">Loading server overview…</div></div>
    <div class="card">
     <div class="row-between"><div><div class="card-title">Blocked device IDs</div><div class="item-meta">Active blocks: <b id="blockedDeviceCount">0</b></div></div><button class="btn small secondary" data-go="blocked">Manage</button></div>
@@ -850,6 +842,20 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
      <button class="btn secondary" data-go="resellers">＋ Create reseller</button>
      <button class="btn secondary" data-go="announcements">♢ Send announcement</button>
     </div>
+   </div>
+  </section>
+
+  <section class="section" id="page-usage">
+   <div class="card">
+    <div class="eyebrow">Account data monitor</div>
+    <div class="card-title">Select a user</div>
+    <select id="usageUserSelect"><option value="">Loading users…</option></select>
+    <button class="btn block secondary" id="refreshUsage">Refresh user usage</button>
+   </div>
+   <div id="usageUserDetails"><div class="empty">Select a user to view usage.</div></div>
+   <div class="card">
+    <div class="card-title">Account details</div>
+    <div id="usageAccountMeta" class="empty">Select a user to view details.</div>
    </div>
   </section>
 
@@ -1004,13 +1010,13 @@ let role=localStorage.getItem("fs_role")||"";
 let currentPage="dash";
 const ADMIN=[
  ["dash","Dashboard","▦"],["blocked","Blocked IDs","⛔"],["servers","Servers","▣"],["resellers","Resellers","♙"],
- ["plugs","Plugs","⌁"],["users","Users","♧"],["trials","Trials","◇"],["history","History","◷"],["announcements","News","♢"],["password","Password","⚙"]
+ ["plugs","Plugs","⌁"],["users","Users","♧"],["usage","Usage","▤"],["trials","Trials","◇"],["history","History","◷"],["announcements","News","♢"],["password","Password","⚙"]
 ];
 const RESELLER=[["home","Home","▦"],["myusers","My Users","♧"],["myhistory","History","◷"]];
 const TITLES={
  dash:["Dashboard","Your VPN service overview"],blocked:["Blocked Device IDs","Block devices from accessing FS VPN and review the block history"],servers:["Server Manager","Manage registered servers"],
  resellers:["Reseller Management","Create and manage reseller accounts"],plugs:["Plug Manager","Manage available connection plans"],
- users:["Customer Devices","Activate and manage customer devices"],trials:["Trial Codes","Create and manage time-limited trial access"],history:["Activity History","Review recent activations"],
+ users:["Customer Devices","Activate and manage customer devices"],usage:["Data Usage","Select any account to inspect its usage in MB and GB"],trials:["Trial Codes","Create and manage time-limited trial access"],history:["Activity History","Review recent activations"],
  announcements:["Announcements","Send a message to app users"],password:["Account Settings","Update your administrator password"],
  home:["Reseller Dashboard","Your sales and customer overview"],myusers:["My Customers","Activate and manage your customers"],myhistory:["My History","Review your activations"]
 };
@@ -1109,7 +1115,7 @@ function showApp(){
 function loadPage(page){
  const jobs={
  dash:loadDashboard,blocked:loadBlockedDevices,servers:loadServers,resellers:async()=>{await Promise.all([loadResellers(),loadResellerPlugOptions()]);},plugs:loadPlugs,
- users:async()=>{await Promise.all([loadClients(),loadAdminPlugSelect()]);},
+ users:async()=>{await Promise.all([loadClients(),loadAdminPlugSelect()]);},usage:loadUsage,
  trials:async()=>{await Promise.all([loadTrialPlugSelect(),loadTrials()]);},
  history:loadHistory,announcements:loadAnnouncements,password:loadSocialSettings,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
  };
@@ -1130,34 +1136,45 @@ async function loadServerHealth(targetId){
  }catch(e){empty(el,e.message||"Unable to check server health.");}
 }
 let dashboardUsageUsers=[];
-function renderDashboardUsers(){
- const query=String($("dashUserSearch")?.value||"").trim().toLowerCase();
- const list=dashboardUsageUsers.filter(u=>[
-  u.nickname,u.device_id,u.network,u.reseller_username,u.plug_name,u.is_trial?"trial":"regular"
- ].join(" ").toLowerCase().includes(query));
- const el=$("dashUsersList");
- if(!list.length){empty(el,query?"No users match this search.":"No user accounts have been recorded yet.");return;}
- el.innerHTML=list.map(u=>{
-  const used=Math.max(0,Number(u.data_used_gb)||0);
-  const limit=Math.max(0,Number(u.data_limit_gb)||0);
-  const percent=limit>0?Math.min(100,(used/limit)*100):0;
-  const remaining=limit>0?Math.max(0,limit-used):null;
-  const type=u.is_trial?"TRIAL":"REGULAR";
-  const status=u.online?"ONLINE":String(u.status||"UNKNOWN").toUpperCase();
-  const usage=limit>0?used.toFixed(2)+" / "+limit.toFixed(2)+" GB":used.toFixed(2)+" GB used · No cap";
-  const remainingText=remaining===null?"No data cap":remaining.toFixed(2)+" GB remaining";
-  return `<div class="usage-user-card">
-   <div class="usage-user-top">
-    <div class="usage-user-name">${esc(u.nickname||"User")} <span class="item-meta">#${num(u.id)}</span></div>
-    <span class="usage-user-type ${u.is_trial?"trial":""}">${type}</span>
-   </div>
-   <div class="usage-user-meta">${esc(status)} · ${esc(u.network||"all")} · ${esc(u.plug_name||u.plan_name||"No plug assigned")}</div>
-   <div class="usage-user-meta">Device: ${esc(u.device_id||"Unavailable")}</div>
-   <div class="usage-data-line"><b>${esc(usage)}</b><span>${esc(remainingText)}</span></div>
-   <div class="usage-meter"><div class="usage-meter-fill ${limit>0&&used>=limit?"full":""}" style="width:${limit>0?percent:0}%"></div></div>
-   <div class="usage-user-meta">${u.is_trial?"Trial account":"Customer account"} · ${esc(u.reseller_username||"Admin managed")}</div>
-  </div>`;
- }).join("");
+function renderSelectedUsage(){
+ const id=String($("usageUserSelect")?.value||"");
+ const user=dashboardUsageUsers.find(u=>String(u.id)===id);
+ const details=$("usageUserDetails"),meta=$("usageAccountMeta");
+ if(!user){details.innerHTML='<div class="empty">Select a user to view usage.</div>';empty(meta,"No user selected.");return;}
+ const used=Math.max(0,Number(user.data_used_gb)||0);
+ const limit=Math.max(0,Number(user.data_limit_gb)||0);
+ const remaining=limit>0?Math.max(0,limit-used):null;
+ const mb=v=>v.toLocaleString(undefined,{maximumFractionDigits:2})+" MB";
+ const gb=v=>v.toFixed(3)+" GB";
+ const percent=limit>0?Math.min(100,(used/limit)*100):0;
+ const status=user.online?"ONLINE":String(user.status||"UNKNOWN").toUpperCase();
+ details.innerHTML=`<div class="grid2">
+  <div class="stat"><div class="stat-label">Data used</div><div class="stat-value">${gb(used)}</div><div class="stat-sub">${mb(used*1024)}</div></div>
+  <div class="stat"><div class="stat-label">Data remaining</div><div class="stat-value">${remaining===null?"Unlimited":gb(remaining)}</div><div class="stat-sub">${remaining===null?"No data cap":mb(remaining*1024)}</div></div>
+  <div class="stat"><div class="stat-label">Data allowance</div><div class="stat-value">${limit>0?gb(limit):"Unlimited"}</div><div class="stat-sub">${limit>0?mb(limit*1024):"No data cap set"}</div></div>
+  <div class="stat"><div class="stat-label">Connection</div><div class="stat-value">${esc(status)}</div><div class="stat-sub">${user.is_trial?"Trial account":"Regular account"}</div></div>
+ </div>
+ <div class="card"><div class="row-between"><b>Usage progress</b><span class="item-meta">${limit>0?percent.toFixed(1)+"% used":"Unlimited"}</span></div>
+ <div class="usage-meter"><div class="usage-meter-fill ${limit>0&&used>=limit?"full":""}" style="width:${limit>0?percent:0}%"></div></div></div>`;
+ meta.innerHTML=`<div class="usage-user-meta">User: <b>${esc(user.nickname||"User")} (#${num(user.id)})</b></div>
+ <div class="usage-user-meta">Device ID: ${esc(user.device_id||"Unavailable")}</div>
+ <div class="usage-user-meta">Type: ${user.is_trial?"Trial":"Regular"} · Status: ${esc(user.status||"unknown")}</div>
+ <div class="usage-user-meta">Network: ${esc(user.network||"all")} · Plug: ${esc(user.plug_name||user.plan_name||"No plug assigned")}</div>
+ <div class="usage-user-meta">Reseller: ${esc(user.reseller_username||"Admin managed")}</div>
+ ${user.is_trial?`<div class="usage-user-meta">Trial code: ${esc(user.trial_code||"Unavailable")}</div>`:""}
+ <div class="usage-user-meta">Last seen: ${esc(user.last_seen||"Never")}</div>`;
+}
+async function loadUsage(){
+ const data=await api("/api/admin/dashboard");
+ dashboardUsageUsers=Array.isArray(data.usage_users)?data.usage_users:[];
+ const select=$("usageUserSelect"),previous=String(select.value||"");
+ if(!dashboardUsageUsers.length){select.innerHTML='<option value="">No users found</option>';renderSelectedUsage();return;}
+ select.innerHTML='<option value="">Choose a user…</option>'+dashboardUsageUsers.map(u=>
+  `<option value="${num(u.id)}">${esc(u.nickname||"User")} · ${u.is_trial?"TRIAL":"REGULAR"} · ID ${esc(String(u.device_id||"").slice(0,12))}</option>`
+ ).join("");
+ if(previous&&dashboardUsageUsers.some(u=>String(u.id)===previous))select.value=previous;
+ else select.value=String(dashboardUsageUsers[0].id);
+ renderSelectedUsage();
 }
 async function loadDashboard(){
  $("trialHeroCount").innerHTML='<div class="skeleton" style="width:120px;height:52px;border-radius:12px"></div>';
@@ -1185,7 +1202,6 @@ async function loadDashboard(){
    ["Regular users",regularUsers,"Non-trial customer accounts"],
    ["Regular data used",regularUsage.toFixed(2)+" GB","Usage by regular accounts"]
   ].map(([label,value,sub])=>`<div class="stat"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div><div class="stat-sub">${esc(sub)}</div></div>`).join("");
-  renderDashboardUsers();
   $("trialHeroCount").innerHTML=`${esc(trialTotal)}<small>people</small>`;
   $("trialHeroSub").textContent = `${trialActive} active · ${trialOnline} online now · ${trialTotal} trial accounts in total`;
   $("trialHeroBadge").textContent = trialOnline>0 ? "● LIVE" : "● NO LIVE TRIAL";
@@ -1651,6 +1667,8 @@ $("sendAnnouncementBtn").addEventListener("click",()=>run(sendAnnouncement));
 $("saveSocialLinksBtn").addEventListener("click",()=>run(saveSocialLinks));
 $("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
 $("userSearch").addEventListener("input",()=>run(loadClients));
+ $("usageUserSelect").addEventListener("change",()=>renderSelectedUsage());
+ $("refreshUsage").addEventListener("click",()=>run(loadUsage));
 $("refreshClients").addEventListener("click",()=>run(loadClients));
 $("refreshDashboardUsers").addEventListener("click",()=>run(loadDashboard));
 $("dashUserSearch").addEventListener("input",renderDashboardUsers);
