@@ -214,10 +214,14 @@ void startRealTime({required VoidCallback onChanged}) {
     if (!isLinked && isConnected) await disconnect();
     if (!_disposed) onChanged();
   });
-  _heartbeatTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
+  // A 30-second heartbeat stays safely inside the panel's 90-second
+  // online window while reducing write traffic by one third at scale.
+  _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
     if (isConnected) await sendHeartbeat();
   });
-  _pingTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
+  // Server latency is diagnostic, not a per-second signal. Probe every 20s
+  // to reduce unnecessary network traffic for large customer populations.
+  _pingTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
     if (!isConnected || _disposed) { pingMs = 0; if (!_disposed) onChanged(); return; }
     await measurePing();
     if (!_disposed) onChanged();
