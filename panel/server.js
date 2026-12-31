@@ -587,7 +587,7 @@ app.post('/api/admin/plugs', admin, async (req, res) => {
   const name = textValue(body.name);
   const dataLimitGB = Number(body.data_limit_gb || 0);
   if (!name) return res.status(400).json({ error: 'Plug name is required' });
-  if (!Number.isFinite(dataLimitGB) || dataLimitGB < 0 || dataLimitGB > 1024) return res.status(400).json({ error: 'Invalid data limit in GB.' });
+  if (!Number.isFinite(dataLimitGB) || dataLimitGB < 0 || dataLimitGB > Number.MAX_SAFE_INTEGER) return res.status(400).json({ error: 'Enter a valid non-negative GB limit. Use 0 for unlimited.' });
   let validation;
   try { validation = await validatePlugSubscription(body.config); }
   catch (error) { return res.status(400).json({ error: error.message }); }
@@ -606,7 +606,7 @@ app.put('/api/admin/plugs/:id', admin, async (req, res) => {
   const name = body.name !== undefined ? textValue(body.name) : old.name;
   const dataLimitGB = body.data_limit_gb !== undefined ? Number(body.data_limit_gb) : Number(old.data_limit_gb || 0);
   if (!name) return res.status(400).json({ error: 'Invalid plug name' });
-  if (!Number.isFinite(dataLimitGB) || dataLimitGB < 0 || dataLimitGB > 1024) return res.status(400).json({ error: 'Invalid data limit in GB' });
+  if (!Number.isFinite(dataLimitGB) || dataLimitGB < 0 || dataLimitGB > Number.MAX_SAFE_INTEGER) return res.status(400).json({ error: 'Enter a valid non-negative GB limit. Use 0 for unlimited.' });
   const active = body.active !== undefined ? (body.active ? 1 : 0) : Number(old.active);
   const config = body.config !== undefined ? String(body.config).trim() : old.config;
   if (config !== old.config || (active === 1 && Number(old.active) !== 1)) {
