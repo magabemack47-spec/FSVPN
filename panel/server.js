@@ -89,7 +89,8 @@ async function initDb() {
     ['import_deadline_at', 'TEXT'],
     ['access_duration_seconds', 'INTEGER DEFAULT 0'],
     ['data_limit_mb', 'REAL DEFAULT 0'],
-    ['data_limit_gb', 'REAL DEFAULT 0']
+    ['data_limit_gb', 'REAL DEFAULT 0'],
+    ['max_devices', 'INTEGER DEFAULT 1']
   ]) {
     try { await run(`ALTER TABLE trial_codes ADD COLUMN ${column} ${definition}`); }
     catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
@@ -98,6 +99,18 @@ async function initDb() {
   // and their original duration becomes the post-redemption access duration.
   await run("UPDATE trial_codes SET import_deadline_at=expires_at WHERE import_deadline_at IS NULL");
   await run("UPDATE trial_codes SET access_duration_seconds=duration_seconds WHERE access_duration_seconds IS NULL OR access_duration_seconds=0");
+  await run(`CREATE TABLE IF NOT EXISTS trial_code_devices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    trial_code_id INTEGER NOT NULL,
+    device_id TEXT NOT NULL,
+    redeemed_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(trial_code_id, device_id)
+  )`);
+  await run('CREATE INDEX IF NOT EXISTS idx_trial_code_devices_code ON trial_code_devices(trial_code_id)');
+  // Preserve devices redeemed by older single-device trial codes.
+  await run(`INSERT OR IGNORE INTO trial_code_devices (trial_code_id,device_id,redeemed_at)
+    SELECT id,redeemed_device_id,COALESCE(redeemed_at,created_at,CURRENT_TIMESTAMP)
+    FROM trial_codes WHERE redeemed_device_id IS NOT NULL AND TRIM(redeemed_device_id)<>''`);
 
   // Query indexes for high-volume customer traffic (profile, heartbeat, reseller and expiry lookups).
   // CREATE INDEX IF NOT EXISTS is safe for existing databases and preserves all customer rows.
@@ -416,6 +429,7 @@ app.put('/api/admin/resellers/:id/plugs/:plugId', admin, async (req, res) => {
   const importMinutes = Number(req.body.import_minutes || 0);
   const dataLimitMb = Number(req.body.data_limit_mb || 0);
   const dataLimitGb = Number(req.body.data_limit_gb || 0);
+  const maxDevices = Number(req.body.max_devices || 1);
   const allowedNetworks = ['Cell C', 'Vodacom', 'MTN', 'Telkom'];
   if (!Number.isInteger(plugId) || plugId <= 0 ||
       !allowedNetworks.includes(network) ||
@@ -427,8 +441,9 @@ app.put('/api/admin/resellers/:id/plugs/:plugId', admin, async (req, res) => {
       !Number.isInteger(importMinutes) || importMinutes < 0 || importMinutes > 59 ||
       importHours * 60 + importMinutes < 1 ||
       !Number.isFinite(dataLimitMb) || dataLimitMb < 0 || dataLimitMb > 1048576 ||
-      !Number.isFinite(dataLimitGb) || dataLimitGb < 0 || dataLimitGb > 1024) {
-    return res.status(400).json({ error: 'Choose a valid plug, network, access duration, import deadline, data limit and quantity.' });
+      !Number.isFinite(dataLimitGb) || dataLimitGb < 0 || dataLimitGb > 1024 ||
+      !Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 1000) {
+    return res.status(400).json({ error: 'Choose a valid plug, network, access duration, import deadline, data limit, device limit and quantity.' });
   }
   const found = await run('SELECT * FROM plugs WHERE id=? AND active=1', [plugId]);
   const plug = found.rows[0];
@@ -445,20 +460,22 @@ app.put('/api/admin/resellers/:id/plugs/:plugId', admin, async (req, res) => {
   for (let i = 0; i < quantity; i++) {
     const code = crypto.randomBytes(6).toString('hex').toUpperCase();
     await run(
-      'INSERT INTO trial_codes (code,plug_id,network,duration_seconds,expires_at,import_deadline_at,access_duration_seconds,data_limit_mb,data_limit_gb,status) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      [code, plugId, network, durationSeconds, importDeadlineAt, importDeadlineAt, durationSeconds, dataLimitMb, dataLimitGb, 'unused']
+      'INSERT INTO trial_codes (code,plug_id,network,duration_seconds,expires_at,import_deadline_at,access_duration_seconds,data_limit_mb,data_limit_gb,max_devices,status) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      [code, plugId, network, durationSeconds, importDeadlineAt, importDeadlineAt, durationSeconds, dataLimitMb, dataLimitGb, maxDevices, 'unused']
     );
     codes.push(code);
   }
   await logAction(null, 'admin', plug.name, 'trial_codes_created');
-  res.json({ ok: true, codes, expires_at: importDeadlineAt, import_deadline_at: importDeadlineAt, duration_seconds: durationSeconds });
+  res.json({ ok: true, codes, expires_at: importDeadlineAt, import_deadline_at: importDeadlineAt, duration_seconds: durationSeconds, max_devices: maxDevices });
 });
-
 app.get('/api/admin/trial-codes', admin, async (req, res) => {
   const result = await run(
-    `SELECT t.id,t.code,t.plug_id,t.network,t.duration_seconds,t.expires_at,t.import_deadline_at,t.access_duration_seconds,t.data_limit_mb,t.data_limit_gb,t.status,t.redeemed_at,t.redeemed_device_id,t.created_at,p.name AS plug_name
+    `SELECT t.id,t.code,t.plug_id,t.network,t.duration_seconds,t.expires_at,t.import_deadline_at,t.access_duration_seconds,t.data_limit_mb,t.data_limit_gb,t.max_devices,t.status,t.redeemed_at,t.redeemed_device_id,t.created_at,p.name AS plug_name,
+       (SELECT COUNT(*) FROM trial_code_devices td WHERE td.trial_code_id=t.id) AS redeemed_count,
+       (SELECT GROUP_CONCAT(device_id,'|') FROM trial_code_devices td WHERE td.trial_code_id=t.id) AS redeemed_device_ids
      FROM trial_codes t LEFT JOIN plugs p ON p.id=t.plug_id ORDER BY t.id DESC LIMIT 500`);
-  res.json({ ok: true, trial_codes: result.rows });
+  const trialCodes = result.rows.map(t => ({ ...t, redeemed_devices: String(t.redeemed_device_ids || '').split('|').filter(Boolean).map(device_id => ({ device_id })) }));
+  res.json({ ok: true, trial_codes: trialCodes });
 });
 
 app.post('/api/admin/trial-codes/:id/revoke', admin, async (req, res) => {
@@ -491,20 +508,35 @@ app.post('/api/client/redeem-trial', async (req, res) => {
   const found = await run('SELECT * FROM trial_codes WHERE code=?', [code]);
   const trial = found.rows[0];
   if (!trial) return res.status(404).json({ error: 'Trial code not found.' });
-  if (trial.status !== 'unused') return res.status(409).json({ error: 'This trial code has already been used or revoked.' });
+  if (!['unused','redeemed'].includes(trial.status)) return res.status(409).json({ error: 'This trial code has been revoked or is unavailable.' });
+  const now = new Date().toISOString();
   if (new Date(trial.import_deadline_at || trial.expires_at).getTime() <= Date.now()) return res.status(410).json({ error: 'This trial code has expired.' });
   const plugResult = await run('SELECT * FROM plugs WHERE id=? AND active=1', [trial.plug_id]);
   const plug = plugResult.rows[0];
   if (!plug || !String(plug.config || '').trim()) return res.status(409).json({ error: 'The trial subscription is currently unavailable.' });
-  const claimed = await run("UPDATE trial_codes SET status='redeemed',redeemed_at=?,redeemed_device_id=? WHERE id=? AND status='unused' AND COALESCE(import_deadline_at,expires_at)>?",
-    [new Date().toISOString(), deviceId, trial.id, new Date().toISOString()]);
-  if (Number(claimed.rowsAffected || 0) !== 1) return res.status(409).json({ error: 'This trial code was just redeemed or expired. Try another code.' });
+  const maxDevices = Math.max(1, Number(trial.max_devices || 1));
+  // Claim one unique device slot atomically; simultaneous requests cannot exceed the limit.
+  let claimed;
+  try {
+    claimed = await run(`INSERT INTO trial_code_devices (trial_code_id,device_id,redeemed_at)
+      SELECT id,?,?,? FROM trial_codes
+      WHERE code=? AND status IN ('unused','redeemed')
+        AND COALESCE(import_deadline_at,expires_at)>?
+        AND (SELECT COUNT(*) FROM trial_code_devices WHERE trial_code_id=trial_codes.id)<COALESCE(max_devices,1)`,
+      [deviceId, now, trial.id, code, now]);
+  } catch (error) {
+    if (String(error.message || '').toLowerCase().includes('unique')) return res.status(409).json({ error: 'This device has already redeemed this trial code.' });
+    throw error;
+  }
+  if (Number(claimed.rowsAffected || 0) !== 1) {
+    const count = await run('SELECT COUNT(*) AS total FROM trial_code_devices WHERE trial_code_id=?', [trial.id]);
+    const used = Number(count.rows[0]?.total || 0);
+    return res.status(409).json({ error: used >= maxDevices ? 'All device slots for this trial code have been used.' : 'This trial code is no longer available. Refresh and try again.' });
+  }
   let createdClientId = null;
   try {
     const accessDuration = Number(trial.access_duration_seconds || trial.duration_seconds);
-    if (!Number.isFinite(accessDuration) || accessDuration <= 0) {
-      throw new Error('Trial code has an invalid access duration.');
-    }
+    if (!Number.isFinite(accessDuration) || accessDuration <= 0) throw new Error('Trial code has an invalid access duration.');
     const expiresAt = new Date(Date.now() + accessDuration * 1000).toISOString();
     const daysLeft = remainingDays(expiresAt);
     const pin = generatePin();
@@ -515,16 +547,25 @@ app.post('/api/client/redeem-trial', async (req, res) => {
     createdClientId = Number(inserted.lastInsertRowid);
     await run('INSERT INTO client_plugs (client_id,plug_id) VALUES (?,?)', [createdClientId, plug.id]);
     await logAction(null, deviceId, plug.name, 'trial_redeemed');
-    return res.json({ ok: true, expires_at: expiresAt, network: trial.network, plug_name: plug.name });
+    const usage = await run('SELECT COUNT(*) AS total FROM trial_code_devices WHERE trial_code_id=?', [trial.id]);
+    const used = Number(usage.rows[0]?.total || 0);
+    await run(`UPDATE trial_codes SET
+      status=CASE WHEN ? >= COALESCE(max_devices,1) THEN 'redeemed' ELSE 'unused' END,
+      redeemed_at=COALESCE(redeemed_at,?), redeemed_device_id=COALESCE(redeemed_device_id,?)
+      WHERE id=?`, [used, now, deviceId, trial.id]);
+    return res.json({ ok: true, expires_at: expiresAt, network: trial.network, plug_name: plug.name, devices_used: used, max_devices: maxDevices });
   } catch (error) {
-    // If a later insert or audit write fails, remove any partial customer record
-    // before making the code available again. Never leave a half-created trial.
     if (createdClientId !== null) {
       try { await run('DELETE FROM client_plugs WHERE client_id=?', [createdClientId]); } catch {}
       try { await run('DELETE FROM clients WHERE id=? AND device_id=?', [createdClientId, deviceId]); } catch {}
     }
-    await run("UPDATE trial_codes SET status='unused',redeemed_at=NULL,redeemed_device_id=NULL WHERE id=? AND redeemed_device_id=?",
-      [trial.id, deviceId]);
+    try { await run('DELETE FROM trial_code_devices WHERE trial_code_id=? AND device_id=?', [trial.id, deviceId]); } catch {}
+    const remaining = await run('SELECT COUNT(*) AS total FROM trial_code_devices WHERE trial_code_id=?', [trial.id]);
+    const remainingCount = Number(remaining.rows[0]?.total || 0);
+    await run(`UPDATE trial_codes SET status=CASE WHEN ? >= COALESCE(max_devices,1) THEN 'redeemed' ELSE 'unused' END,
+      redeemed_at=CASE WHEN ?=0 THEN NULL ELSE redeemed_at END,
+      redeemed_device_id=CASE WHEN ?=0 THEN NULL ELSE redeemed_device_id END WHERE id=?`,
+      [remainingCount, remainingCount, remainingCount, trial.id]);
     throw error;
   }
 });
