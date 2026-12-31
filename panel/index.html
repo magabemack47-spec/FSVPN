@@ -902,7 +902,11 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
    <div class="card"><div class="eyebrow">Plans</div><div class="card-title">Create plug</div>
     <input id="p_name" placeholder="Plug name">
     <div class="grid2"><select id="p_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select><select id="p_host"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select></div>
-    <input id="p_limit" type="number" min="0" placeholder="Default data limit GB (optional)">
+    <div class="grid2">
+     <input id="p_limit_mb" type="number" min="0" step="1" value="0" placeholder="Default data limit MB">
+     <input id="p_limit" type="number" min="0" step="0.1" value="0" placeholder="Default data limit GB">
+    </div>
+    <p class="item-meta">Enter an allowance in MB, GB, or both. The system combines them for the account's data cap.</p>
     <textarea id="p_config" rows="4" placeholder="Paste an authorised VPN subscription URL or server configuration link here"></textarea>
     <p class="item-meta">This is the configuration the app uses for customers assigned to this plug. Paste an HTTPS subscription URL or authorised VLESS, VMess, Trojan, Shadowsocks, SOCKS/SOCKS5, or HTTP proxy links (one link per line).</p>
     <button class="btn block" id="createPlugBtn">Create plug</button>
@@ -1291,13 +1295,13 @@ async function createReseller(){
 }
 async function loadPlugs(){
  const list=arrayData(await api("/api/admin/plugs"),"plugs");const el=$("plugList");if(!list.length)return empty(el);
- el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><div class="actions"><button class="btn small secondary" data-action="plug-edit" data-id="${num(p.id)}" data-config="${esc(p.config||"")}">Edit config</button><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div></div><div class="item-meta">Host network: ${esc(p.host_network||p.network||"Telkom")} · Default limit: ${num(p.data_limit_gb)} GB · ${p.config?"Configuration saved":"Configuration missing"}</div></div>`).join("");
+ el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><div class="actions"><button class="btn small secondary" data-action="plug-edit" data-id="${num(p.id)}" data-config="${esc(p.config||"")}">Edit config</button><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div></div><div class="item-meta">Host network: ${esc(p.host_network||p.network||"Telkom")} · Default limit: ${(num(p.data_limit_gb)+num(p.data_limit_mb)/1024).toFixed(3)} GB (${(num(p.data_limit_gb)*1024+num(p.data_limit_mb)).toLocaleString(undefined,{maximumFractionDigits:2})} MB) · ${p.config?"Configuration saved":"Configuration missing"}</div></div>`).join("");
 }
 async function createPlug(){
  const name=$("p_name").value.trim(),config=$("p_config").value.trim();if(!name){toast("Enter a plug name.",true);return;}
  if(!config){toast("Add an authorised VPN subscription URL or server link before creating this plug.",true);return;}
- await api("/api/admin/plugs",body({name,network:$("p_network").value,host_network:$("p_host").value,data_limit_gb:$("p_limit").value.trim()===""?0:num($("p_limit").value),config}));
- $("p_name").value="";$("p_limit").value="";$("p_config").value="";toast("Plug created with server configuration.");await loadPlugs();
+ await api("/api/admin/plugs",body({name,network:$("p_network").value,host_network:$("p_host").value,data_limit_mb:num($("p_limit_mb").value),data_limit_gb:num($("p_limit").value),config}));
+ $("p_name").value="";$("p_limit_mb").value="0";$("p_limit").value="0";$("p_config").value="";toast("Plug created with server configuration.");await loadPlugs();
 }
 async function loadAdminPlugSelect(){
  const plugs=arrayData(await api("/api/admin/plugs"),"plugs");$("a_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"Telkom")})</option>`).join("");
@@ -1407,7 +1411,7 @@ async function loadTrials(){
     <div class="item-meta" style="margin-top:8px">
      ${esc(t.plug_name||"Plug")} · ${esc(t.network)} · Access: ${Math.floor(num(t.access_duration_seconds||t.duration_seconds)/3600)} hours<br>
      Redeem before: ${esc(new Date(deadline).toLocaleString())}<br>
-     Data cap: ${num(t.data_limit_mb)} MB + ${num(t.data_limit_gb)} GB<br>
+     Data cap: ${(num(t.data_limit_gb)+num(t.data_limit_mb)/1024).toFixed(3)} GB (${(num(t.data_limit_gb)*1024+num(t.data_limit_mb)).toLocaleString(undefined,{maximumFractionDigits:2})} MB)<br>
      ${countBadge}
     </div>
     ${deviceChips}
