@@ -364,14 +364,18 @@ jobs:
           import re
 
           def signer_digest(path):
-              text = Path(path).read_text(encoding="utf-8")
+              output = Path(path).read_text(encoding="utf-8", errors="replace")
               values = re.findall(
-                  r"Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F:]+)",
-                  text
+                  r"SHA-256(?:\\s+digest)?\\s*:\\s*([0-9a-fA-F:]{64,})",
+                  output,
+                  flags=re.IGNORECASE
               )
-              if not values:
-                  raise SystemExit(f"No APK signer certificate digest found in {path}")
-              normalized = {value.replace(":", "").lower() for value in values}
+              normalized = {re.sub(r"[^0-9a-f]", "", value.lower()) for value in values}
+              normalized = {value for value in normalized if len(value) == 64}
+              if not normalized:
+                  print(f"apksigner output for {path} did not contain a readable SHA-256 digest:")
+                  print(output)
+                  raise SystemExit(f"No APK signer certificate SHA-256 digest found in {path}")
               if len(normalized) != 1:
                   raise SystemExit(f"APK has multiple distinct signer certificates: {path}")
               return normalized.pop()
