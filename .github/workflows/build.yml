@@ -342,7 +342,7 @@ jobs:
           print(f"Verified package ID, version name {version}, and Android version code {build}.")
           PY
 
-      - name: Verify update signing compatibility with published v1.0.13
+      - name: Verify update signing compatibility with published v1.0.14
         run: |
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER" || {
@@ -351,7 +351,7 @@ jobs:
           }
 
           curl --fail --location --retry 3 --retry-delay 2 \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.0.13/FS-VPN.apk" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.0.14/FS-VPN.apk" \
             --output /tmp/fs-vpn-previous.apk
 
           "$APKSIGNER" verify --verbose --print-certs /tmp/fs-vpn-previous.apk \
@@ -387,9 +387,9 @@ jobs:
           if previous != candidate:
               raise SystemExit(
                   "RELEASE BLOCKED: candidate APK signing certificate does not match "
-                  "the published v1.0.13 APK. Existing installations may reject this update."
+                  "the published v1.0.14 APK. Existing installations may reject this update."
               )
-          print("Verified: candidate APK uses the same signing certificate as v1.0.13.")
+          print("Verified: candidate APK uses the same signing certificate as v1.0.14.")
           PY
 
       - name: Upload FS VPN APK artifact
@@ -432,14 +432,21 @@ jobs:
               raise SystemExit("Release APK is missing or empty")
 
           checksum = hashlib.sha256(apk.read_bytes()).hexdigest()
-          try:
-              old = json.loads(subprocess.check_output(
-                  ["git", "show", "origin/main:update.json"], text=True
-              ))
-              previous_build = int(old.get("latest_build", 0))
-          except Exception:
-              previous_build = 0
+          old = json.loads(subprocess.check_output(
+              ["git", "show", "origin/main:update.json"], text=True
+          ))
+          previous_build = int(old.get("latest_build", 0))
+          previous_version = str(old.get("latest_version", "0.0.0"))
 
+          def version_tuple(value):
+              if not re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", value):
+                  raise SystemExit(f"Invalid semantic app version in update manifest: {value}")
+              return tuple(int(part) for part in value.split("."))
+
+          if version_tuple(version) <= version_tuple(previous_version):
+              raise SystemExit(
+                  f"App version {version} must be newer than the currently published version {previous_version}"
+              )
           if build <= previous_build:
               raise SystemExit(
                   f"Android build {build} must be greater than the currently published build {previous_build}"
