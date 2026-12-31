@@ -20,6 +20,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String _deviceId = "Loading...";
   String _plugSearch = "";
   Timer? _durationRefreshTimer;
+  bool _buttonPressed = false;
+  bool _buttonBusy = false;
 
   @override
   void initState() {
@@ -78,7 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _toggle() async {
-    if (widget.vpnService.isConnecting) return;
+    if (_buttonBusy || widget.vpnService.isConnecting) return;
     if (!widget.vpnService.isLinked) {
       if (widget.vpnService.isBlocked || widget.vpnService.isExpired) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -92,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _showDeviceIdDialog();
       return;
     }
-    setState(() {});
+    setState(() => _buttonBusy = true);
     try {
       if (widget.vpnService.isConnected) {
         final disconnectFuture = widget.vpnService.disconnect();
@@ -113,7 +115,10 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() {});
+      if (mounted) setState(() {
+        _buttonBusy = false;
+        _buttonPressed = false;
+      });
     }
   }
 
@@ -367,7 +372,24 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 22),
           GestureDetector(
             onTap: _toggle,
-            child: Container(
+            onTapDown: (_) {
+              if (!_buttonBusy && mounted) {
+                setState(() => _buttonPressed = true);
+              }
+            },
+            onTapUp: (_) {
+              if (mounted) setState(() => _buttonPressed = false);
+            },
+            onTapCancel: () {
+              if (mounted) setState(() => _buttonPressed = false);
+            },
+            child: AnimatedScale(
+              scale: _buttonPressed ? 0.94 : 1.0,
+              duration: const Duration(milliseconds: 110),
+              curve: Curves.easeOutCubic,
+              child: AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
               width: 220,
               height: 220,
               decoration: BoxDecoration(
@@ -405,7 +427,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 child: Center(
-                  child: vpn.isConnecting
+                  child: (_buttonBusy || vpn.isConnecting)
                       ? const CircularProgressIndicator(
                           color: AppColors.neonGreen,
                         )
@@ -423,6 +445,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+            ),
           ),
           const SizedBox(height: 18),
           Text(
@@ -430,7 +453,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? "BLOCKED"
                 : showExpired
                     ? "RENEW UR PLUG"
-                    : (vpn.isConnecting
+                    : ((_buttonBusy || vpn.isConnecting)
                         ? "CONNECTING..."
                         : (vpn.isConnected ? "CONNECTED" : "DISCONNECTED")),
             style: TextStyle(
@@ -447,7 +470,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            vpn.isConnecting
+            (_buttonBusy || vpn.isConnecting)
                 ? (vpn.statusMessage.isNotEmpty
                     ? vpn.statusMessage
                     : "Starting VPN tunnel...")
