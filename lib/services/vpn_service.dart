@@ -402,21 +402,25 @@ Future<String> _fetchSubscription(String value) async {
 }
 void _validateSubscriptionBody(String rawBody) {
   var body = rawBody.trim();
-  if (body.isEmpty) throw Exception('The subscription returned an empty response.');
-  if (body.length > 2 * 1024 * 1024) {
+  if (body.isEmpty) {
+    throw Exception('The subscription returned an empty response.');
+  }
+  if (utf8.encode(body).length > 2 * 1024 * 1024) {
     throw Exception('Subscription is too large. The maximum supported size is 2 MB.');
   }
 
-  if (!body.contains('://') && !body.startsWith('{') && !body.startsWith('[')) {
-    try {
-      final compact = body.replaceAll(RegExp(r'\s+'), '');
-      final decoded = utf8.decode(base64.decode(base64.normalize(compact)));
-      if (decoded.trim().isNotEmpty) body = decoded.trim();
-    } catch (_) {
-      throw Exception('Subscription is neither readable profile text nor valid base64.');
-    }
+  final lowerBody = body.toLowerCase();
+  if (lowerBody.startsWith('<!doctype html') ||
+      lowerBody.startsWith('<html') ||
+      lowerBody.contains('<title>404') ||
+      lowerBody.contains('<title>access denied')) {
+    throw Exception('The subscription URL returned a web page instead of VPN configuration.');
   }
 
+  // Let sing-box perform the authoritative parsing and config validation.
+  // This guard checks only formats that can be safely inspected here. The
+  // engine also supports Clash/mihomo YAML and WireGuard .conf subscriptions,
+  // which must not be mistaken for malformed one-link-per-line text.
   if (body.startsWith('{') || body.startsWith('[')) {
     dynamic decoded;
     try {
@@ -424,36 +428,97 @@ void _validateSubscriptionBody(String rawBody) {
     } catch (_) {
       throw Exception('Subscription JSON is malformed.');
     }
-    final outbounds = decoded is List ? decoded :
-        (decoded is Map<String, dynamic> ? decoded['outbounds'] : null);
-    if (outbounds is! List || outbounds.isEmpty) {
-      throw Exception('Subscription JSON must contain a non-empty outbounds list.');
+    if (decoded is! Map && decoded is! List) {
+      throw Exception('Subscription JSON must be an object or array.');
     }
-    const supported = {'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http'};
-    const nonProxy = {'direct', 'block', 'dns', 'selector', 'urltest'};
-    var count = 0;
-    for (final item in outbounds) {
-      if (item is! Map) throw Exception('Subscription contains an invalid outbound.');
-      final type = (item['type'] ?? '').toString().toLowerCase();
-      if (nonProxy.contains(type)) continue;
-      if (!supported.contains(type)) {
-        throw Exception('Unsupported protocol "${type.isEmpty ? 'unknown' : type}".');
+
+    final Map<String, dynamic>? config =
+        decoded is Map<String, dynamic> ? decoded : null;
+    final outbounds = decoded is List
+        ? decoded
+        : (config?['outbounds'] is List ? config!['outbounds'] as List : null);
+    final endpoints = config?['endpoints'];
+    const supported = {
+      'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http',
+      'hysteria', 'hysteria2', 'tuic', 'anytls', 'wireguard',
+    };
+    const nonProxy = {
+      'direct', 'block', 'dns', 'selector', 'urltest', 'urltest-group',
+    };
+    var supportedCount = 0;
+    for (final section in [outbounds, endpoints]) {
+      if (section == null) continue;
+      if (section is! List) {
+        throw Exception('Subscription contains an invalid proxy section.');
       }
-      final host = (item['server'] ?? '').toString().trim();
-      final port = int.tryParse((item['server_port'] ?? item['port'] ?? '').toString()) ?? 0;
-      if (host.isEmpty || port < 1 || port > 65535) {
-        throw Exception('A subscription profile has an invalid server address or port.');
+      for (final item in section) {
+        if (item is! Map) {
+          throw Exception('Subscription contains an invalid proxy entry.');
+        }
+        final type = (item['type'] ?? '').toString().toLowerCase();
+        if (nonProxy.contains(type)) continue;
+        if (!supported.contains(type)) {
+          throw Exception('Unsupported protocol "${type.isEmpty ? 'unknown' : type}".');
+        }
+        if (type == 'wireguard') {
+          final peers = item['peers'];
+          if (peers is! List || peers.isEmpty) {
+            throw Exception('WireGuard configuration has no peers.');
+          }
+        } else {
+          final host = (item['server'] ?? '').toString().trim();
+          final port = int.tryParse(
+                (item['server_port'] ?? item['port'] ?? '').toString(),
+              ) ??
+              0;
+          if (host.isEmpty || port < 1 || port > 65535) {
+            throw Exception('A subscription profile has an invalid server address or port.');
+          }
+        }
+        supportedCount++;
       }
-      count++;
     }
-    if (count == 0) throw Exception('Subscription contains no supported proxy profiles.');
+    // SIP008 Shadowsocks subscriptions use a "servers" array instead of
+    // sing-box outbounds. The native importer validates their contents.
+    final isSip008 = config?['servers'] is List &&
+        (config!['servers'] as List).isNotEmpty;
+    if (supportedCount == 0 && !isSip008) {
+      throw Exception('Subscription JSON contains no supported proxy profiles.');
+    }
     return;
   }
 
-  final lines = const LineSplitter().convert(body)
+  // Clash/mihomo YAML and wg-quick/awg-quick files are parsed by the
+  // sing-box package itself. Do not run URI-line validation on these formats.
+  if (RegExp(r'^proxies\\s*:', multiLine: true).hasMatch(body) ||
+      (body.contains('[Interface]') && body.contains('[Peer]'))) {
+    return;
+  }
+
+  // A subscription may be plain text or base64 (including URL-safe base64).
+  if (!body.contains('://')) {
+    final compact = body.replaceAll(RegExp(r'\\s+'), '');
+    try {
+      final normalized = base64.normalize(compact.replaceAll('-', '+').replaceAll('_', '/'));
+      final decoded = utf8.decode(base64.decode(normalized)).trim();
+      if (decoded.isNotEmpty) body = decoded;
+    } catch (_) {
+      // The native importer will provide the definitive unsupported-format
+      // error. Avoid rejecting formats it may understand.
+      return;
+    }
+  }
+
+  const supportedSchemes = {
+    'vless', 'vmess', 'trojan', 'ss',
+    'hysteria', 'hysteria2', 'hy2', 'tuic', 'anytls',
+    'wireguard', 'wg', 'socks', 'socks5', 'socks5h', 'socks4',
+    'http', 'https',
+  };
+  final lines = const LineSplitter()
+      .convert(body)
       .map((line) => line.trim())
       .where((line) => line.isNotEmpty && !line.startsWith('#'));
-  const supportedSchemes = {'vless', 'vmess', 'trojan', 'ss', 'socks', 'socks5', 'http'};
   var count = 0;
   for (final line in lines) {
     final uri = Uri.tryParse(line);
@@ -464,16 +529,28 @@ void _validateSubscriptionBody(String rawBody) {
     if (!supportedSchemes.contains(scheme)) {
       throw Exception('Unsupported protocol "${scheme}".');
     }
-    if (scheme == 'vmess' || scheme == 'ss') {
-      if (uri.host.isEmpty && uri.path.isEmpty) {
-        throw Exception('Subscription contains an incomplete ${scheme.toUpperCase()} profile.');
-      }
-    } else if (uri.host.isEmpty) {
+    // XHTTP, post-quantum VLESS encryption and AmneziaWG extensions require
+    // the optional sing-box-lx core; this app currently builds standard core.
+    final query = uri.queryParameters;
+    if (query['type']?.toLowerCase() == 'xhttp' ||
+        query.containsKey('encryption') ||
+        (scheme == 'wireguard' || scheme == 'wg') &&
+            query.keys.any((key) => {
+                  'jc', 'jmin', 'jmax', 's1', 's2', 's3', 's4',
+                  'h1', 'h2', 'h3', 'h4', 'i1', 'i2', 'i3', 'i4', 'i5',
+                }.contains(key.toLowerCase()))) {
+      throw Exception('This profile requires the optional sing-box-lx core and is not supported by this build.');
+    }
+    if (scheme != 'vmess' && scheme != 'ss' &&
+        scheme != 'wireguard' && scheme != 'wg' &&
+        uri.host.isEmpty) {
       throw Exception('Subscription contains a profile with no server hostname.');
     }
     count++;
   }
-  if (count == 0) throw Exception('Subscription contains no supported proxy profiles.');
+  if (count == 0) {
+    throw Exception('Subscription contains no supported proxy profiles.');
+  }
 }
 
 List<String> _parseConfigurationLinks(String body) {
