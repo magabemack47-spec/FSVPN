@@ -294,17 +294,36 @@ app.post('/api/admin/resellers', admin, async (req, res) => {
   const plugIds = Array.isArray(body.plug_ids) ? [...new Set(body.plug_ids.map(Number))] : [];
   if (!username || password.length < 8) return res.status(400).json({ error: 'Username and password (8+ characters) required' });
   if (plugIds.some(id => !Number.isInteger(id) || id <= 0)) return res.status(400).json({ error: 'Invalid plug selection' });
+
+  // Validate every selected plug before creating the reseller row. This prevents
+  // a bad selection from leaving an orphaned reseller account behind.
+  if (plugIds.length) {
+    const valid = await run(
+      `SELECT id FROM plugs WHERE active=1 AND id IN (${plugIds.map(() => '?').join(',')})`,
+      plugIds
+    );
+    if (valid.rows.length !== plugIds.length) {
+      return res.status(400).json({ error: 'One or more selected plugs are unavailable' });
+    }
+  }
+
+  let resellerId = null;
   try {
     const result = await run('INSERT INTO resellers (username,password_hash,allowed_networks) VALUES (?,?,?)',
       [username, bcrypt.hashSync(password, 12), body.allowed_networks || 'all']);
-    const resellerId = Number(result.lastInsertRowid);
+    resellerId = Number(result.lastInsertRowid);
     for (const plugId of plugIds) {
-      const found = await run('SELECT id FROM plugs WHERE id=? AND active=1', [plugId]);
-      if (!found.rows.length) return res.status(400).json({ error: 'One selected plug is unavailable' });
-      await run('INSERT OR REPLACE INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,1)', [resellerId, plugId]);
+      await run('INSERT INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,1)', [resellerId, plugId]);
     }
-    res.json({ id: resellerId });
-  } catch { res.status(400).json({ error: 'Could not create reseller; username may exist' }); }
+    return res.json({ id: resellerId });
+  } catch {
+    // Best-effort rollback if an association insert fails after account creation.
+    if (resellerId !== null) {
+      try { await run('DELETE FROM reseller_plugs WHERE reseller_id=?', [resellerId]); } catch {}
+      try { await run('DELETE FROM resellers WHERE id=?', [resellerId]); } catch {}
+    }
+    return res.status(400).json({ error: 'Could not create reseller; username may exist' });
+  }
 });
 app.put('/api/admin/resellers/:id', admin, async (req, res) => {
   const result = await run('SELECT * FROM resellers WHERE id=?', [req.params.id]);
