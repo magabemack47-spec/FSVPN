@@ -490,14 +490,14 @@ void _validateSubscriptionBody(String rawBody) {
 
   // Clash/mihomo YAML and wg-quick/awg-quick files are parsed by the
   // sing-box package itself. Do not run URI-line validation on these formats.
-  if (RegExp(r'^proxies\\s*:', multiLine: true).hasMatch(body) ||
+  if (RegExp(r'^proxies\s*:', multiLine: true).hasMatch(body) ||
       (body.contains('[Interface]') && body.contains('[Peer]'))) {
     return;
   }
 
   // A subscription may be plain text or base64 (including URL-safe base64).
   if (!body.contains('://')) {
-    final compact = body.replaceAll(RegExp(r'\\s+'), '');
+    final compact = body.replaceAll(RegExp(r'\s+'), '');
     try {
       final normalized = base64.normalize(compact.replaceAll('-', '+').replaceAll('_', '/'));
       final decoded = utf8.decode(base64.decode(normalized)).trim();
