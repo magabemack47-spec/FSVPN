@@ -839,14 +839,31 @@ app.delete('/api/admin/clients/:id', admin, async (req, res) => {
 });
 
 app.get('/api/admin/dashboard', admin, async (req, res) => {
-  const clients = await run('SELECT COUNT(*) AS total FROM clients');
-  const activeClients = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ?`, [new Date().toISOString()]);
+  // Trial accounts are identified by their redeemed trial-code device records.
+  // Exclude them from customer totals so trials are counted separately.
+  const trialTotal = await run(`SELECT COUNT(DISTINCT c.id) AS total
+    FROM clients c JOIN trial_code_devices td ON td.device_id=c.device_id`);
+  const trialActive = await run(`SELECT COUNT(DISTINCT c.id) AS total
+    FROM clients c JOIN trial_code_devices td ON td.device_id=c.device_id
+    WHERE c.status='active' AND c.expires_at>?`, [new Date().toISOString()]);
+  const trialOnline = await run(`SELECT COUNT(DISTINCT c.id) AS total
+    FROM clients c JOIN trial_code_devices td ON td.device_id=c.device_id
+    WHERE c.status='active' AND c.expires_at>? AND c.tunnel_connected=1
+      AND c.last_seen>=datetime('now','-${heartbeatWindowSeconds} seconds')`, [new Date().toISOString()]);
+  const clients = await run(`SELECT COUNT(*) AS total FROM clients c
+    WHERE NOT EXISTS (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`);
+  const activeClients = await run(`SELECT COUNT(*) AS total FROM clients c
+    WHERE c.status='active' AND c.expires_at>? AND NOT EXISTS
+      (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`, [new Date().toISOString()]);
   const onlineClients = await run(
-    `SELECT COUNT(*) AS total FROM clients
-     WHERE status='active' AND expires_at > ? AND tunnel_connected=1
-       AND last_seen >= datetime('now','-${heartbeatWindowSeconds} seconds')`,
+    `SELECT COUNT(*) AS total FROM clients c
+     WHERE c.status='active' AND c.expires_at > ? AND c.tunnel_connected=1
+       AND c.last_seen >= datetime('now','-${heartbeatWindowSeconds} seconds')
+       AND NOT EXISTS (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`,
     [new Date().toISOString()]);
-  const adminPlugged = await run('SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NULL');
+  const adminPlugged = await run(`SELECT COUNT(*) AS total FROM clients c
+    WHERE c.reseller_id IS NULL AND NOT EXISTS
+      (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`);
   const resellerPlugged = await run('SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NOT NULL');
   const expiringSoon = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ? AND expires_at <= ?`, [new Date().toISOString(), new Date(Date.now() + 3 * 86400000).toISOString()]);
   const resellers = await run('SELECT COUNT(*) AS total FROM resellers');
@@ -864,6 +881,9 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     total_plugged: Number(clients.rows[0].total),
     admin_plugged: Number(adminPlugged.rows[0].total),
     reseller_plugged: Number(resellerPlugged.rows[0].total),
+    trial_total: Number(trialTotal.rows[0].total),
+    trial_active: Number(trialActive.rows[0].total),
+    trial_online: Number(trialOnline.rows[0].total),
     online: Number(onlineClients.rows[0].total),
     expiring_soon: Number(expiringSoon.rows[0].total),
     resellers: Number(resellers.rows[0].total),
