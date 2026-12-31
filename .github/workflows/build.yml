@@ -342,6 +342,50 @@ jobs:
           print(f"Verified package ID, version name {version}, and Android version code {build}.")
           PY
 
+      - name: Verify update signing compatibility with published v1.0.13
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER" || {
+            echo "Android apksigner tool was not found."
+            exit 1
+          }
+
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.0.13/FS-VPN.apk" \
+            --output /tmp/fs-vpn-previous.apk
+
+          "$APKSIGNER" verify --verbose --print-certs /tmp/fs-vpn-previous.apk \
+            > /tmp/fs-vpn-previous-signature.txt
+          "$APKSIGNER" verify --verbose --print-certs FS-VPN.apk \
+            > /tmp/fs-vpn-candidate-signature.txt
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          def signer_digest(path):
+              text = Path(path).read_text(encoding="utf-8")
+              values = re.findall(
+                  r"Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F:]+)",
+                  text
+              )
+              if not values:
+                  raise SystemExit(f"No APK signer certificate digest found in {path}")
+              normalized = {value.replace(":", "").lower() for value in values}
+              if len(normalized) != 1:
+                  raise SystemExit(f"APK has multiple distinct signer certificates: {path}")
+              return normalized.pop()
+
+          previous = signer_digest("/tmp/fs-vpn-previous-signature.txt")
+          candidate = signer_digest("/tmp/fs-vpn-candidate-signature.txt")
+          if previous != candidate:
+              raise SystemExit(
+                  "RELEASE BLOCKED: candidate APK signing certificate does not match "
+                  "the published v1.0.13 APK. Existing installations may reject this update."
+              )
+          print("Verified: candidate APK uses the same signing certificate as v1.0.13.")
+          PY
+
       - name: Upload FS VPN APK artifact
         uses: actions/upload-artifact@v4
         with:
