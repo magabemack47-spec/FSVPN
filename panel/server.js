@@ -85,6 +85,35 @@ async function initDb() {
     catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
   }
 
+  for (const [column, definition] of [
+    ['import_deadline_at', 'TEXT'],
+    ['access_duration_seconds', 'INTEGER DEFAULT 0'],
+    ['data_limit_mb', 'REAL DEFAULT 0'],
+    ['data_limit_gb', 'REAL DEFAULT 0']
+  ]) {
+    try { await run(`ALTER TABLE trial_codes ADD COLUMN ${column} ${definition}`); }
+    catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
+  }
+  // Preserve existing codes: their original expiry remains the import deadline,
+  // and their original duration becomes the post-redemption access duration.
+  await run("UPDATE trial_codes SET import_deadline_at=expires_at WHERE import_deadline_at IS NULL");
+  await run("UPDATE trial_codes SET access_duration_seconds=duration_seconds WHERE access_duration_seconds IS NULL OR access_duration_seconds=0");
+
+  // Query indexes for high-volume customer traffic (profile, heartbeat, reseller and expiry lookups).
+  // CREATE INDEX IF NOT EXISTS is safe for existing databases and preserves all customer rows.
+  for (const sql of [
+    'CREATE INDEX IF NOT EXISTS idx_clients_reseller_status ON clients(reseller_id, status)',
+    'CREATE INDEX IF NOT EXISTS idx_clients_status_last_seen ON clients(status, last_seen)',
+    'CREATE INDEX IF NOT EXISTS idx_client_plugs_plug_client ON client_plugs(plug_id, client_id)',
+    'CREATE INDEX IF NOT EXISTS idx_history_reseller_id ON history(reseller_id, id DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_announcements_expiry ON announcements(expires_at)',
+    'CREATE INDEX IF NOT EXISTS idx_trial_codes_status_deadline ON trial_codes(status, import_deadline_at)'
+  ]) await run(sql);
+
+  // Default social links are safe to override from the admin panel.
+  await run("INSERT OR IGNORE INTO settings (key,value) VALUES ('social_group_link','')");
+  await run("INSERT OR IGNORE INTO settings (key,value) VALUES ('social_channel_link',?)", ['https://whatsapp.com/channel/0029VbEfPIoElagsKajjIe3M']);
+
   const existing = await run("SELECT value FROM settings WHERE key='admin_hash'");
   if (!existing.rows.length) {
     await run("INSERT OR REPLACE INTO settings (key,value) VALUES ('admin_user',?)", [ADMIN_USERNAME]);
@@ -137,9 +166,25 @@ async function getClientPlugs(id) {
   const result = await run(`SELECT p.* FROM client_plugs cp JOIN plugs p ON p.id=cp.plug_id WHERE cp.client_id=? AND p.active=1 ORDER BY p.id`, [id]);
   return result.rows;
 }
+function networkAllowed(allowedNetworks, plugNetwork) {
+  const allowed = String(allowedNetworks || 'all').split(',').map(v => v.trim().toLowerCase()).filter(Boolean);
+  const actual = String(plugNetwork || 'all').trim().toLowerCase();
+  if (allowed.includes('all')) return true;
+  if (actual === 'all') return false;
+  return allowed.includes(actual);
+}
 async function canUsePlug(resellerId, plugId) {
-  const result = await run(`SELECT allowed FROM reseller_plugs WHERE reseller_id=? AND plug_id=?`, [resellerId, plugId]);
-  return result.rows.length > 0 && Number(result.rows[0].allowed) === 1;
+  const result = await run(
+    `SELECT rp.allowed,r.allowed_networks,p.network
+     FROM reseller_plugs rp
+     JOIN resellers r ON r.id=rp.reseller_id
+     JOIN plugs p ON p.id=rp.plug_id
+     WHERE rp.reseller_id=? AND rp.plug_id=? AND p.active=1`,
+    [resellerId, plugId]
+  );
+  const assignment = result.rows[0];
+  return Boolean(assignment && Number(assignment.allowed) === 1 &&
+    networkAllowed(assignment.allowed_networks, assignment.network));
 }
 async function logAction(resellerId, deviceId, plugName, action) {
   await run(`INSERT INTO history (reseller_id,device_id,plug_name,action) VALUES (?,?,?,?)`, [resellerId || null, deviceId, plugName, action]);
@@ -180,6 +225,51 @@ app.post('/api/admin/change-password', admin, async (req, res) => {
   res.json({ ok: true });
 });
 
+function validWhatsAppLink(value, kind) {
+  if (typeof value !== 'string') return false;
+  const raw = value.trim();
+  if (!raw) return true;
+  let parsed;
+  try { parsed = new URL(raw); } catch { return false; }
+  if (parsed.protocol !== 'https:') return false;
+  const host = parsed.hostname.toLowerCase();
+  if (kind === 'group') {
+    return host === 'chat.whatsapp.com' &&
+      parsed.pathname.length > 1;
+  }
+  return (host === 'whatsapp.com' || host === 'www.whatsapp.com') &&
+    parsed.pathname.startsWith('/channel/') && parsed.pathname.length > 9;
+}
+
+async function readSocialLinks() {
+  const result = await run("SELECT key,value FROM settings WHERE key IN ('social_group_link','social_channel_link')");
+  const values = Object.fromEntries(result.rows.map(row => [row.key, row.value]));
+  return {
+    group_link: String(values.social_group_link || ''),
+    channel_link: String(values.social_channel_link || '')
+  };
+}
+
+app.get('/api/client/social-links', async (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(await readSocialLinks());
+});
+app.get('/api/admin/social-links', admin, async (_req, res) => {
+  res.json(await readSocialLinks());
+});
+app.put('/api/admin/social-links', admin, async (req, res) => {
+  const group = String(req.body.group_link || '').trim();
+  const channel = String(req.body.channel_link || '').trim();
+  if (!validWhatsAppLink(group, 'group')) {
+    return res.status(400).json({ error: 'Enter a valid HTTPS WhatsApp group invite link, or leave it empty.' });
+  }
+  if (!validWhatsAppLink(channel, 'channel')) {
+    return res.status(400).json({ error: 'Enter a valid HTTPS WhatsApp Channel link, or leave it empty.' });
+  }
+  await run("UPDATE settings SET value=? WHERE key='social_group_link'", [group]);
+  await run("UPDATE settings SET value=? WHERE key='social_channel_link'", [channel]);
+  res.set('Cache-Control', 'no-store').json({ ok: true, ...(await readSocialLinks()) });
+});
+
 app.get('/api/admin/servers', admin, async (req, res) => {
   const result = await run('SELECT * FROM servers ORDER BY id DESC');
   res.json(result.rows);
@@ -216,34 +306,88 @@ app.get('/api/admin/servers/health', admin, async (req, res) => {
 });
 
 app.get('/api/admin/resellers', admin, async (req, res) => {
-  const result = await run(`SELECT r.*, (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id) AS clients_count, (SELECT COALESCE(SUM(c.data_used_gb),0) FROM clients c WHERE c.reseller_id=r.id) AS total_data_used FROM resellers r ORDER BY r.id DESC`);
+  const result = await run(`SELECT r.*,
+    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id) AS clients_count,
+    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id AND c.status='active' AND c.expires_at>?) AS active_clients,
+    (SELECT COUNT(*) FROM clients c WHERE c.reseller_id=r.id AND c.status='active' AND c.expires_at>? AND c.tunnel_connected=1 AND c.last_seen>=datetime('now','-${heartbeatWindowSeconds} seconds')) AS online_clients,
+    (SELECT COALESCE(SUM(c.data_used_gb),0) FROM clients c WHERE c.reseller_id=r.id) AS total_data_used
+    FROM resellers r ORDER BY r.id DESC`, [new Date().toISOString(), new Date().toISOString()]);
   res.json(result.rows);
 });
 app.post('/api/admin/resellers', admin, async (req, res) => {
   const body = req.body;
   const username = textValue(body.username, 80);
   const password = String(body.password || '');
+  const plugIds = Array.isArray(body.plug_ids) ? [...new Set(body.plug_ids.map(Number))] : [];
   if (!username || password.length < 8) return res.status(400).json({ error: 'Username and password (8+ characters) required' });
-  try {
-    const result = await run(`INSERT INTO resellers (username,password_hash,allowed_networks,daily_target,monthly_target) VALUES (?,?,?,?,?)`,
-      [username, bcrypt.hashSync(password, 12), body.allowed_networks || 'all', Math.max(0, Number(body.daily_target) || 50), Math.max(0, Number(body.monthly_target) || 600)]);
-    const resellerId = Number(result.lastInsertRowid);
-    const plugs = await run('SELECT id FROM plugs WHERE active=1');
-    for (const plug of plugs.rows) {
-      await run(`INSERT OR IGNORE INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,1)`, [resellerId, plug.id]);
+  if (plugIds.some(id => !Number.isInteger(id) || id <= 0)) return res.status(400).json({ error: 'Invalid plug selection' });
+
+  // Validate every selected plug before creating the reseller row. This prevents
+  // a bad selection from leaving an orphaned reseller account behind.
+  if (plugIds.length) {
+    const valid = await run(
+      `SELECT id FROM plugs WHERE active=1 AND id IN (${plugIds.map(() => '?').join(',')})`,
+      plugIds
+    );
+    if (valid.rows.length !== plugIds.length) {
+      return res.status(400).json({ error: 'One or more selected plugs are unavailable' });
     }
-    res.json({ id: resellerId });
-  } catch { res.status(400).json({ error: 'Could not create reseller; username may exist' }); }
+  }
+
+  let resellerId = null;
+  try {
+    const result = await run('INSERT INTO resellers (username,password_hash,allowed_networks) VALUES (?,?,?)',
+      [username, bcrypt.hashSync(password, 12), body.allowed_networks || 'all']);
+    resellerId = Number(result.lastInsertRowid);
+    for (const plugId of plugIds) {
+      await run('INSERT INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,1)', [resellerId, plugId]);
+    }
+    return res.json({ id: resellerId });
+  } catch {
+    // Best-effort rollback if an association insert fails after account creation.
+    if (resellerId !== null) {
+      try { await run('DELETE FROM reseller_plugs WHERE reseller_id=?', [resellerId]); } catch {}
+      try { await run('DELETE FROM resellers WHERE id=?', [resellerId]); } catch {}
+    }
+    return res.status(400).json({ error: 'Could not create reseller; username may exist' });
+  }
 });
 app.put('/api/admin/resellers/:id', admin, async (req, res) => {
   const result = await run('SELECT * FROM resellers WHERE id=?', [req.params.id]);
   const old = result.rows[0];
   if (!old) return res.status(404).json({ error: 'Reseller not found' });
   const body = req.body;
-  if (body.status && !['active','blocked'].includes(body.status)) return res.status(400).json({ error: 'Invalid reseller status' });
+  if (body.status !== undefined && !['active','blocked'].includes(body.status)) return res.status(400).json({ error: 'Invalid reseller status' });
   if (body.password !== undefined && String(body.password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
-  await run(`UPDATE resellers SET status=?,allowed_networks=?,daily_target=?,monthly_target=? WHERE id=?`, [body.status ?? old.status, body.allowed_networks ?? old.allowed_networks, body.daily_target !== undefined ? Math.max(0, Number(body.daily_target) || 0) : Number(old.daily_target || 50), body.monthly_target !== undefined ? Math.max(0, Number(body.monthly_target) || 0) : Number(old.monthly_target || 600), old.id]);
+  const username = body.username === undefined ? old.username : textValue(body.username, 80);
+  if (!username) return res.status(400).json({ error: 'Username must be 1–80 characters' });
+  const dailyTarget = body.daily_target === undefined ? Number(old.daily_target || 0) : Number(body.daily_target);
+  const monthlyTarget = body.monthly_target === undefined ? Number(old.monthly_target || 0) : Number(body.monthly_target);
+  if (!Number.isInteger(dailyTarget) || dailyTarget < 0 || dailyTarget > 100000 ||
+      !Number.isInteger(monthlyTarget) || monthlyTarget < 0 || monthlyTarget > 1000000) {
+    return res.status(400).json({ error: 'Invalid daily or monthly target' });
+  }
+  const allowedNetworks = body.allowed_networks === undefined ? old.allowed_networks : textValue(body.allowed_networks, 160);
+  if (!allowedNetworks) return res.status(400).json({ error: 'Invalid allowed networks' });
+  const plugIds = body.plug_ids === undefined ? null : (Array.isArray(body.plug_ids) ? [...new Set(body.plug_ids.map(Number))] : []);
+  if (plugIds && plugIds.some(id => !Number.isInteger(id) || id <= 0)) return res.status(400).json({ error: 'Invalid plug selection' });
+  if (plugIds) {
+    const valid = await run(`SELECT id FROM plugs WHERE active=1 AND id IN (${plugIds.length ? plugIds.map(() => '?').join(',') : 'NULL'})`, plugIds);
+    if (valid.rows.length !== plugIds.length) return res.status(400).json({ error: 'One or more selected plugs are unavailable' });
+  }
+  try {
+    await run('UPDATE resellers SET username=?,status=?,allowed_networks=?,daily_target=?,monthly_target=? WHERE id=?',
+      [username, body.status ?? old.status, allowedNetworks, dailyTarget, monthlyTarget, old.id]);
+  } catch (error) {
+    if (String(error.message || '').toLowerCase().includes('unique')) return res.status(409).json({ error: 'That reseller username is already in use' });
+    throw error;
+  }
   if (body.password) await run('UPDATE resellers SET password_hash=? WHERE id=?', [bcrypt.hashSync(String(body.password), 12), old.id]);
+  if (plugIds) {
+    await run('DELETE FROM reseller_plugs WHERE reseller_id=?', [old.id]);
+    for (const plugId of plugIds) await run('INSERT INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,1)', [old.id, plugId]);
+  }
+  await logAction(old.id, old.username, 'reseller', 'reseller_account_updated');
   res.json({ ok: true });
 });
 app.delete('/api/admin/resellers/:id', admin, async (req, res) => {
@@ -268,14 +412,23 @@ app.put('/api/admin/resellers/:id/plugs/:plugId', admin, async (req, res) => {
   const days = Number(req.body.days || 0);
   const hours = Number(req.body.hours || 0);
   const quantity = Number(req.body.quantity || 1);
+  const importHours = Number(req.body.import_hours ?? 24);
+  const importMinutes = Number(req.body.import_minutes || 0);
+  const dataLimitMb = Number(req.body.data_limit_mb || 0);
+  const dataLimitGb = Number(req.body.data_limit_gb || 0);
   const allowedNetworks = ['Cell C', 'Vodacom', 'MTN', 'Telkom'];
   if (!Number.isInteger(plugId) || plugId <= 0 ||
       !allowedNetworks.includes(network) ||
       !Number.isInteger(days) || days < 0 || days > 30 ||
       !Number.isInteger(hours) || hours < 0 || hours > 23 ||
       days * 24 + hours < 1 ||
-      !Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
-    return res.status(400).json({ error: 'Choose a valid plug, network, duration (1 hour to 30 days), and quantity (1–100).' });
+      !Number.isInteger(quantity) || quantity < 1 || quantity > 100 ||
+      !Number.isInteger(importHours) || importHours < 0 || importHours > 168 ||
+      !Number.isInteger(importMinutes) || importMinutes < 0 || importMinutes > 59 ||
+      importHours * 60 + importMinutes < 1 ||
+      !Number.isFinite(dataLimitMb) || dataLimitMb < 0 || dataLimitMb > 1048576 ||
+      !Number.isFinite(dataLimitGb) || dataLimitGb < 0 || dataLimitGb > 1024) {
+    return res.status(400).json({ error: 'Choose a valid plug, network, access duration, import deadline, data limit and quantity.' });
   }
   const found = await run('SELECT * FROM plugs WHERE id=? AND active=1', [plugId]);
   const plug = found.rows[0];
@@ -287,21 +440,23 @@ app.put('/api/admin/resellers/:id/plugs/:plugId', admin, async (req, res) => {
     return res.status(400).json({ error: 'Selected network does not match this plug.' });
   }
   const durationSeconds = (days * 24 + hours) * 3600;
-  const expiresAt = new Date(Date.now() + durationSeconds * 1000).toISOString();
+  const importDeadlineAt = new Date(Date.now() + (importHours * 60 + importMinutes) * 60000).toISOString();
   const codes = [];
   for (let i = 0; i < quantity; i++) {
     const code = crypto.randomBytes(6).toString('hex').toUpperCase();
-    await run('INSERT INTO trial_codes (code,plug_id,network,duration_seconds,expires_at,status) VALUES (?,?,?,?,?,?)',
-      [code, plugId, network, durationSeconds, expiresAt, 'unused']);
+    await run(
+      'INSERT INTO trial_codes (code,plug_id,network,duration_seconds,expires_at,import_deadline_at,access_duration_seconds,data_limit_mb,data_limit_gb,status) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [code, plugId, network, durationSeconds, importDeadlineAt, importDeadlineAt, durationSeconds, dataLimitMb, dataLimitGb, 'unused']
+    );
     codes.push(code);
   }
   await logAction(null, 'admin', plug.name, 'trial_codes_created');
-  res.json({ ok: true, codes, expires_at: expiresAt, duration_seconds: durationSeconds });
+  res.json({ ok: true, codes, expires_at: importDeadlineAt, import_deadline_at: importDeadlineAt, duration_seconds: durationSeconds });
 });
 
 app.get('/api/admin/trial-codes', admin, async (req, res) => {
   const result = await run(
-    `SELECT t.id,t.code,t.plug_id,t.network,t.duration_seconds,t.expires_at,t.status,t.redeemed_at,t.redeemed_device_id,t.created_at,p.name AS plug_name
+    `SELECT t.id,t.code,t.plug_id,t.network,t.duration_seconds,t.expires_at,t.import_deadline_at,t.access_duration_seconds,t.data_limit_mb,t.data_limit_gb,t.status,t.redeemed_at,t.redeemed_device_id,t.created_at,p.name AS plug_name
      FROM trial_codes t LEFT JOIN plugs p ON p.id=t.plug_id ORDER BY t.id DESC LIMIT 500`);
   res.json({ ok: true, trial_codes: result.rows });
 });
@@ -309,9 +464,19 @@ app.get('/api/admin/trial-codes', admin, async (req, res) => {
 app.post('/api/admin/trial-codes/:id/revoke', admin, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid trial code ID.' });
-  const result = await run("UPDATE trial_codes SET status='revoked' WHERE id=? AND status='unused' AND expires_at>?",
+  const result = await run("UPDATE trial_codes SET status='revoked' WHERE id=? AND status='unused' AND COALESCE(import_deadline_at,expires_at)>?",
     [id, new Date().toISOString()]);
   if (Number(result.rowsAffected || 0) !== 1) return res.status(409).json({ error: 'Only unused, unexpired codes can be revoked.' });
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/trial-codes/:id', admin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid trial code ID.' });
+  const found = await run('SELECT id,code,status FROM trial_codes WHERE id=?', [id]);
+  if (!found.rows.length) return res.status(404).json({ error: 'Trial code record not found.' });
+  await run('DELETE FROM trial_codes WHERE id=?', [id]);
+  await logAction(null, 'admin', found.rows[0].code, 'trial_code_record_deleted');
   res.json({ ok: true });
 });
 
@@ -327,26 +492,37 @@ app.post('/api/client/redeem-trial', async (req, res) => {
   const trial = found.rows[0];
   if (!trial) return res.status(404).json({ error: 'Trial code not found.' });
   if (trial.status !== 'unused') return res.status(409).json({ error: 'This trial code has already been used or revoked.' });
-  if (new Date(trial.expires_at).getTime() <= Date.now()) return res.status(410).json({ error: 'This trial code has expired.' });
+  if (new Date(trial.import_deadline_at || trial.expires_at).getTime() <= Date.now()) return res.status(410).json({ error: 'This trial code has expired.' });
   const plugResult = await run('SELECT * FROM plugs WHERE id=? AND active=1', [trial.plug_id]);
   const plug = plugResult.rows[0];
   if (!plug || !String(plug.config || '').trim()) return res.status(409).json({ error: 'The trial subscription is currently unavailable.' });
-  const claimed = await run("UPDATE trial_codes SET status='redeemed',redeemed_at=?,redeemed_device_id=? WHERE id=? AND status='unused' AND expires_at>?",
+  const claimed = await run("UPDATE trial_codes SET status='redeemed',redeemed_at=?,redeemed_device_id=? WHERE id=? AND status='unused' AND COALESCE(import_deadline_at,expires_at)>?",
     [new Date().toISOString(), deviceId, trial.id, new Date().toISOString()]);
   if (Number(claimed.rowsAffected || 0) !== 1) return res.status(409).json({ error: 'This trial code was just redeemed or expired. Try another code.' });
+  let createdClientId = null;
   try {
-    const expiresAt = new Date(Date.now() + Number(trial.duration_seconds) * 1000).toISOString();
+    const accessDuration = Number(trial.access_duration_seconds || trial.duration_seconds);
+    if (!Number.isFinite(accessDuration) || accessDuration <= 0) {
+      throw new Error('Trial code has an invalid access duration.');
+    }
+    const expiresAt = new Date(Date.now() + accessDuration * 1000).toISOString();
     const daysLeft = remainingDays(expiresAt);
     const pin = generatePin();
     const inserted = await run(
       `INSERT INTO clients (device_id,nickname,reseller_id,plug_id,network,host_network,plan_name,days_left,data_limit_gb,data_used_gb,expires_at,status,plug_pin)
        VALUES (?, 'Trial', NULL, ?, ?, ?, ?, ?, ?, 0, ?, 'active', ?)`,
-      [deviceId, plug.id, trial.network, plug.host_network || trial.network, plug.name, daysLeft, Number(plug.data_limit_gb || 0), expiresAt, pin]);
-    const clientId = Number(inserted.lastInsertRowid);
-    await run('INSERT INTO client_plugs (client_id,plug_id) VALUES (?,?)', [clientId, plug.id]);
+      [deviceId, plug.id, trial.network, plug.host_network || trial.network, plug.name, daysLeft, ((Number(trial.data_limit_gb || 0) + Number(trial.data_limit_mb || 0) / 1024) || Number(plug.data_limit_gb || 0)), expiresAt, pin]);
+    createdClientId = Number(inserted.lastInsertRowid);
+    await run('INSERT INTO client_plugs (client_id,plug_id) VALUES (?,?)', [createdClientId, plug.id]);
     await logAction(null, deviceId, plug.name, 'trial_redeemed');
     return res.json({ ok: true, expires_at: expiresAt, network: trial.network, plug_name: plug.name });
   } catch (error) {
+    // If a later insert or audit write fails, remove any partial customer record
+    // before making the code available again. Never leave a half-created trial.
+    if (createdClientId !== null) {
+      try { await run('DELETE FROM client_plugs WHERE client_id=?', [createdClientId]); } catch {}
+      try { await run('DELETE FROM clients WHERE id=? AND device_id=?', [createdClientId, deviceId]); } catch {}
+    }
     await run("UPDATE trial_codes SET status='unused',redeemed_at=NULL,redeemed_device_id=NULL WHERE id=? AND redeemed_device_id=?",
       [trial.id, deviceId]);
     throw error;
@@ -463,12 +639,20 @@ async function activate({ deviceId, nickname, resellerId = null, plugId, days, n
     client = { ...client, expires_at: expiresAt, days_left: days, plug_id: plugId, plug_pin: pin };
     await logAction(resellerId, deviceId, plug.name, 'client_renewed');
   } else {
-    const inserted = await run(
-      `INSERT INTO clients (device_id,nickname,reseller_id,plug_id,network,host_network,plan_name,
-       days_left,data_limit_gb,data_used_gb,expires_at,status,plug_pin) VALUES (?,?,?,?,?,?,?,?,?,0,?,'active',?)`,
-      [deviceId, nickname || '', resellerId, plugId, network || plug.network || 'all',
-       hostNetwork || plug.host_network || 'all', plug.name, days, requestedLimit, expiresAt, pin]
-    );
+    let inserted;
+    try {
+      inserted = await run(
+        `INSERT INTO clients (device_id,nickname,reseller_id,plug_id,network,host_network,plan_name,
+         days_left,data_limit_gb,data_used_gb,expires_at,status,plug_pin) VALUES (?,?,?,?,?,?,?,?,?,0,?,'active',?)`,
+        [deviceId, nickname || '', resellerId, plugId, network || plug.network || 'all',
+         hostNetwork || plug.host_network || 'all', plug.name, days, requestedLimit, expiresAt, pin]
+      );
+    } catch (error) {
+      if (String(error.message || '').toLowerCase().includes('unique')) {
+        throw new Error('This device ID was activated by another request. Refresh the customer list before trying again.');
+      }
+      throw error;
+    }
     client = { id: Number(inserted.lastInsertRowid), device_id: deviceId, expires_at: expiresAt, days_left: days, plug_pin: pin };
     await run('INSERT OR IGNORE INTO client_plugs (client_id,plug_id) VALUES (?,?)', [client.id, plugId]);
     await logAction(resellerId, deviceId, plug.name, 'client_activated');
@@ -621,6 +805,8 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
      WHERE status='active' AND expires_at > ? AND tunnel_connected=1
        AND last_seen >= datetime('now','-${heartbeatWindowSeconds} seconds')`,
     [new Date().toISOString()]);
+  const adminPlugged = await run('SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NULL');
+  const resellerPlugged = await run('SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NOT NULL');
   const expiringSoon = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ? AND expires_at <= ?`, [new Date().toISOString(), new Date(Date.now() + 3 * 86400000).toISOString()]);
   const resellers = await run('SELECT COUNT(*) AS total FROM resellers');
   const plugs = await run('SELECT COUNT(*) AS total FROM plugs');
@@ -634,6 +820,9 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     clients: Number(clients.rows[0].total),
     activeClients: Number(activeClients.rows[0].total),
     devices: Number(clients.rows[0].total),
+    total_plugged: Number(clients.rows[0].total),
+    admin_plugged: Number(adminPlugged.rows[0].total),
+    reseller_plugged: Number(resellerPlugged.rows[0].total),
     online: Number(onlineClients.rows[0].total),
     expiring_soon: Number(expiringSoon.rows[0].total),
     resellers: Number(resellers.rows[0].total),
@@ -705,27 +894,24 @@ app.get('/api/reseller/plugs', resellerAuth, async (req, res) => {
   const result = await run(
     `SELECT p.* FROM plugs p INNER JOIN reseller_plugs rp ON rp.plug_id=p.id
      WHERE rp.reseller_id=? AND p.active=1 AND rp.allowed=1 ORDER BY p.id DESC`, [req.reseller.id]);
-  res.json({ ok: true, plugs: result.rows });
+  const plugs = result.rows.filter(p => networkAllowed(req.reseller.allowed_networks, p.network));
+  res.json({ ok: true, plugs });
 });
 
 app.get('/api/reseller/stats', resellerAuth, async (req, res) => {
   const clients = await run('SELECT COUNT(*) AS total FROM clients WHERE reseller_id=?', [req.reseller.id]);
   const active = await run(`SELECT COUNT(*) AS total FROM clients WHERE reseller_id=? AND status='active' AND expires_at > ?`, [req.reseller.id, new Date().toISOString()]);
+  const online = await run(`SELECT COUNT(*) AS total FROM clients WHERE reseller_id=? AND status='active' AND expires_at>? AND tunnel_connected=1 AND last_seen>=datetime('now','-${heartbeatWindowSeconds} seconds')`, [req.reseller.id, new Date().toISOString()]);
   const dataUsed = await run('SELECT COALESCE(SUM(data_used_gb),0) AS total FROM clients WHERE reseller_id=?', [req.reseller.id]);
-  const today = await run(`SELECT COUNT(*) AS total FROM history WHERE reseller_id=? AND date(created_at)=date('now')`, [req.reseller.id]);
-  const month = await run(`SELECT COUNT(*) AS total FROM history WHERE reseller_id=? AND strftime('%Y-%m',created_at)=strftime('%Y-%m','now')`, [req.reseller.id]);
+  const plugs = await run('SELECT COUNT(*) AS total FROM reseller_plugs rp JOIN plugs p ON p.id=rp.plug_id WHERE rp.reseller_id=? AND rp.allowed=1 AND p.active=1', [req.reseller.id]);
   res.json({
     ok: true,
     clients: Number(clients.rows[0].total),
     activeClients: Number(active.rows[0].total),
     people_plugged: Number(clients.rows[0].total),
+    online_clients: Number(online.rows[0].total),
+    allowed_plugs: Number(plugs.rows[0].total),
     total_data_used: Number(dataUsed.rows[0].total),
-    today_sold: Number(today.rows[0].total),
-    today_count: Number(today.rows[0].total),
-    month_generated: Number(month.rows[0].total),
-    total_count: Number(clients.rows[0].total),
-    daily_target: Number(req.reseller.daily_target || 50),
-    monthly_target: Number(req.reseller.monthly_target || 600),
     allowed_networks: req.reseller.allowed_networks || 'all'
   });
 });
@@ -779,6 +965,7 @@ app.get('/api/reseller/announcements', resellerAuth, async (req, res) => {
 });
 
 app.get('/api/client/profile', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   const deviceId = req.query.device_id || req.query.deviceId;
   if (!deviceValid(deviceId)) return res.status(400).json({ error: 'Invalid device ID' });
 
@@ -831,13 +1018,18 @@ app.get('/api/client/profile', async (req, res) => {
   });
 });
 
-app.get('/api/client/announcements', async (req, res) => {
-  await removeExpiredAnnouncements();
-  const result = await run(`SELECT title,body,date FROM announcements ORDER BY id DESC LIMIT 20`);
-  res.json(result.rows);
+app.get('/api/client/announcements', async (_req, res) => {
+  // Customer reads must remain read-only: do not make every app poll issue a DELETE.
+  const result = await run(
+    `SELECT title,body,date FROM announcements
+     WHERE expires_at IS NULL OR datetime(expires_at) > datetime('now')
+     ORDER BY id DESC LIMIT 20`
+  );
+  res.set('Cache-Control', 'private, no-store').json(result.rows);
 });
 
 app.post('/api/client/heartbeat', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   const deviceId = req.body.device_id || req.body.deviceId;
   if (!deviceValid(deviceId)) return res.status(400).json({ error: 'Invalid device ID' });
   const result = await run('SELECT * FROM clients WHERE device_id=?', [deviceId]);

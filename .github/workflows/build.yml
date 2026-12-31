@@ -2,6 +2,9 @@
 name: Build FS VPN APK
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -337,6 +340,56 @@ jobs:
           if expected not in badging:
               raise SystemExit("APK package/version/build code does not match the release configuration.\n" + badging)
           print(f"Verified package ID, version name {version}, and Android version code {build}.")
+          PY
+
+      - name: Verify update signing compatibility with published v1.0.13
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER" || {
+            echo "Android apksigner tool was not found."
+            exit 1
+          }
+
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.0.13/FS-VPN.apk" \
+            --output /tmp/fs-vpn-previous.apk
+
+          "$APKSIGNER" verify --verbose --print-certs /tmp/fs-vpn-previous.apk \
+            > /tmp/fs-vpn-previous-signature.txt 2>&1
+          "$APKSIGNER" verify --verbose --print-certs FS-VPN.apk \
+            > /tmp/fs-vpn-candidate-signature.txt 2>&1
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          def signer_digest(path):
+              output = Path(path).read_text(encoding="utf-8", errors="replace")
+              # apksigner may also print a separate Source Stamp certificate.
+              # Only compare APK package signers, not the optional source-stamp signer.
+              values = re.findall(
+                  r"(?:V\d+\s+Signer:\s*certificate|Signer\s+#\d+\s+certificate)\s+SHA-256\s+digest\s*:\s*([0-9a-fA-F:]{64,})",
+                  output,
+                  flags=re.IGNORECASE
+              )
+              normalized = {re.sub(r"[^0-9a-f]", "", value.lower()) for value in values}
+              normalized = {value for value in normalized if len(value) == 64}
+              if not normalized:
+                  print(f"apksigner output for {path} did not contain a readable SHA-256 digest:")
+                  print(output)
+                  raise SystemExit(f"No APK signer certificate SHA-256 digest found in {path}")
+              if len(normalized) != 1:
+                  raise SystemExit(f"APK has multiple distinct signer certificates: {path}")
+              return normalized.pop()
+
+          previous = signer_digest("/tmp/fs-vpn-previous-signature.txt")
+          candidate = signer_digest("/tmp/fs-vpn-candidate-signature.txt")
+          if previous != candidate:
+              raise SystemExit(
+                  "RELEASE BLOCKED: candidate APK signing certificate does not match "
+                  "the published v1.0.13 APK. Existing installations may reject this update."
+              )
+          print("Verified: candidate APK uses the same signing certificate as v1.0.13.")
           PY
 
       - name: Upload FS VPN APK artifact

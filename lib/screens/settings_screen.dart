@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../theme/app_colors.dart';
@@ -24,12 +27,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _loadingDevice = true;
   bool _checkingUpdates = false;
   bool _refreshingSubscription = false;
+  String _socialGroupLink = '';
+  String _socialChannelLink = 'https://whatsapp.com/channel/0029VbEfPIoElagsKajjIe3M';
 
   @override
   void initState() {
     super.initState();
     _loadDeviceId();
     _loadAppVersion();
+    _loadSocialLinks();
   }
 
   Future<void> _loadDeviceId() async {
@@ -427,6 +433,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _loadSocialLinks() async {
+    try {
+      final response = await http
+          .get(Uri.parse('${VpnService.panelApiUrl}/api/client/social-links'))
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return;
+      final data = jsonDecode(response.body);
+      if (data is! Map<String, dynamic>) return;
+      if (!mounted) return;
+      setState(() {
+        _socialGroupLink = _safeWhatsAppLink(data['group_link']?.toString(), 'group');
+        _socialChannelLink = _safeWhatsAppLink(data['channel_link']?.toString(), 'channel');
+      });
+    } catch (_) {
+      // Keep the bundled channel link available if the panel is temporarily offline.
+    }
+  }
+
+  String _safeWhatsAppLink(String? value, String kind) {
+    final uri = Uri.tryParse((value ?? '').trim());
+    if (uri == null || uri.scheme != 'https') return '';
+    final host = uri.host.toLowerCase();
+    if (kind == 'group' &&
+        host == 'chat.whatsapp.com' &&
+        uri.path.length > 1) {
+      return uri.toString();
+    }
+    if (kind == 'channel' &&
+        (host == 'whatsapp.com' || host == 'www.whatsapp.com') &&
+        uri.path.startsWith('/channel/') &&
+        uri.path.length > 9) {
+      return uri.toString();
+    }
+    return '';
+  }
+
+  Future<void> _openSocialLink(String url, String label) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      _showMessage('Could not open the $label link.');
+    }
+  }
+
   Future<void> _openVpnInformation() async {
     try {
       await widget.vpnService.openVpnSafetySettings();
@@ -617,6 +666,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'Hotspot information and compatibility',
             ),
           ),
+
+          _sectionTitle('JOIN SOCIAL'),
+
+          if (_socialGroupLink.isNotEmpty)
+            InkWell(
+              onTap: () => _openSocialLink(_socialGroupLink, 'WhatsApp Group'),
+              borderRadius: BorderRadius.circular(17),
+              child: _tile(
+                Icons.groups_rounded,
+                'JOIN WHATSAPP GROUP',
+                'Join the FS VPN community group',
+              ),
+            ),
+
+          if (_socialChannelLink.isNotEmpty)
+            InkWell(
+              onTap: () => _openSocialLink(_socialChannelLink, 'WhatsApp Channel'),
+              borderRadius: BorderRadius.circular(17),
+              child: _tile(
+                Icons.campaign_outlined,
+                'FOLLOW WHATSAPP CHANNEL',
+                'Follow FS VPN announcements and updates',
+              ),
+            ),
 
           _sectionTitle('APP PREFERENCES'),
 

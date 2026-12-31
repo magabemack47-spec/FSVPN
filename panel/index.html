@@ -275,6 +275,7 @@ input::placeholder{color:#7288a6}
 @media(max-width:350px){.top-user{max-width:65px}.brand-name{font-size:11px}.page-head>.status{font-size:8px;padding:5px 7px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
+dialog::backdrop{background:rgba(0,0,0,.72)}#resellerEditor input,#resellerEditor select{width:100%;margin:6px 0 12px}#resellerEditor .item{margin:6px 0}
 </style>
 </head>
 <body>
@@ -323,10 +324,13 @@ input::placeholder{color:#7288a6}
 
   <section class="section" id="page-resellers">
    <div class="card"><div class="eyebrow">Team management</div><div class="card-title">Create reseller</div>
-    <div class="grid2"><input id="r_user" placeholder="Username"><input id="r_pass" type="password" placeholder="Password"><input id="r_daily" type="number" min="0" placeholder="Daily target" value="50"><input id="r_month" type="number" min="0" placeholder="Monthly target" value="600"></div>
+    <input id="r_user" placeholder="Username"><input id="r_pass" type="password" placeholder="Password (minimum 8 characters)">
+    <label class="field-label">Allowed networks</label>
     <select id="r_networks"><option value="all">All Networks</option><option value="Telkom">Telkom only</option><option value="MTN">MTN only</option><option value="Cell C">Cell C only</option><option value="Vodacom">Vodacom only</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
+    <label class="field-label">Plugs this reseller can sell</label><div id="resellerPlugChoices" class="empty">Loading available plugs…</div>
     <button class="btn block" id="createResellerBtn">Create reseller</button>
-   </div><div class="card"><div class="card-title">Reseller accounts</div><div id="resellerList" class="empty">Loading…</div></div>
+   </div><div class="card"><div class="card-title">Reseller performance</div><div id="resellerTotals" class="grid2"></div></div>
+   <div class="card"><div class="card-title">Reseller accounts</div><div id="resellerList" class="empty">Loading…</div></div>
   </section>
 
   <section class="section" id="page-plugs">
@@ -352,7 +356,11 @@ input::placeholder{color:#7288a6}
    <div class="card"><div class="eyebrow">Trial access</div><div class="card-title">Create trial codes</div>
     <label class="field-label" for="t_plug">Subscription plug</label><select id="t_plug"></select>
     <label class="field-label" for="t_network">Customer network</label><select id="t_network"><option>Cell C</option><option>Vodacom</option><option>MTN</option><option>Telkom</option></select>
-    <div class="grid3"><input id="t_days" type="number" min="0" max="30" value="1" placeholder="Days"><input id="t_hours" type="number" min="0" max="23" value="0" placeholder="Hours"><input id="t_quantity" type="number" min="1" max="100" value="1" placeholder="Quantity"></div>
+    <div class="grid3"><input id="t_days" type="number" min="0" max="30" value="1" placeholder="Access days"><input id="t_hours" type="number" min="0" max="23" value="0" placeholder="Access hours"><input id="t_quantity" type="number" min="1" max="100" value="1" placeholder="Quantity"></div>
+    <label class="field-label">Import deadline — code must be redeemed before this time</label>
+    <div class="grid2"><input id="t_import_hours" type="number" min="0" max="168" value="24" placeholder="Import hours"><input id="t_import_minutes" type="number" min="0" max="59" value="0" placeholder="Extra minutes"></div>
+    <label class="field-label">Data allowance (0 means use the plug's limit)</label>
+    <div class="grid2"><input id="t_limit_mb" type="number" min="0" step="1" value="0" placeholder="Limit MB"><input id="t_limit_gb" type="number" min="0" step="0.1" value="0" placeholder="Limit GB"></div>
     <button class="btn block" id="createTrialBtn">Generate trial codes</button><div id="trialCreated" class="item-meta"></div>
    </div><div class="card"><div class="row-between"><div class="card-title">Trial code records</div><button class="btn small secondary" id="refreshTrials">Refresh</button></div><div id="trialList" class="empty">Loading…</div></div>
   </section>
@@ -365,6 +373,12 @@ input::placeholder{color:#7288a6}
    <div class="card"><div class="row-between"><div class="card-title">Active announcements</div><button class="btn small secondary" id="refreshAnnouncementsBtn">Refresh</button></div><div id="announcementList" class="empty">Loading announcements…</div></div>
   </section>
   <section class="section" id="page-password">
+   <div class="card"><div class="eyebrow">Community</div><div class="card-title">WhatsApp social links</div>
+    <label for="socialGroupLink">WhatsApp Group invite link</label><input id="socialGroupLink" type="url" inputmode="url" placeholder="https://chat.whatsapp.com/…">
+    <label for="socialChannelLink">WhatsApp Channel link</label><input id="socialChannelLink" type="url" inputmode="url" placeholder="https://whatsapp.com/channel/…">
+    <button class="btn block" id="saveSocialLinksBtn">Save social links</button>
+    <p class="muted small-text">These links appear under Join Social in the app. Leave the group link empty to hide the group button. Changes apply without an APK update.</p>
+   </div>
    <div class="card"><div class="eyebrow">Account security</div><div class="card-title">Change admin password</div><input id="ap_new" type="password" autocomplete="new-password" placeholder="New password (minimum 8 characters)"><button class="btn block" id="changePasswordBtn">Save new password</button><p class="muted small-text">Only the administrator can change the administrator password or reset a reseller password.</p></div>
   </section>
 
@@ -384,6 +398,20 @@ input::placeholder{color:#7288a6}
 </main>
 
 <nav class="bottom-nav hidden" id="bottomNav" aria-label="Quick navigation"></nav>
+
+
+<dialog id="resellerEditor" style="width:min(560px,94vw);max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:20px">
+ <form id="resellerEditorForm">
+  <div class="row-between"><div><div class="eyebrow">Team management</div><div class="card-title">Edit reseller account</div></div><button type="button" class="btn small secondary" id="closeResellerEditor">Close</button></div>
+  <label class="field-label" for="editResellerUsername">Username</label><input id="editResellerUsername" maxlength="80" required autocomplete="off">
+  <label class="field-label" for="editResellerStatus">Account status</label><select id="editResellerStatus"><option value="active">Active</option><option value="blocked">Blocked</option></select>
+  <label class="field-label" for="editResellerDailyTarget">Daily sales target</label><input id="editResellerDailyTarget" type="number" min="0" max="100000" step="1" required><label class="field-label" for="editResellerMonthlyTarget">Monthly sales target</label><input id="editResellerMonthlyTarget" type="number" min="0" max="1000000" step="1" required>\n  <label class="field-label" for="editResellerNetworks">Allowed networks</label><select id="editResellerNetworks"><option value="all">All networks</option><option value="Telkom">Telkom</option><option value="MTN">MTN</option><option value="Cell C">Cell C</option><option value="Vodacom">Vodacom</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
+  <label class="field-label">Plugs this reseller is allowed to sell</label><div id="editResellerPlugChoices" class="empty">Loading plugs…</div>
+  <label class="field-label" for="editResellerPassword">Reset password (optional)</label><input id="editResellerPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep current password">
+  <div class="item-meta">Changing plug access affects what this reseller can assign to new customers. Existing customer records are not deleted.</div>
+  <button class="btn block" type="submit" id="saveResellerEditor">Save reseller changes</button>
+ </form>
+</dialog>
 
 <script>
 "use strict";
@@ -471,10 +499,10 @@ function showApp(){
 }
 function loadPage(page){
  const jobs={
- dash:loadDashboard,servers:loadServers,resellers:loadResellers,plugs:loadPlugs,
+ dash:loadDashboard,servers:loadServers,resellers:async()=>{await Promise.all([loadResellers(),loadResellerPlugOptions()]);},plugs:loadPlugs,
  users:async()=>{await Promise.all([loadClients(),loadAdminPlugSelect()]);},
  trials:async()=>{await Promise.all([loadTrialPlugSelect(),loadTrials()]);},
- history:loadHistory,announcements:loadAnnouncements,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
+ history:loadHistory,announcements:loadAnnouncements,password:loadSocialSettings,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
  };
  if(jobs[page])jobs[page]().catch(e=>toast(e.message,true));
 }
@@ -497,9 +525,12 @@ async function loadDashboard(){
  $("dashServer").textContent="Loading server overview…";
  try{
   const d=await api("/api/admin/dashboard");
-  const stats=[["Devices",d.devices,"Registered"],["Tunnel connected",d.online,"Fresh heartbeat within 90 seconds"],["Data Used",`${fmt(d.data_used_gb)} GB`,"Reported by app tunnel counters"],["Expiring Soon",d.expiring_soon||0,"Within 3 days"],["Expired",d.expired,"Out of time"],["Blocked",d.blocked,"Devices"],["Servers",d.servers,`${d.server_status||"Unknown"} status`]];
+  const stats=[
+   ["Online Clients",d.online,"Verified heartbeat within 90 seconds"],
+   ["Total Plugs",d.plugs,"Configured customer connection plugs"]
+  ];
   $("dashStats").innerHTML=stats.map(([a,b,c])=>`<div class="stat"><div class="stat-label">${esc(a)}</div><div class="stat-value">${esc(b??0)}</div><div class="stat-sub">${esc(c)}</div></div>`).join("");
-  $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Infrastructure</div><div class="item-name">Overall server status</div></div>${statusTag(d.server_status)}</div><p class="item-meta">Server count: ${esc(d.servers??0)}. Use Server Manager to update server records and status.</p>`;
+  $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Customer accounts</div><div class="item-name">Total plugged clients</div></div><b class="stat-value">${esc(d.total_plugged??0)}</b></div><p class="item-meta">Admin activated: ${esc(d.admin_plugged??0)} · Reseller activated: ${esc(d.reseller_plugged??0)}. Each device is counted once.</p>`;
  }catch(e){
   empty($("dashStats"),e.message||"Dashboard data could not be loaded.");
   empty($("dashServer"),"Dashboard overview unavailable. "+(e.message||"Check the panel API."));
@@ -518,14 +549,32 @@ async function createServer(){
  await api("/api/admin/servers",body({name,network:$("s_network").value,subscription_url:url,status:$("s_status").value}));
  $("s_name").value="";$("s_sub").value="";toast("Server saved.");loadServers();
 }
+async function loadResellerPlugOptions(selected=[]){
+ const plugs=arrayData(await api("/api/admin/plugs"),"plugs").filter(p=>Number(p.active)!==0);
+ const el=$("resellerPlugChoices");
+ if(!plugs.length){empty(el,"Create an active plug first.");return;}
+ el.innerHTML=plugs.map(p=>`<label class="item" style="display:flex;align-items:center;gap:10px"><input type="checkbox" class="reseller-plug-choice" value="${num(p.id)}" ${selected.includes(Number(p.id))?"checked":""} style="width:auto;margin:0"><span>${esc(p.name)} · ${esc(p.network||"all")}</span></label>`).join("");
+}
+function selectedResellerPlugIds(){
+ return [...document.querySelectorAll(".reseller-plug-choice:checked")].map(el=>Number(el.value));
+}
 async function loadResellers(){
- const list=arrayData(await api("/api/admin/resellers"),"resellers");const el=$("resellerList");if(!list.length)return empty(el);
- el.innerHTML=list.map(r=>`<div class="item"><div class="row-between"><div class="item-name">${esc(r.username)} <span class="status ${r.status==="active"?"active":"blocked"}">${esc(r.status)}</span></div><div class="actions"><button class="btn small secondary" data-action="reseller-toggle" data-id="${num(r.id)}" data-status="${r.status==="active"?"blocked":"active"}">${r.status==="active"?"Block":"Unblock"}</button><button class="btn small secondary" data-action="reseller-pass" data-id="${num(r.id)}">Password</button><button class="btn small danger" data-action="reseller-delete" data-id="${num(r.id)}">Delete</button></div></div><div class="item-meta">Clients: ${num(r.clients_count)} · Data: ${fmt(r.total_data_used)} GB<br>Networks: ${esc(r.allowed_networks||"all")} · Daily target: ${num(r.daily_target)} · Monthly target: ${num(r.monthly_target)}</div></div>`).join("");
+ const list=arrayData(await api("/api/admin/resellers"),"resellers");const el=$("resellerList");
+ const total=list.reduce((n,r)=>n+num(r.active_clients),0);
+ const online=list.reduce((n,r)=>n+num(r.online_clients),0);
+ $("resellerTotals").innerHTML=`<div class="stat"><div class="stat-label">Clients activated by resellers</div><div class="stat-value">${total}</div><div class="stat-sub">Across all reseller accounts</div></div><div class="stat"><div class="stat-label">Online reseller clients</div><div class="stat-value">${online}</div><div class="stat-sub">Fresh verified heartbeat</div></div>`;
+ if(!list.length)return empty(el);
+ el.innerHTML=list.map(r=>`<div class="item"><div class="row-between"><div class="item-name">${esc(r.username)} <span class="status ${r.status==="active"?"active":"blocked"}">${esc(r.status)}</span></div><div class="actions"><button class="btn small secondary" data-action="reseller-edit" data-id="${num(r.id)}" data-networks="${esc(r.allowed_networks||"all")}">Edit plugs / networks</button><button class="btn small secondary" data-action="reseller-toggle" data-id="${num(r.id)}" data-status="${r.status==="active"?"blocked":"active"}">${r.status==="active"?"Block":"Unblock"}</button><button class="btn small secondary" data-action="reseller-pass" data-id="${num(r.id)}">Password</button><button class="btn small danger" data-action="reseller-delete" data-id="${num(r.id)}">Delete</button></div></div><div class="item-meta">Total customers: ${num(r.clients_count)} · Plugged/active: ${num(r.plugged_clients)} · Online now: ${num(r.online_clients)}<br>Data used: ${fmt(r.total_data_used)} GB · Networks: ${esc(r.allowed_networks||"all")}</div></div>`).join("");
 }
 async function createReseller(){
- const username=$("r_user").value.trim(),password=$("r_pass").value;if(!username||password.length<8){toast("Enter a username and a password of at least 8 characters.",true);return;}
- await api("/api/admin/resellers",body({username,password,daily_target:num($("r_daily").value),monthly_target:num($("r_month").value),allowed_networks:$("r_networks").value}));
- $("r_user").value="";$("r_pass").value="";toast("Reseller created.");loadResellers();
+ const username=$("r_user").value.trim(),password=$("r_pass").value;
+ if(!username||password.length<8){toast("Enter a username and a password of at least 8 characters.",true);return;}
+ const plug_ids=selectedResellerPlugIds();
+ if(!plug_ids.length){toast("Select at least one plug this reseller is allowed to sell.",true);return;}
+ await api("/api/admin/resellers",body({username,password,plug_ids,allowed_networks:$("r_networks").value}));
+ $("r_user").value="";$("r_pass").value="";
+ document.querySelectorAll(".reseller-plug-choice").forEach(el=>el.checked=false);
+ toast("Reseller created with selected plug permissions.");await loadResellers();
 }
 async function loadPlugs(){
  const list=arrayData(await api("/api/admin/plugs"),"plugs");const el=$("plugList");if(!list.length)return empty(el);
@@ -558,14 +607,16 @@ async function loadTrialPlugSelect(){
 async function loadTrials(){
  const list=arrayData(await api("/api/admin/trial-codes"),"trial_codes");
  const el=$("trialList");if(!list.length)return empty(el,"No trial codes created yet.");
- el.innerHTML=list.map(t=>`<div class="item"><div class="row-between"><b class="item-name">${esc(t.code)}</b><span class="status ${t.status==="unused"?"active":"blocked"}">${esc(t.status)}</span></div><div class="item-meta">${esc(t.plug_name||"Plug")} · ${esc(t.network)} · ${Math.floor(num(t.duration_seconds)/3600)} hours<br>Code expiry: ${esc(new Date(t.expires_at).toLocaleString())}<br>${t.redeemed_device_id?"Device: "+esc(t.redeemed_device_id):"Not redeemed"}</div><div class="actions"><button class="btn small secondary" data-action="trial-copy" data-code="${esc(t.code)}">Copy</button>${t.status==="unused"?`<button class="btn small danger" data-action="trial-revoke" data-id="${num(t.id)}">Revoke</button>`:""}</div></div>`).join("");
+ el.innerHTML=list.map(t=>{const deadline=t.import_deadline_at||t.expires_at;const expired=t.status==="unused"&&new Date(deadline).getTime()<=Date.now();const status=expired?"expired":t.status;return `<div class="item"><div class="row-between"><b class="item-name">${esc(t.code)}</b><span class="status ${status==="unused"?"active":"blocked"}">${esc(status)}</span></div><div class="item-meta">${esc(t.plug_name||"Plug")} · ${esc(t.network)} · Access: ${Math.floor(num(t.access_duration_seconds||t.duration_seconds)/3600)} hours<br>Redeem before: ${esc(new Date(deadline).toLocaleString())}<br>Data cap: ${num(t.data_limit_mb)} MB + ${num(t.data_limit_gb)} GB<br>${t.redeemed_device_id?"Device: "+esc(t.redeemed_device_id)+" · Redeemed: "+esc(t.redeemed_at||""):"Not redeemed"}</div><div class="actions"><button class="btn small secondary" data-action="trial-copy" data-code="${esc(t.code)}">Copy</button>${status==="unused"?`<button class="btn small danger" data-action="trial-revoke" data-id="${num(t.id)}">Revoke</button>`:""}<button class="btn small danger" data-action="trial-delete" data-id="${num(t.id)}">Delete record</button></div></div>`}).join("");
 }
 async function createTrialCodes(){
  const days=num($("t_days").value),hours=num($("t_hours").value),quantity=num($("t_quantity").value);
+ const import_hours=num($("t_import_hours").value),import_minutes=num($("t_import_minutes").value);
+ const data_limit_mb=num($("t_limit_mb").value),data_limit_gb=num($("t_limit_gb").value);
  const plug_id=num($("t_plug").value),network=$("t_network").value;
- if(!plug_id||days*24+hours<1||days>30||hours>23||quantity<1||quantity>100){toast("Enter a valid plug, duration and quantity.",true);return;}
- const result=await api("/api/admin/trial-codes",body({plug_id,network,days,hours,quantity}));
- $("trialCreated").textContent="Created codes: "+result.codes.join(", ")+" · Redeem before "+new Date(result.expires_at).toLocaleString();
+ if(!plug_id||days*24+hours<1||days>30||hours>23||quantity<1||quantity>100||import_hours*60+import_minutes<1||import_hours>168||import_minutes>59||data_limit_mb<0||data_limit_gb<0){toast("Enter valid access duration, import deadline, data caps and quantity.",true);return;}
+ const result=await api("/api/admin/trial-codes",body({plug_id,network,days,hours,quantity,import_hours,import_minutes,data_limit_mb,data_limit_gb}));
+ $("trialCreated").textContent="Created codes: "+result.codes.join(", ")+" · Import before "+new Date(result.import_deadline_at||result.expires_at).toLocaleString()+" · Access duration starts after redemption.";
  toast("Trial codes created.");await loadTrials();
 }
 
@@ -583,22 +634,70 @@ async function sendAnnouncement(){
  const title=$("a_title").value.trim(),message=$("a_body").value.trim();if(!title||!message){toast("Enter an announcement title and message.",true);return;}
  await api("/api/admin/announcements",body({title,body:message}));$("a_title").value="";$("a_body").value="";toast("Announcement sent. It will expire in 5 hours.");await loadAnnouncements();
 }
+async function loadSocialSettings(){
+ const data=await api("/api/admin/social-links");
+ $("socialGroupLink").value=String(data.group_link||"");
+ $("socialChannelLink").value=String(data.channel_link||"");
+}
+async function saveSocialLinks(){
+ const group_link=$("socialGroupLink").value.trim();
+ const channel_link=$("socialChannelLink").value.trim();
+ await api("/api/admin/social-links",put({group_link,channel_link}));
+ toast("WhatsApp social links saved. App users will see the updated links.");
+ await loadSocialSettings();
+}
 async function changeAdminPassword(){
  const password=$("ap_new").value;if(password.length<12){toast("Use at least 12 characters for the new password.",true);return;}
  await api("/api/admin/change-password",body({new_password:password}));$("ap_new").value="";toast("Password changed.");
 }
+
+async function openResellerEditor(id){
+ const [resellersRaw,plugsRaw]=await Promise.all([api("/api/admin/resellers"),api(`/api/admin/resellers/${id}/plugs`)]);
+ const reseller=arrayData(resellersRaw,"resellers").find(r=>Number(r.id)===id);
+ if(!reseller)throw new Error("Reseller account not found.");
+ const plugs=Array.isArray(plugsRaw)?plugsRaw:[];
+ $("resellerEditor").dataset.resellerId=String(id);
+ $("editResellerUsername").value=String(reseller.username||"");
+ $("editResellerDailyTarget").value=String(Math.max(0,Number(reseller.daily_target)||0));
+ $("editResellerMonthlyTarget").value=String(Math.max(0,Number(reseller.monthly_target)||0));
+ $("editResellerStatus").value=reseller.status==="blocked"?"blocked":"active";
+ $("editResellerNetworks").value=String(reseller.allowed_networks||"all");
+ $("editResellerPassword").value="";
+ const choices=$("editResellerPlugChoices");
+ if(!plugs.length){empty(choices,"No plugs exist yet. Create an active plug first.");}
+ else{
+  choices.innerHTML=plugs.filter(p=>Number(p.active)!==0).map(p=>`<label class="item" style="display:flex;align-items:center;gap:10px"><input type="checkbox" class="edit-reseller-plug" value="${num(p.id)}" ${Number(p.allowed)===1?"checked":""} style="width:auto;margin:0"><span>${esc(p.name)} · ${esc(p.network||"all")}</span></label>`).join("")||"No active plugs available.";
+ }
+ $("resellerEditor").showModal();
+}
+async function saveResellerEditor(event){
+ event.preventDefault();
+ const id=Number($("resellerEditor").dataset.resellerId);
+ const plug_ids=[...document.querySelectorAll(".edit-reseller-plug:checked")].map(el=>Number(el.value));
+ const password=$("editResellerPassword").value;
+ const username=$("editResellerUsername").value.trim();
+ const daily_target=Number($("editResellerDailyTarget").value);
+ const monthly_target=Number($("editResellerMonthlyTarget").value);
+ if(!id){toast("Select a reseller account.",true);return;}
+ if(!username||username.length>80){toast("Enter a valid username (1–80 characters).",true);return;}
+ if(!Number.isInteger(daily_target)||daily_target<0||daily_target>100000||!Number.isInteger(monthly_target)||monthly_target<0||monthly_target>1000000){toast("Enter valid daily and monthly targets.",true);return;}
+ if(!plug_ids.length){toast("Select at least one plug this reseller may sell.",true);return;}
+ if(password&&password.length<8){toast("Password must be at least 8 characters.",true);return;}
+ const payload={username,daily_target,monthly_target,plug_ids,status:$("editResellerStatus").value,allowed_networks:$("editResellerNetworks").value};
+ if(password)payload.password=password;
+ await api(`/api/admin/resellers/${id}`,put(payload));
+ $("resellerEditor").close();$("editResellerPassword").value="";
+ toast("Reseller account and plug permissions saved.");
+ await loadResellers();
+}
+
 async function loadResellerHome(){
- const s=await api("/api/reseller/stats");const today=num(s.today_count),month=num(s.month_generated);
- const daily=num(s.daily_target),monthly=num(s.monthly_target);
- const pct=(v,t)=>t>0?Math.min(100,v/t*100):0;
+ const s=await api("/api/reseller/stats");
  $("rHome").innerHTML=`<div class="grid2">
- <div class="stat"><div class="stat-label">Today</div><div class="stat-value">${today}</div><div class="stat-sub">Sold today</div></div>
- <div class="stat"><div class="stat-label">This month</div><div class="stat-value">${month}</div><div class="stat-sub">Sold this month</div></div>
- <div class="stat"><div class="stat-label">Total sold</div><div class="stat-value">${num(s.total_count)}</div><div class="stat-sub">All time</div></div>
- <div class="stat"><div class="stat-label">People plugged</div><div class="stat-value">${num(s.people_plugged)}</div><div class="stat-sub">Your customers</div></div>
- <div class="stat"><div class="stat-label">Data used</div><div class="stat-value">${fmt(s.total_data_used)} GB</div><div class="stat-sub">All clients</div></div></div>
- <div class="card" style="margin-top:13px"><div class="row-between"><b class="item-name">Daily target</b><span class="muted small-text">${today} / ${daily}</span></div><div class="progress"><span style="width:${pct(today,daily)}%"></span></div></div>
- <div class="card"><div class="row-between"><b class="item-name">Monthly target</b><span class="muted small-text">${month} / ${monthly}</span></div><div class="progress"><span style="width:${pct(month,monthly)}%"></span></div></div>
+ <div class="stat"><div class="stat-label">Your plugged clients</div><div class="stat-value">${num(s.people_plugged)}</div><div class="stat-sub">Customer accounts you activated</div></div>
+ <div class="stat"><div class="stat-label">Active clients</div><div class="stat-value">${num(s.activeClients)}</div><div class="stat-sub">Currently within subscription dates</div></div>
+ <div class="stat"><div class="stat-label">Online clients</div><div class="stat-value">${num(s.online_clients)}</div><div class="stat-sub">Verified recent connection</div></div>
+ <div class="stat"><div class="stat-label">Allowed plugs</div><div class="stat-value">${num(s.allowed_plugs)}</div><div class="stat-sub">Assigned by administrator</div></div></div>
  <div class="notice">Allowed networks: ${esc(s.allowed_networks||"all")}</div>
  <button class="btn block" data-go="myusers">＋ Activate a customer</button>`;
 }
@@ -632,6 +731,7 @@ async function action(actionName,id,extra={}){
  };
  if(actionName==="trial-copy"){await navigator.clipboard.writeText(extra.code||"");toast("Trial code copied.");return;}
  if(actionName==="trial-revoke"){if(!confirm("Revoke this unused trial code?"))return;await api(`/api/admin/trial-codes/${id}/revoke`,body({}));toast("Trial code revoked.");await loadTrials();return;}
+ if(actionName==="trial-delete"){if(!confirm("Delete this trial code record? This does not remove an account already created from it."))return;await api(`/api/admin/trial-codes/${id}`,{method:"DELETE"});toast("Trial code record deleted.");await loadTrials();return;}
  if(actionName==="announcement-edit"){
   const item=document.querySelector(`[data-action="announcement-edit"][data-id="${CSS.escape(String(id))}"]`);
   const title=prompt("Edit announcement title:",item?.dataset.title||"");if(title===null)return;
@@ -690,6 +790,9 @@ async function action(actionName,id,extra={}){
   await api(`/api/admin/clients/${id}`,{method:"PATCH",body:JSON.stringify({days_left:days})});
   toast("Customer expiry updated.");await loadClients();return;
  }
+ if(actionName==="reseller-edit"){
+  await openResellerEditor(Number(id));return;
+ }
  if(actionName==="reseller-pass"){
   const np=prompt("Enter a new reseller password (minimum 8 characters):");if(!np)return;if(np.length<8){toast("Password must be at least 8 characters.",true);return;}
   await api(`/api/admin/resellers/${id}`,put({password:np}));toast("Reseller password updated.");return;
@@ -701,6 +804,7 @@ async function action(actionName,id,extra={}){
  const reload={"server-toggle":loadServers,"server-delete":loadServers,"reseller-toggle":loadResellers,"reseller-delete":loadResellers,"plug-delete":loadPlugs,"client-toggle":loadClients,"client-delete":loadClients,"rclient-toggle":loadResellerUsers,"rclient-delete":loadResellerUsers};
  await reload[actionName]();
 }
+$("resellerEditorForm").addEventListener("submit",e=>run(()=>saveResellerEditor(e)));$("closeResellerEditor").addEventListener("click",()=>$("resellerEditor").close());
 $("topLogout").addEventListener("click",()=>{if(token&&confirm("Log out of FS VPN PANEL?"))logout();});
 $("loginBtn").addEventListener("click",doLogin);
 $("pingRefresh").addEventListener("click",()=>run(()=>loadServerHealth("dashHealth")));
@@ -710,6 +814,7 @@ $("username").addEventListener("keydown",e=>{if(e.key==="Enter")$("password").fo
 $("createServerBtn").addEventListener("click",()=>run(createServer));$("createResellerBtn").addEventListener("click",()=>run(createReseller));
 $("createPlugBtn").addEventListener("click",()=>run(createPlug));$("adminPlugBtn").addEventListener("click",()=>run(adminPlugDevice));
 $("sendAnnouncementBtn").addEventListener("click",()=>run(sendAnnouncement));$("createTrialBtn").addEventListener("click",()=>run(createTrialCodes));$("refreshTrials").addEventListener("click",()=>run(loadTrials));$("refreshAnnouncementsBtn").addEventListener("click",()=>run(loadAnnouncements));$("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
+$("saveSocialLinksBtn").addEventListener("click",()=>run(saveSocialLinks));
 $("activateDeviceBtn").addEventListener("click",()=>run(activateDevice));$("refreshClients").addEventListener("click",()=>run(loadClients));
 $("userSearch").addEventListener("input",()=>run(loadClients));
 async function run(fn){try{await fn();}catch(e){toast(e.message||"Something went wrong.",true);}}

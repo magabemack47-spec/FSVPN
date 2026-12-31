@@ -89,6 +89,26 @@ class VpnService {
   Stream<List<String>> get logStream => _logController.stream;
 
   Timer? _refreshTimer; Timer? _heartbeatTimer; Timer? _pingTimer;
+  DateTime? connectedSince;
+  String get connectionDuration {
+    final start = connectedSince;
+    if (start == null || !isConnected || !isTunnelConnected) return '00:00:00';
+    final elapsed = DateTime.now().difference(start);
+    final hours = elapsed.inHours.toString().padLeft(2, '0');
+    final minutes = (elapsed.inMinutes % 60).toString().padLeft(2, '0');
+    final seconds = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+    return '$hours:$minutes:$seconds';
+  }
+  void _startConnectionTimer() {
+    if (connectedSince != null) return;
+    final startedAt = DateTime.now();
+    connectedSince = startedAt;
+    SharedPreferences.getInstance().then((prefs) => prefs.setString('fs_vpn_connected_since', startedAt.toIso8601String()));
+  }
+  void _stopConnectionTimer() {
+    connectedSince = null;
+    SharedPreferences.getInstance().then((prefs) => prefs.remove('fs_vpn_connected_since'));
+  }
   bool _refreshing = false; bool _measuringPing = false; bool _heartbeatInFlight = false; bool _disposed = false;
   bool _loggedUnavailableTraffic = false;
   static SingBox get _engine => SingBox.instance;
@@ -109,6 +129,15 @@ class VpnService {
       }
     }
     _listenToEngine();
+    // Restore the user's DNS preference after every engine initialization.
+    final dnsPrefs = await SharedPreferences.getInstance();
+    final savedDns = dnsPrefs.getStringList('fs_vpn_custom_dns');
+    if (savedDns != null && savedDns.isNotEmpty) {
+      final restored = await _engine.setDnsServers(savedDns);
+      if (!restored) {
+        addLog('Saved custom DNS could not be restored; using engine defaults.');
+      }
+    }
   }
   void _listenToEngine() {
     if (_listenersStarted || _disposed) return;
@@ -119,6 +148,7 @@ class VpnService {
       if (!isTunnelConnected) {
         isConnected = false;
         pingMs = 0;
+        _stopConnectionTimer();
       }
       isConnecting = isVerifying || status == SingBoxConnectionStatus.connecting || status == SingBoxConnectionStatus.disconnecting;
       if (status == SingBoxConnectionStatus.disconnected && !isConnecting) statusMessage = 'DISCONNECTED';
@@ -184,10 +214,14 @@ void startRealTime({required VoidCallback onChanged}) {
     if (!isLinked && isConnected) await disconnect();
     if (!_disposed) onChanged();
   });
-  _heartbeatTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
+  // A 30-second heartbeat stays safely inside the panel's 90-second
+  // online window while reducing write traffic by one third at scale.
+  _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
     if (isConnected) await sendHeartbeat();
   });
-  _pingTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
+  // Server latency is diagnostic, not a per-second signal. Probe every 20s
+  // to reduce unnecessary network traffic for large customer populations.
+  _pingTimer = Timer.periodic(const Duration(seconds: 20), (_) async {
     if (!isConnected || _disposed) { pingMs = 0; if (!_disposed) onChanged(); return; }
     await measurePing();
     if (!_disposed) onChanged();
@@ -293,9 +327,15 @@ Future<void> setDnsServers(List<String> servers) async {
   if (!updated && normalized.isNotEmpty) {
     throw Exception('One or more DNS addresses are invalid. Use an IP address or a supported encrypted DNS URL.');
   }
+  final prefs = await SharedPreferences.getInstance();
+  if (normalized.isEmpty) {
+    await prefs.remove('fs_vpn_custom_dns');
+  } else {
+    await prefs.setStringList('fs_vpn_custom_dns', normalized);
+  }
   addLog(normalized.isEmpty
       ? 'Custom DNS disabled; sing-box default DNS is active.'
-      : 'Custom DNS servers saved (${normalized.length}).');
+      : 'Custom DNS servers saved and will be restored after app restart (${normalized.length}).');
 }
 Future<void> openVpnSafetySettings() async {
   await _ensureEngineInitialized();
@@ -360,6 +400,82 @@ Future<String> _fetchSubscription(String value) async {
   }
   return body;
 }
+void _validateSubscriptionBody(String rawBody) {
+  var body = rawBody.trim();
+  if (body.isEmpty) throw Exception('The subscription returned an empty response.');
+  if (body.length > 2 * 1024 * 1024) {
+    throw Exception('Subscription is too large. The maximum supported size is 2 MB.');
+  }
+
+  if (!body.contains('://') && !body.startsWith('{') && !body.startsWith('[')) {
+    try {
+      final compact = body.replaceAll(RegExp(r'\s+'), '');
+      final decoded = utf8.decode(base64.decode(base64.normalize(compact)));
+      if (decoded.trim().isNotEmpty) body = decoded.trim();
+    } catch (_) {
+      throw Exception('Subscription is neither readable profile text nor valid base64.');
+    }
+  }
+
+  if (body.startsWith('{') || body.startsWith('[')) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(body);
+    } catch (_) {
+      throw Exception('Subscription JSON is malformed.');
+    }
+    final outbounds = decoded is List ? decoded :
+        (decoded is Map<String, dynamic> ? decoded['outbounds'] : null);
+    if (outbounds is! List || outbounds.isEmpty) {
+      throw Exception('Subscription JSON must contain a non-empty outbounds list.');
+    }
+    const supported = {'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http'};
+    const nonProxy = {'direct', 'block', 'dns', 'selector', 'urltest'};
+    var count = 0;
+    for (final item in outbounds) {
+      if (item is! Map) throw Exception('Subscription contains an invalid outbound.');
+      final type = (item['type'] ?? '').toString().toLowerCase();
+      if (nonProxy.contains(type)) continue;
+      if (!supported.contains(type)) {
+        throw Exception('Unsupported protocol "${type.isEmpty ? 'unknown' : type}".');
+      }
+      final host = (item['server'] ?? '').toString().trim();
+      final port = int.tryParse((item['server_port'] ?? item['port'] ?? '').toString()) ?? 0;
+      if (host.isEmpty || port < 1 || port > 65535) {
+        throw Exception('A subscription profile has an invalid server address or port.');
+      }
+      count++;
+    }
+    if (count == 0) throw Exception('Subscription contains no supported proxy profiles.');
+    return;
+  }
+
+  final lines = const LineSplitter().convert(body)
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty && !line.startsWith('#'));
+  const supportedSchemes = {'vless', 'vmess', 'trojan', 'ss', 'socks', 'socks5', 'http'};
+  var count = 0;
+  for (final line in lines) {
+    final uri = Uri.tryParse(line);
+    if (uri == null || uri.scheme.isEmpty) {
+      throw Exception('Subscription contains an invalid profile line.');
+    }
+    final scheme = uri.scheme.toLowerCase();
+    if (!supportedSchemes.contains(scheme)) {
+      throw Exception('Unsupported protocol "${scheme}".');
+    }
+    if (scheme == 'vmess' || scheme == 'ss') {
+      if (uri.host.isEmpty && uri.path.isEmpty) {
+        throw Exception('Subscription contains an incomplete ${scheme.toUpperCase()} profile.');
+      }
+    } else if (uri.host.isEmpty) {
+      throw Exception('Subscription contains a profile with no server hostname.');
+    }
+    count++;
+  }
+  if (count == 0) throw Exception('Subscription contains no supported proxy profiles.');
+}
+
 List<String> _parseConfigurationLinks(String body) {
   final links = <String>[];
   for (final line in const LineSplitter().convert(body)) {
@@ -459,6 +575,7 @@ Future<void> selectServerProfile(String id) async {
       }
       isTunnelConnected = true;
       isConnected = true;
+      _startConnectionTimer();
       pingMs = verification.ping;
       statusMessage = 'CONNECTED';
       addLog('Switched to verified server profile: ${server.name} (${verification.ping} ms).');
@@ -562,6 +679,7 @@ Future<void> connect() async {
     if (subscriptionBody.trim().isEmpty) {
       throw Exception('The subscription returned no configuration data.');
     }
+    _validateSubscriptionBody(subscriptionBody);
     final body = _prepareDirectProxyConfiguration(subscriptionBody);
 
     addLog('Importing and validating subscription profiles...');
@@ -651,6 +769,7 @@ Future<void> connect() async {
     }
     isTunnelConnected = true;
     isConnected = true;
+    _startConnectionTimer();
     pingMs = verification.ping;
     statusMessage = 'CONNECTED';
     addLog('Server verified through the VPN tunnel (' + verification.ping.toString() + ' ms).');
@@ -691,10 +810,14 @@ Future<void> refreshSubscription() async {
   await _ensureEngineInitialized();
   addLog('Refreshing subscription profiles...');
   final subscriptionBody = await _fetchSubscription(linkedSubUrl!);
+  // Apply the same protocol and payload checks used by first-time connection.
+  // A malformed refresh must not replace the currently usable server list.
+  _validateSubscriptionBody(subscriptionBody);
   final body = _prepareDirectProxyConfiguration(subscriptionBody);
   final imported = await _engine.importServerConfigs(body);
   // Never leave profiles from the previous plug visible after a refresh.
   serverProfiles = imported;
+  serverLatencyMs.clear();
   if (imported.isEmpty) {
     selectedServerId = null;
     serverLatencyMs.clear();
@@ -735,6 +858,7 @@ Future<void> disconnect() async {
   try { await _ensureEngineInitialized(); await _engine.disconnect(); }
   catch (error) { addLog('VPN stop warning: $error'); }
   isConnected = false; isTunnelConnected = false; isConnecting = false; isVerifying = false; pingMs = 0;
+  _stopConnectionTimer();
   statusMessage = 'DISCONNECTED';
   addLog('VPN disconnected');
   await sendHeartbeat();

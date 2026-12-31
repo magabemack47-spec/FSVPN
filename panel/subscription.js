@@ -29,7 +29,7 @@ function parseSupportedSubscription(raw) {
     if (!Array.isArray(outbounds) || outbounds.length === 0) {
       throw new Error('Subscription JSON must contain a non-empty outbounds list.');
     }
-    const nonProxyTypes = new Set(['direct', 'block', 'dns', 'selector', 'urltest', 'wireguard']);
+    const nonProxyTypes = new Set(['direct', 'block', 'dns', 'selector', 'urltest']);
     for (const item of outbounds) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) {
         throw new Error('Subscription JSON contains an invalid outbound.');
