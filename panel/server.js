@@ -49,6 +49,7 @@ async function initDb() {
     `CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, reseller_id INTEGER, device_id TEXT, plug_name TEXT, action TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS announcements (id INTEGER PRIMARY KEY AUTOINCREMENT, reseller_id INTEGER, title TEXT, body TEXT, date TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS client_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS blocked_devices (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL, reason TEXT DEFAULT '', active INTEGER DEFAULT 1, previous_status TEXT, blocked_at TEXT DEFAULT CURRENT_TIMESTAMP, unblocked_at TEXT, blocked_by TEXT DEFAULT 'admin')`,
     `CREATE TABLE IF NOT EXISTS trial_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE NOT NULL, plug_id INTEGER NOT NULL, network TEXT NOT NULL, duration_seconds INTEGER NOT NULL, expires_at TEXT NOT NULL, status TEXT DEFAULT 'unused', redeemed_at TEXT, redeemed_device_id TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`
   ];
   for (const sql of statements) await run(sql);
@@ -107,6 +108,8 @@ async function initDb() {
     UNIQUE(trial_code_id, device_id)
   )`);
   await run('CREATE INDEX IF NOT EXISTS idx_trial_code_devices_code ON trial_code_devices(trial_code_id)');
+  await run('CREATE UNIQUE INDEX IF NOT EXISTS idx_blocked_devices_active ON blocked_devices(device_id) WHERE active=1');
+  await run('CREATE INDEX IF NOT EXISTS idx_blocked_devices_active_time ON blocked_devices(active,blocked_at DESC)');
   // Preserve devices redeemed by older single-device trial codes.
   await run(`INSERT OR IGNORE INTO trial_code_devices (trial_code_id,device_id,redeemed_at)
     SELECT id,redeemed_device_id,COALESCE(redeemed_at,created_at,CURRENT_TIMESTAMP)
@@ -201,6 +204,10 @@ async function canUsePlug(resellerId, plugId) {
 }
 async function logAction(resellerId, deviceId, plugName, action) {
   await run(`INSERT INTO history (reseller_id,device_id,plug_name,action) VALUES (?,?,?,?)`, [resellerId || null, deviceId, plugName, action]);
+}
+async function deviceBlock(deviceId) {
+  const result = await run('SELECT * FROM blocked_devices WHERE device_id=? AND active=1 ORDER BY id DESC LIMIT 1', [deviceId]);
+  return result.rows[0] || null;
 }
 
 app.get('/', (req, res) => res.status(200).type('text/plain').send('FS VPN Running'));
@@ -503,6 +510,7 @@ app.post('/api/client/redeem-trial', async (req, res) => {
   if (!deviceValid(deviceId) || !/^[A-F0-9]{12}$/.test(code)) {
     return res.status(400).json({ error: 'Enter a valid device ID and trial code.' });
   }
+  if (await deviceBlock(deviceId)) return res.status(403).json({ error: 'This device ID is blocked by the administrator and cannot use FS VPN.' });
   const existing = await run('SELECT id FROM clients WHERE device_id=?', [deviceId]);
   if (existing.rows.length) return res.status(409).json({ error: 'This device already has an account. Contact support to change its subscription.' });
   const found = await run('SELECT * FROM trial_codes WHERE code=?', [code]);
@@ -628,6 +636,7 @@ app.get('/api/admin/plugs/:id/ping', admin, async (req, res) => {
 
 async function activate({ deviceId, nickname, resellerId = null, plugId, days, network = '', hostNetwork = '', dataLimitGB, allowExisting = false }) {
   if (!deviceValid(deviceId)) throw new Error('Invalid device ID');
+  if (await deviceBlock(deviceId)) throw new Error('This device ID is blocked by the administrator and cannot use FS VPN.');
   plugId = Number(plugId);
   days = Number(days);
   if (!Number.isInteger(plugId) || plugId <= 0 || !Number.isInteger(days) || days < 1 || days > 365) {
@@ -752,6 +761,38 @@ app.post('/api/reseller/change-password', auth('reseller'), async (req, res) => 
   res.json({ ok: true });
 });
 
+app.get('/api/admin/blocked-devices', admin, async (_req, res) => {
+  const result = await run(`SELECT b.*, c.nickname, c.plan_name, c.status AS client_status
+    FROM blocked_devices b LEFT JOIN clients c ON c.device_id=b.device_id
+    ORDER BY b.active DESC,b.blocked_at DESC LIMIT 500`);
+  res.json({ ok: true, blocked_devices: result.rows });
+});
+app.post('/api/admin/blocked-devices', admin, async (req, res) => {
+  const deviceId = String(req.body.device_id || req.body.deviceId || '').trim();
+  const reason = textValue(String(req.body.reason || 'Blocked by administrator'), 300) || 'Blocked by administrator';
+  if (!deviceValid(deviceId)) return res.status(400).json({ error: 'Enter a valid device ID.' });
+  if (await deviceBlock(deviceId)) return res.status(409).json({ error: 'This device ID is already blocked.' });
+  const clientResult = await run('SELECT id,status FROM clients WHERE device_id=?', [deviceId]);
+  const client = clientResult.rows[0] || null;
+  await run(`INSERT INTO blocked_devices (device_id,reason,active,previous_status,blocked_at,unblocked_at,blocked_by)
+    VALUES (?,?,1,?,CURRENT_TIMESTAMP,NULL,'admin')`, [deviceId, reason, client?.status || null]);
+  if (client) await run(`UPDATE clients SET status='blocked',tunnel_connected=0,traffic_available=0 WHERE id=?`, [client.id]);
+  await logAction(null, deviceId, reason, 'device_id_blocked');
+  res.json({ ok: true, device_id: deviceId });
+});
+app.post('/api/admin/blocked-devices/:id/unblock', admin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid blocked-device record.' });
+  const found = await run('SELECT * FROM blocked_devices WHERE id=? AND active=1', [id]);
+  const record = found.rows[0];
+  if (!record) return res.status(404).json({ error: 'Active block record not found.' });
+  await run('UPDATE blocked_devices SET active=0,unblocked_at=CURRENT_TIMESTAMP WHERE id=?', [id]);
+  if (record.previous_status && record.previous_status !== 'blocked') {
+    await run("UPDATE clients SET status=?,tunnel_connected=0 WHERE device_id=? AND status='blocked'", [record.previous_status, record.device_id]);
+  }
+  await logAction(null, record.device_id, record.reason || '', 'device_id_unblocked');
+  res.json({ ok: true, device_id: record.device_id });
+});
 app.get('/api/admin/clients', admin, async (req, res) => {
   const result = await run(`SELECT c.*, r.username AS reseller_username FROM clients c LEFT JOIN resellers r ON r.id=c.reseller_id ORDER BY c.id DESC`);
   const clients = result.rows.map(c => ({
@@ -877,6 +918,7 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     AND NOT EXISTS (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`, [new Date().toISOString()]);
   const blocked = await run(`SELECT COUNT(*) AS total FROM clients c WHERE c.status='blocked'
     AND NOT EXISTS (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`);
+  const blockedDeviceIds = await run('SELECT COUNT(DISTINCT device_id) AS total FROM blocked_devices WHERE active=1');
   res.json({
     ok: true,
     clients: Number(clients.rows[0].total),
@@ -896,7 +938,8 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     server_status: Number(servers.rows[0].total) === 0 ? 'unknown' : (Number(serverUp.rows[0].total) > 0 ? 'up' : 'down'),
     data_used_gb: Number(dataUsed.rows[0].total),
     expired: Number(expired.rows[0].total),
-    blocked: Number(blocked.rows[0].total)
+    blocked: Number(blocked.rows[0].total),
+    blocked_device_ids: Number(blockedDeviceIds.rows[0].total)
   });
 });
 
@@ -1033,6 +1076,8 @@ app.get('/api/client/profile', async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const deviceId = req.query.device_id || req.query.deviceId;
   if (!deviceValid(deviceId)) return res.status(400).json({ error: 'Invalid device ID' });
+  const blockedRecord = await deviceBlock(deviceId);
+  if (blockedRecord) return res.json({ status: 'blocked', device_id: deviceId, block_reason: blockedRecord.reason || 'Blocked by administrator', blocked_at: blockedRecord.blocked_at, days_left: 0 });
 
   const result = await run(
     `SELECT c.*, r.username AS reseller_username, p.name AS plug_name, p.config AS plug_config
@@ -1097,6 +1142,7 @@ app.post('/api/client/heartbeat', async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const deviceId = req.body.device_id || req.body.deviceId;
   if (!deviceValid(deviceId)) return res.status(400).json({ error: 'Invalid device ID' });
+  if (await deviceBlock(deviceId)) return res.status(403).json({ error: 'This device ID is blocked by the administrator.' });
   const result = await run('SELECT * FROM clients WHERE device_id=?', [deviceId]);
   if (!result.rows.length) return res.status(404).json({ error: 'Client not found' });
   const client = result.rows[0];
