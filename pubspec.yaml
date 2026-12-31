@@ -21,6 +21,9 @@ dependencies:
   apk_sideload: ^0.0.1
   cupertino_icons: ^1.0.6
 
+sing_box:
+  core: lx
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
