@@ -355,9 +355,9 @@ jobs:
             --output /tmp/fs-vpn-previous.apk
 
           "$APKSIGNER" verify --verbose --print-certs /tmp/fs-vpn-previous.apk \
-            > /tmp/fs-vpn-previous-signature.txt
+            > /tmp/fs-vpn-previous-signature.txt 2>&1
           "$APKSIGNER" verify --verbose --print-certs FS-VPN.apk \
-            > /tmp/fs-vpn-candidate-signature.txt
+            > /tmp/fs-vpn-candidate-signature.txt 2>&1
 
           python3 - <<'PY'
           from pathlib import Path
