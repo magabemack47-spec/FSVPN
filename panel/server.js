@@ -166,9 +166,25 @@ async function getClientPlugs(id) {
   const result = await run(`SELECT p.* FROM client_plugs cp JOIN plugs p ON p.id=cp.plug_id WHERE cp.client_id=? AND p.active=1 ORDER BY p.id`, [id]);
   return result.rows;
 }
+function networkAllowed(allowedNetworks, plugNetwork) {
+  const allowed = String(allowedNetworks || 'all').split(',').map(v => v.trim().toLowerCase()).filter(Boolean);
+  const actual = String(plugNetwork || 'all').trim().toLowerCase();
+  if (allowed.includes('all')) return true;
+  if (actual === 'all') return false;
+  return allowed.includes(actual);
+}
 async function canUsePlug(resellerId, plugId) {
-  const result = await run(`SELECT allowed FROM reseller_plugs WHERE reseller_id=? AND plug_id=?`, [resellerId, plugId]);
-  return result.rows.length > 0 && Number(result.rows[0].allowed) === 1;
+  const result = await run(
+    `SELECT rp.allowed,r.allowed_networks,p.network
+     FROM reseller_plugs rp
+     JOIN resellers r ON r.id=rp.reseller_id
+     JOIN plugs p ON p.id=rp.plug_id
+     WHERE rp.reseller_id=? AND rp.plug_id=? AND p.active=1`,
+    [resellerId, plugId]
+  );
+  const assignment = result.rows[0];
+  return Boolean(assignment && Number(assignment.allowed) === 1 &&
+    networkAllowed(assignment.allowed_networks, assignment.network));
 }
 async function logAction(resellerId, deviceId, plugName, action) {
   await run(`INSERT INTO history (reseller_id,device_id,plug_name,action) VALUES (?,?,?,?)`, [resellerId || null, deviceId, plugName, action]);
@@ -623,12 +639,20 @@ async function activate({ deviceId, nickname, resellerId = null, plugId, days, n
     client = { ...client, expires_at: expiresAt, days_left: days, plug_id: plugId, plug_pin: pin };
     await logAction(resellerId, deviceId, plug.name, 'client_renewed');
   } else {
-    const inserted = await run(
-      `INSERT INTO clients (device_id,nickname,reseller_id,plug_id,network,host_network,plan_name,
-       days_left,data_limit_gb,data_used_gb,expires_at,status,plug_pin) VALUES (?,?,?,?,?,?,?,?,?,0,?,'active',?)`,
-      [deviceId, nickname || '', resellerId, plugId, network || plug.network || 'all',
-       hostNetwork || plug.host_network || 'all', plug.name, days, requestedLimit, expiresAt, pin]
-    );
+    let inserted;
+    try {
+      inserted = await run(
+        `INSERT INTO clients (device_id,nickname,reseller_id,plug_id,network,host_network,plan_name,
+         days_left,data_limit_gb,data_used_gb,expires_at,status,plug_pin) VALUES (?,?,?,?,?,?,?,?,?,0,?,'active',?)`,
+        [deviceId, nickname || '', resellerId, plugId, network || plug.network || 'all',
+         hostNetwork || plug.host_network || 'all', plug.name, days, requestedLimit, expiresAt, pin]
+      );
+    } catch (error) {
+      if (String(error.message || '').toLowerCase().includes('unique')) {
+        throw new Error('This device ID was activated by another request. Refresh the customer list before trying again.');
+      }
+      throw error;
+    }
     client = { id: Number(inserted.lastInsertRowid), device_id: deviceId, expires_at: expiresAt, days_left: days, plug_pin: pin };
     await run('INSERT OR IGNORE INTO client_plugs (client_id,plug_id) VALUES (?,?)', [client.id, plugId]);
     await logAction(resellerId, deviceId, plug.name, 'client_activated');
@@ -870,7 +894,8 @@ app.get('/api/reseller/plugs', resellerAuth, async (req, res) => {
   const result = await run(
     `SELECT p.* FROM plugs p INNER JOIN reseller_plugs rp ON rp.plug_id=p.id
      WHERE rp.reseller_id=? AND p.active=1 AND rp.allowed=1 ORDER BY p.id DESC`, [req.reseller.id]);
-  res.json({ ok: true, plugs: result.rows });
+  const plugs = result.rows.filter(p => networkAllowed(req.reseller.allowed_networks, p.network));
+  res.json({ ok: true, plugs });
 });
 
 app.get('/api/reseller/stats', resellerAuth, async (req, res) => {
