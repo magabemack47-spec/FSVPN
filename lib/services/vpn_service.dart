@@ -390,7 +390,7 @@ void _validateSubscriptionBody(String rawBody) {
 
   if (!body.contains('://') && !body.startsWith('{') && !body.startsWith('[')) {
     try {
-      final compact = body.replaceAll(RegExp(r'\\s+'), '');
+      final compact = body.replaceAll(RegExp(r'\s+'), '');
       final decoded = utf8.decode(base64.decode(base64.normalize(compact)));
       if (decoded.trim().isNotEmpty) body = decoded.trim();
     } catch (_) {
