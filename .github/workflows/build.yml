@@ -368,7 +368,7 @@ jobs:
               # apksigner may also print a separate Source Stamp certificate.
               # Only compare APK package signers, not the optional source-stamp signer.
               values = re.findall(
-                  r"Signer\s+#\d+\s+certificate\s+SHA-256\s+digest\s*:\s*([0-9a-fA-F:]{64,})",
+                  r"(?:V\d+\s+Signer:\s*certificate|Signer\s+#\d+\s+certificate)\s+SHA-256\s+digest\s*:\s*([0-9a-fA-F:]{64,})",
                   output,
                   flags=re.IGNORECASE
               )
