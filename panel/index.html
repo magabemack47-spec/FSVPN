@@ -1130,7 +1130,7 @@ async function loadDashboard(){
    ["Blocked Device IDs",d.blocked_device_ids,"IDs denied access to the app"]
   ];
   $("dashStats").innerHTML=stats.map(([a,b,c])=>`<div class="stat"><div class="stat-label">${esc(a)}</div><div class="stat-value">${esc(b??0)}</div><div class="stat-sub">${esc(c)}</div></div>`).join("");
-  $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Customer accounts</div><div class="item-name">Total plugged clients</div></div><b class="stat-value">${esc(d.total_plugged??0)}</b></div><p class="item-meta">Admin activated: ${esc(d.admin_plugged??0)} · Reseller activated: ${esc(d.reseller_plugged??0)} · Trial: ${esc(trialConn)}. Each device is counted once.</p>`;
+  $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Customer accounts</div><div class="item-name">Total plugged clients</div></div><b class="stat-value">${esc(d.total_plugged??0)}</b></div><p class="item-meta">Admin activated: ${esc(d.admin_plugged??0)} · Reseller activated: ${esc(d.reseller_plugged??0)} · Trial accounts: ${esc(trialTotal)} · Online trials: ${esc(trialOnline)}. Each device is counted once.</p>`;
  }catch(e){
   $("trialHeroCount").textContent="—";
   $("trialHeroSub").textContent="Trial stats unavailable: "+(e.message||"check the panel API.");
