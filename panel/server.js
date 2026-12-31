@@ -78,7 +78,6 @@ async function initDb() {
     ['resellers','daily_target','INTEGER DEFAULT 50'],
     ['resellers','monthly_target','INTEGER DEFAULT 600'],
     ['clients','last_down_mb','REAL DEFAULT 0'],
-    ['plugs','data_limit_mb','REAL DEFAULT 0'],
     ['clients','last_up_mb','REAL DEFAULT 0'],
     ['clients','tunnel_connected','INTEGER DEFAULT 0'],
     ['clients','traffic_available','INTEGER DEFAULT 0']
@@ -552,7 +551,7 @@ app.post('/api/client/redeem-trial', async (req, res) => {
     const inserted = await run(
       `INSERT INTO clients (device_id,nickname,reseller_id,plug_id,network,host_network,plan_name,days_left,data_limit_gb,data_used_gb,expires_at,status,plug_pin)
        VALUES (?, 'Trial', NULL, ?, ?, ?, ?, ?, ?, 0, ?, 'active', ?)`,
-      [deviceId, plug.id, trial.network, plug.host_network || trial.network, plug.name, daysLeft, ((Number(trial.data_limit_gb || 0) + Number(trial.data_limit_mb || 0) / 1024) || (Number(plug.data_limit_gb || 0) + Number(plug.data_limit_mb || 0) / 1024)), expiresAt, pin]);
+      [deviceId, plug.id, trial.network, plug.host_network || trial.network, plug.name, daysLeft, ((Number(trial.data_limit_gb || 0) + Number(trial.data_limit_mb || 0) / 1024) || Number(plug.data_limit_gb || 0)), expiresAt, pin]);
     createdClientId = Number(inserted.lastInsertRowid);
     await run('INSERT INTO client_plugs (client_id,plug_id) VALUES (?,?)', [createdClientId, plug.id]);
     await logAction(null, deviceId, plug.name, 'trial_redeemed');
@@ -586,16 +585,14 @@ app.get('/api/admin/plugs', admin, async (req, res) => {
 app.post('/api/admin/plugs', admin, async (req, res) => {
   const body = req.body;
   const name = textValue(body.name);
-  const dataLimitMB = Number(body.data_limit_mb || 0);
   const dataLimitGB = Number(body.data_limit_gb || 0);
   if (!name) return res.status(400).json({ error: 'Plug name is required' });
-  if (!Number.isFinite(dataLimitMB) || dataLimitMB < 0 || dataLimitMB > 1048576 ||
-      !Number.isFinite(dataLimitGB) || dataLimitGB < 0 || dataLimitGB > 1024) return res.status(400).json({ error: 'Invalid data limit. Use a non-negative MB and/or GB amount.' });
+  if (!Number.isFinite(dataLimitGB) || dataLimitGB < 0 || dataLimitGB > 1024) return res.status(400).json({ error: 'Invalid data limit in GB.' });
   let validation;
   try { validation = await validatePlugSubscription(body.config); }
   catch (error) { return res.status(400).json({ error: error.message }); }
-  const result = await run(`INSERT INTO plugs (name,network,host_network,data_limit_mb,data_limit_gb,config,active) VALUES (?,?,?,?,?,?,1)`,
-    [name, body.network || 'all', body.host_network || 'all', dataLimitMB, dataLimitGB, String(body.config || '').trim()]);
+  const result = await run(`INSERT INTO plugs (name,network,host_network,data_limit_gb,config,active) VALUES (?,?,?,?,?,1)`,
+    [name, body.network || 'all', body.host_network || 'all', dataLimitGB, String(body.config || '').trim()]);
   await logAction(null, 'admin', name, 'plug_created');
   res.json({ ok: true, id: Number(result.lastInsertRowid), validation });
 });
@@ -607,19 +604,17 @@ app.put('/api/admin/plugs/:id', admin, async (req, res) => {
   if (!old) return res.status(404).json({ error: 'Plug not found' });
   const body = req.body;
   const name = body.name !== undefined ? textValue(body.name) : old.name;
-  const dataLimitMB = body.data_limit_mb !== undefined ? Number(body.data_limit_mb) : Number(old.data_limit_mb || 0);
   const dataLimitGB = body.data_limit_gb !== undefined ? Number(body.data_limit_gb) : Number(old.data_limit_gb || 0);
   if (!name) return res.status(400).json({ error: 'Invalid plug name' });
-  if (!Number.isFinite(dataLimitMB) || dataLimitMB < 0 || dataLimitMB > 1048576 ||
-      !Number.isFinite(dataLimitGB) || dataLimitGB < 0 || dataLimitGB > 1024) return res.status(400).json({ error: 'Invalid data limit' });
+  if (!Number.isFinite(dataLimitGB) || dataLimitGB < 0 || dataLimitGB > 1024) return res.status(400).json({ error: 'Invalid data limit in GB' });
   const active = body.active !== undefined ? (body.active ? 1 : 0) : Number(old.active);
   const config = body.config !== undefined ? String(body.config).trim() : old.config;
   if (config !== old.config || (active === 1 && Number(old.active) !== 1)) {
     try { await validatePlugSubscription(config); }
     catch (error) { return res.status(400).json({ error: error.message }); }
   }
-  await run(`UPDATE plugs SET name=?,network=?,host_network=?,data_limit_mb=?,data_limit_gb=?,config=?,active=? WHERE id=?`,
-    [name, body.network ?? old.network, body.host_network ?? old.host_network, dataLimitMB, dataLimitGB, config, active, id]);
+  await run(`UPDATE plugs SET name=?,network=?,host_network=?,data_limit_gb=?,config=?,active=? WHERE id=?`,
+    [name, body.network ?? old.network, body.host_network ?? old.host_network, dataLimitGB, config, active, id]);
   await logAction(null, 'admin', name, 'plug_updated');
   res.json({ ok: true });
 });
@@ -675,7 +670,7 @@ async function activate({ deviceId, nickname, resellerId = null, plugId, days, n
 
   if (client && !allowExisting) throw new Error('This device already has an account');
 
-  const requestedLimit = dataLimitGB === undefined || dataLimitGB === null || dataLimitGB === '' ? (Number(plug.data_limit_gb || 0) + Number(plug.data_limit_mb || 0) / 1024) : Number(dataLimitGB);
+  const requestedLimit = dataLimitGB === undefined || dataLimitGB === null || dataLimitGB === '' ? Number(plug.data_limit_gb || 0) : Number(dataLimitGB);
   if (!Number.isFinite(requestedLimit) || requestedLimit < 0) throw new Error('Invalid data limit');
   const expiresAt = expiry(days);
   const pin = (client && client.plug_pin) ? client.plug_pin : generatePin();
