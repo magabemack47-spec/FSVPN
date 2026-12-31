@@ -927,8 +927,9 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
       SUM(CASE WHEN td.device_id IS NULL THEN 1 ELSE 0 END) AS regular_users,
       COALESCE(SUM(CASE WHEN td.device_id IS NULL THEN c.data_used_gb ELSE 0 END),0) AS regular_data_used_gb
     FROM clients c
-    LEFT JOIN (SELECT device_id,MAX(trial_code_id) AS trial_code_id FROM trial_code_devices GROUP BY device_id) td
-      ON td.device_id=c.device_id`);
+    LEFT JOIN (SELECT td1.device_id,td1.trial_code_id FROM trial_code_devices td1
+      JOIN (SELECT device_id,MAX(id) AS latest_id FROM trial_code_devices GROUP BY device_id) latest
+        ON latest.latest_id=td1.id) td ON td.device_id=c.device_id`);
   const usageUsersResult = await run(`SELECT c.id,c.device_id,c.nickname,c.plan_name,c.network,c.status,
       c.data_used_gb,c.data_limit_gb,c.last_seen,c.tunnel_connected,
       r.username AS reseller_username,p.name AS plug_name,
@@ -941,8 +942,9 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     FROM clients c
     LEFT JOIN resellers r ON r.id=c.reseller_id
     LEFT JOIN plugs p ON p.id=c.plug_id
-    LEFT JOIN (SELECT device_id,MAX(trial_code_id) AS trial_code_id FROM trial_code_devices GROUP BY device_id) td
-      ON td.device_id=c.device_id
+    LEFT JOIN (SELECT td1.device_id,td1.trial_code_id FROM trial_code_devices td1
+      JOIN (SELECT device_id,MAX(id) AS latest_id FROM trial_code_devices GROUP BY device_id) latest
+        ON latest.latest_id=td1.id) td ON td.device_id=c.device_id
     LEFT JOIN trial_codes tc ON tc.id=td.trial_code_id
     ORDER BY CASE WHEN c.tunnel_connected=1 AND c.last_seen>=datetime('now','-${heartbeatWindowSeconds} seconds') THEN 0 ELSE 1 END,
       c.id DESC`);
