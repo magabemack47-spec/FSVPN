@@ -1100,16 +1100,12 @@ async function loadDashboard(){
  $("dashServer").textContent="Loading server overview…";
  try{
   const d=await api("/api/admin/dashboard");
-  const trialConn =
-    d.trial_online ?? d.trial_connected ?? d.trial_connections ??
-    d.online_trials ?? d.trial_clients ?? d.trials_online ?? 0;
-  const trialTotal =
-    d.trial_total ?? d.trial_clients_total ?? d.trials_total ?? null;
-  $("trialHeroCount").innerHTML=`${esc(trialConn)}<small>devices</small>`;
-  $("trialHeroSub").textContent = trialTotal!=null
-    ? `${trialTotal} trial account${trialTotal===1?"":"s"} issued · ${trialConn} connected right now · refreshed live`
-    : `${trialConn} trial device${trialConn===1?"":"s"} connected right now · refreshed live`;
-  $("trialHeroBadge").textContent = trialConn>0 ? "● LIVE" : "● IDLE";
+  const trialOnline = Number(d.trial_online||0);
+  const trialTotal = Number(d.trial_total||0);
+  const trialActive = Number(d.trial_active||0);
+  $("trialHeroCount").innerHTML=`${esc(trialTotal)}<small>people</small>`;
+  $("trialHeroSub").textContent = `${trialActive} active · ${trialOnline} online now · ${trialTotal} trial accounts in total`;
+  $("trialHeroBadge").textContent = trialOnline>0 ? "● LIVE" : "● NO LIVE TRIAL";
 
   const stats=[
    ["Online Clients",d.online,"Verified heartbeat within 90 seconds"],
