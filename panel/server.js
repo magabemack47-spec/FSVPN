@@ -865,14 +865,18 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     WHERE c.reseller_id IS NULL AND NOT EXISTS
       (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`);
   const resellerPlugged = await run('SELECT COUNT(*) AS total FROM clients WHERE reseller_id IS NOT NULL');
-  const expiringSoon = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='active' AND expires_at > ? AND expires_at <= ?`, [new Date().toISOString(), new Date(Date.now() + 3 * 86400000).toISOString()]);
+  const expiringSoon = await run(`SELECT COUNT(*) AS total FROM clients c WHERE c.status='active' AND c.expires_at > ? AND c.expires_at <= ?
+    AND NOT EXISTS (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`, [new Date().toISOString(), new Date(Date.now() + 3 * 86400000).toISOString()]);
   const resellers = await run('SELECT COUNT(*) AS total FROM resellers');
   const plugs = await run('SELECT COUNT(*) AS total FROM plugs');
   const servers = await run('SELECT COUNT(*) AS total FROM servers');
   const serverUp = await run("SELECT COUNT(*) AS total FROM servers WHERE status='up'");
-  const dataUsed = await run('SELECT COALESCE(SUM(data_used_gb),0) AS total FROM clients');
-  const expired = await run(`SELECT COUNT(*) AS total FROM clients WHERE expires_at <= ?`, [new Date().toISOString()]);
-  const blocked = await run(`SELECT COUNT(*) AS total FROM clients WHERE status='blocked'`);
+  const dataUsed = await run(`SELECT COALESCE(SUM(c.data_used_gb),0) AS total FROM clients c
+    WHERE NOT EXISTS (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`);
+  const expired = await run(`SELECT COUNT(*) AS total FROM clients c WHERE c.expires_at <= ?
+    AND NOT EXISTS (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`, [new Date().toISOString()]);
+  const blocked = await run(`SELECT COUNT(*) AS total FROM clients c WHERE c.status='blocked'
+    AND NOT EXISTS (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`);
   res.json({
     ok: true,
     clients: Number(clients.rows[0].total),
