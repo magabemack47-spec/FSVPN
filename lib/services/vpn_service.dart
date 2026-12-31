@@ -417,6 +417,26 @@ void _validateSubscriptionBody(String rawBody) {
     throw Exception('The subscription URL returned a web page instead of VPN configuration.');
   }
 
+  // Decode base64 before format detection so JSON, Clash YAML and
+  // WireGuard configuration subscriptions receive the same validation.
+  if (!body.contains('://') &&
+      !body.startsWith('{') &&
+      !body.startsWith('[') &&
+      !RegExp(r'^proxies\s*:', multiLine: true).hasMatch(body) &&
+      !(body.contains('[Interface]') && body.contains('[Peer]'))) {
+    final compact = body.replaceAll(RegExp(r'\s+'), '');
+    try {
+      final normalized = base64.normalize(
+        compact.replaceAll('-', '+').replaceAll('_', '/'),
+      );
+      final decoded = utf8.decode(base64.decode(normalized)).trim();
+      if (decoded.isNotEmpty) body = decoded;
+    } catch (_) {
+      // Leave unrecognised text for the native importer to reject with its
+      // own format-specific error.
+    }
+  }
+
   // Let sing-box perform the authoritative parsing and config validation.
   // This guard checks only formats that can be safely inspected here. The
   // engine also supports Clash/mihomo YAML and WireGuard .conf subscriptions,
@@ -493,20 +513,6 @@ void _validateSubscriptionBody(String rawBody) {
   if (RegExp(r'^proxies\s*:', multiLine: true).hasMatch(body) ||
       (body.contains('[Interface]') && body.contains('[Peer]'))) {
     return;
-  }
-
-  // A subscription may be plain text or base64 (including URL-safe base64).
-  if (!body.contains('://')) {
-    final compact = body.replaceAll(RegExp(r'\s+'), '');
-    try {
-      final normalized = base64.normalize(compact.replaceAll('-', '+').replaceAll('_', '/'));
-      final decoded = utf8.decode(base64.decode(normalized)).trim();
-      if (decoded.isNotEmpty) body = decoded;
-    } catch (_) {
-      // The native importer will provide the definitive unsupported-format
-      // error. Avoid rejecting formats it may understand.
-      return;
-    }
   }
 
   const supportedSchemes = {
