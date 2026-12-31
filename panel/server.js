@@ -456,8 +456,12 @@ app.post('/api/client/redeem-trial', async (req, res) => {
   const claimed = await run("UPDATE trial_codes SET status='redeemed',redeemed_at=?,redeemed_device_id=? WHERE id=? AND status='unused' AND COALESCE(import_deadline_at,expires_at)>?",
     [new Date().toISOString(), deviceId, trial.id, new Date().toISOString()]);
   if (Number(claimed.rowsAffected || 0) !== 1) return res.status(409).json({ error: 'This trial code was just redeemed or expired. Try another code.' });
+  let createdClientId = null;
   try {
     const accessDuration = Number(trial.access_duration_seconds || trial.duration_seconds);
+    if (!Number.isFinite(accessDuration) || accessDuration <= 0) {
+      throw new Error('Trial code has an invalid access duration.');
+    }
     const expiresAt = new Date(Date.now() + accessDuration * 1000).toISOString();
     const daysLeft = remainingDays(expiresAt);
     const pin = generatePin();
@@ -465,11 +469,17 @@ app.post('/api/client/redeem-trial', async (req, res) => {
       `INSERT INTO clients (device_id,nickname,reseller_id,plug_id,network,host_network,plan_name,days_left,data_limit_gb,data_used_gb,expires_at,status,plug_pin)
        VALUES (?, 'Trial', NULL, ?, ?, ?, ?, ?, ?, 0, ?, 'active', ?)`,
       [deviceId, plug.id, trial.network, plug.host_network || trial.network, plug.name, daysLeft, ((Number(trial.data_limit_gb || 0) + Number(trial.data_limit_mb || 0) / 1024) || Number(plug.data_limit_gb || 0)), expiresAt, pin]);
-    const clientId = Number(inserted.lastInsertRowid);
-    await run('INSERT INTO client_plugs (client_id,plug_id) VALUES (?,?)', [clientId, plug.id]);
+    createdClientId = Number(inserted.lastInsertRowid);
+    await run('INSERT INTO client_plugs (client_id,plug_id) VALUES (?,?)', [createdClientId, plug.id]);
     await logAction(null, deviceId, plug.name, 'trial_redeemed');
     return res.json({ ok: true, expires_at: expiresAt, network: trial.network, plug_name: plug.name });
   } catch (error) {
+    // If a later insert or audit write fails, remove any partial customer record
+    // before making the code available again. Never leave a half-created trial.
+    if (createdClientId !== null) {
+      try { await run('DELETE FROM client_plugs WHERE client_id=?', [createdClientId]); } catch {}
+      try { await run('DELETE FROM clients WHERE id=? AND device_id=?', [createdClientId, deviceId]); } catch {}
+    }
     await run("UPDATE trial_codes SET status='unused',redeemed_at=NULL,redeemed_device_id=NULL WHERE id=? AND redeemed_device_id=?",
       [trial.id, deviceId]);
     throw error;
