@@ -99,6 +99,17 @@ async function initDb() {
   await run("UPDATE trial_codes SET import_deadline_at=expires_at WHERE import_deadline_at IS NULL");
   await run("UPDATE trial_codes SET access_duration_seconds=duration_seconds WHERE access_duration_seconds IS NULL OR access_duration_seconds=0");
 
+  // Query indexes for high-volume customer traffic (profile, heartbeat, reseller and expiry lookups).
+  // CREATE INDEX IF NOT EXISTS is safe for existing databases and preserves all customer rows.
+  for (const sql of [
+    'CREATE INDEX IF NOT EXISTS idx_clients_reseller_status ON clients(reseller_id, status)',
+    'CREATE INDEX IF NOT EXISTS idx_clients_status_last_seen ON clients(status, last_seen)',
+    'CREATE INDEX IF NOT EXISTS idx_client_plugs_plug_client ON client_plugs(plug_id, client_id)',
+    'CREATE INDEX IF NOT EXISTS idx_history_reseller_id ON history(reseller_id, id DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_announcements_expiry ON announcements(expires_at)',
+    'CREATE INDEX IF NOT EXISTS idx_trial_codes_status_deadline ON trial_codes(status, import_deadline_at)'
+  ]) await run(sql);
+
   // Default social links are safe to override from the admin panel.
   await run("INSERT OR IGNORE INTO settings (key,value) VALUES ('social_group_link','')");
   await run("INSERT OR IGNORE INTO settings (key,value) VALUES ('social_channel_link',?)", ['https://whatsapp.com/channel/0029VbEfPIoElagsKajjIe3M']);
@@ -913,6 +924,7 @@ app.get('/api/reseller/announcements', resellerAuth, async (req, res) => {
 });
 
 app.get('/api/client/profile', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   const deviceId = req.query.device_id || req.query.deviceId;
   if (!deviceValid(deviceId)) return res.status(400).json({ error: 'Invalid device ID' });
 
@@ -965,13 +977,18 @@ app.get('/api/client/profile', async (req, res) => {
   });
 });
 
-app.get('/api/client/announcements', async (req, res) => {
-  await removeExpiredAnnouncements();
-  const result = await run(`SELECT title,body,date FROM announcements ORDER BY id DESC LIMIT 20`);
-  res.json(result.rows);
+app.get('/api/client/announcements', async (_req, res) => {
+  // Customer reads must remain read-only: do not make every app poll issue a DELETE.
+  const result = await run(
+    `SELECT title,body,date FROM announcements
+     WHERE expires_at IS NULL OR datetime(expires_at) > datetime('now')
+     ORDER BY id DESC LIMIT 20`
+  );
+  res.set('Cache-Control', 'private, no-store').json(result.rows);
 });
 
 app.post('/api/client/heartbeat', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
   const deviceId = req.body.device_id || req.body.deviceId;
   if (!deviceValid(deviceId)) return res.status(400).json({ error: 'Invalid device ID' });
   const result = await run('SELECT * FROM clients WHERE device_id=?', [deviceId]);
