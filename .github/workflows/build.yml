@@ -439,7 +439,7 @@ jobs:
           previous_version = str(old.get("latest_version", "0.0.0"))
 
           def version_tuple(value):
-              if not re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", value):
+              if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value):
                   raise SystemExit(f"Invalid semantic app version in update manifest: {value}")
               return tuple(int(part) for part in value.split("."))
 
