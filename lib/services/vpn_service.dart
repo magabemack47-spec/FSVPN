@@ -381,6 +381,82 @@ Future<String> _fetchSubscription(String value) async {
   }
   return body;
 }
+void _validateSubscriptionBody(String rawBody) {
+  var body = rawBody.trim();
+  if (body.isEmpty) throw Exception('The subscription returned an empty response.');
+  if (body.length > 2 * 1024 * 1024) {
+    throw Exception('Subscription is too large. The maximum supported size is 2 MB.');
+  }
+
+  if (!body.contains('://') && !body.startsWith('{') && !body.startsWith('[')) {
+    try {
+      final compact = body.replaceAll(RegExp(r'\\s+'), '');
+      final decoded = utf8.decode(base64.decode(base64.normalize(compact)));
+      if (decoded.trim().isNotEmpty) body = decoded.trim();
+    } catch (_) {
+      throw Exception('Subscription is neither readable profile text nor valid base64.');
+    }
+  }
+
+  if (body.startsWith('{') || body.startsWith('[')) {
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(body);
+    } catch (_) {
+      throw Exception('Subscription JSON is malformed.');
+    }
+    final outbounds = decoded is List ? decoded :
+        (decoded is Map<String, dynamic> ? decoded['outbounds'] : null);
+    if (outbounds is! List || outbounds.isEmpty) {
+      throw Exception('Subscription JSON must contain a non-empty outbounds list.');
+    }
+    const supported = {'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http'};
+    const nonProxy = {'direct', 'block', 'dns', 'selector', 'urltest'};
+    var count = 0;
+    for (final item in outbounds) {
+      if (item is! Map) throw Exception('Subscription contains an invalid outbound.');
+      final type = (item['type'] ?? '').toString().toLowerCase();
+      if (nonProxy.contains(type)) continue;
+      if (!supported.contains(type)) {
+        throw Exception('Unsupported protocol "${type.isEmpty ? 'unknown' : type}".');
+      }
+      final host = (item['server'] ?? '').toString().trim();
+      final port = int.tryParse((item['server_port'] ?? item['port'] ?? '').toString()) ?? 0;
+      if (host.isEmpty || port < 1 || port > 65535) {
+        throw Exception('A subscription profile has an invalid server address or port.');
+      }
+      count++;
+    }
+    if (count == 0) throw Exception('Subscription contains no supported proxy profiles.');
+    return;
+  }
+
+  final lines = const LineSplitter().convert(body)
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty && !line.startsWith('#'));
+  const supportedSchemes = {'vless', 'vmess', 'trojan', 'ss', 'socks', 'socks5', 'http'};
+  var count = 0;
+  for (final line in lines) {
+    final uri = Uri.tryParse(line);
+    if (uri == null || uri.scheme.isEmpty) {
+      throw Exception('Subscription contains an invalid profile line.');
+    }
+    final scheme = uri.scheme.toLowerCase();
+    if (!supportedSchemes.contains(scheme)) {
+      throw Exception('Unsupported protocol "${scheme}".');
+    }
+    if (scheme == 'vmess' || scheme == 'ss') {
+      if (uri.host.isEmpty && uri.path.isEmpty) {
+        throw Exception('Subscription contains an incomplete ${scheme.toUpperCase()} profile.');
+      }
+    } else if (uri.host.isEmpty) {
+      throw Exception('Subscription contains a profile with no server hostname.');
+    }
+    count++;
+  }
+  if (count == 0) throw Exception('Subscription contains no supported proxy profiles.');
+}
+
 List<String> _parseConfigurationLinks(String body) {
   final links = <String>[];
   for (final line in const LineSplitter().convert(body)) {
@@ -584,6 +660,7 @@ Future<void> connect() async {
     if (subscriptionBody.trim().isEmpty) {
       throw Exception('The subscription returned no configuration data.');
     }
+    _validateSubscriptionBody(subscriptionBody);
     final body = _prepareDirectProxyConfiguration(subscriptionBody);
 
     addLog('Importing and validating subscription profiles...');
