@@ -552,7 +552,7 @@ app.post('/api/client/redeem-trial', async (req, res) => {
     const inserted = await run(
       `INSERT INTO clients (device_id,nickname,reseller_id,plug_id,network,host_network,plan_name,days_left,data_limit_gb,data_used_gb,expires_at,status,plug_pin)
        VALUES (?, 'Trial', NULL, ?, ?, ?, ?, ?, ?, 0, ?, 'active', ?)`,
-      [deviceId, plug.id, trial.network, plug.host_network || trial.network, plug.name, daysLeft, ((Number(trial.data_limit_gb || 0) + Number(trial.data_limit_mb || 0) / 1024) || Number(plug.data_limit_gb || 0)), expiresAt, pin]);
+      [deviceId, plug.id, trial.network, plug.host_network || trial.network, plug.name, daysLeft, ((Number(trial.data_limit_gb || 0) + Number(trial.data_limit_mb || 0) / 1024) || (Number(plug.data_limit_gb || 0) + Number(plug.data_limit_mb || 0) / 1024)), expiresAt, pin]);
     createdClientId = Number(inserted.lastInsertRowid);
     await run('INSERT INTO client_plugs (client_id,plug_id) VALUES (?,?)', [createdClientId, plug.id]);
     await logAction(null, deviceId, plug.name, 'trial_redeemed');
