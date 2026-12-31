@@ -3,62 +3,66 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#020a10">
-<meta name="description" content="FS VPN secure administration and reseller management portal.">
-<title>FS VPN PANEL</title>
+<meta name="theme-color" content="#06152e">
+<meta name="description" content="ꜰᴏᴜʀ ꜱᴇᴠᴇɴ — secure VPN administration and reseller management portal.">
+<title>ꜰᴏᴜʀ ꜱᴇᴠᴇɴ</title>
 <style>
 /* =========================================================
-   FS VPN PANEL — REBUILD v3 · EMERALD NEON
-   New architecture: top menu bar (no sidebar, no swipe),
-   new dashboard with trial connection counter,
-   full rebuild of every component.
+   ꜰᴏᴜʀ ꜱᴇᴠᴇɴ — PRO PANEL v6
+   • Menu button (hamburger dropdown) — no sidebar, no swipe
+   • Bright blue-dominant palette + emerald/cyan/lime accents
+   • Ordered customer info: Latest seen → Online/Offline →
+     Data usage → Days left → Days plugged
+   • Multi-device trial redemption
+   • Plug selection when generating trial codes
    ========================================================= */
 :root{
-  --bg:#020a10;
-  --bg2:#04141c;
-  --surface:#071d26;
-  --surface2:#0a2a36;
-  --surface3:#0e3a49;
-  --line:rgba(46,230,190,.16);
-  --line2:rgba(46,230,190,.34);
-  --text:#e6fff8;
-  --muted:#7fb8b8;
-  --blue:#12b8e8;
-  --blue2:#0a8fc4;
+  --bg:#06152e;
+  --bg2:#0a1e44;
+  --surface:#0d2550;
+  --surface2:#123067;
+  --surface3:#18407f;
+  --line:rgba(120,190,255,.22);
+  --line2:rgba(120,190,255,.44);
+  --text:#f2f9ff;
+  --muted:#8fb4dd;
+  --blue:#3d8bff;
+  --blue-bright:#5ea8ff;
+  --blue-deep:#1e5fd6;
+  --sky:#5ed0ff;
+  --cyan:#3ee7ff;
   --green:#2ee6be;
-  --green2:#16c79a;
-  --green3:#0d8f7a;
-  --cyan:#38f6e0;
   --lime:#6dfba8;
-  --red:#ff5570;
+  --mint:#7dfdd8;
+  --red:#ff5d7a;
   --yellow:#ffd86b;
-  --radius:20px;
+  --radius:18px;
   --shadow:0 24px 70px rgba(0,0,0,.55);
+  --glow-blue:0 0 26px rgba(94,168,255,.45);
+  --glow-cyan:0 0 26px rgba(62,231,255,.40);
   --glow-green:0 0 26px rgba(46,230,190,.40);
-  --glow-blue:0 0 28px rgba(18,184,232,.38);
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:120px}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
 
-/* ---------- Animated blue-green aurora background ---------- */
 body{
   margin:0;color:var(--text);
   font-family:Inter,system-ui,-apple-system,Arial,sans-serif;
   min-height:100vh;letter-spacing:.01em;
   position:relative;overflow-x:hidden;
   background:
-    radial-gradient(ellipse 55% 42% at 80% -10%,rgba(18,184,232,.30),transparent 62%),
-    radial-gradient(ellipse 48% 38% at 5% 45%,rgba(46,230,190,.14),transparent 62%),
-    radial-gradient(ellipse 46% 36% at 100% 100%,rgba(22,199,154,.12),transparent 62%),
+    radial-gradient(ellipse 60% 46% at 82% -12%,rgba(94,168,255,.42),transparent 64%),
+    radial-gradient(ellipse 52% 40% at 6% 42%,rgba(62,231,255,.20),transparent 62%),
+    radial-gradient(ellipse 48% 38% at 100% 100%,rgba(46,230,190,.16),transparent 62%),
     linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%);
 }
 body::before{
   content:"";position:fixed;inset:-30%;z-index:-2;pointer-events:none;
   background:
-    radial-gradient(circle at 18% 26%,rgba(18,184,232,.20),transparent 34%),
-    radial-gradient(circle at 82% 68%,rgba(46,230,190,.18),transparent 32%),
-    radial-gradient(circle at 50% 96%,rgba(109,251,168,.10),transparent 36%);
-  filter:blur(44px);
+    radial-gradient(circle at 18% 26%,rgba(94,168,255,.28),transparent 34%),
+    radial-gradient(circle at 82% 68%,rgba(62,231,255,.20),transparent 32%),
+    radial-gradient(circle at 50% 96%,rgba(46,230,190,.14),transparent 36%);
+  filter:blur(46px);
   animation:auroraDrift 22s ease-in-out infinite alternate;
 }
 @keyframes auroraDrift{
@@ -68,8 +72,8 @@ body::before{
 body::after{
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background-image:
-    linear-gradient(rgba(46,230,190,.045) 1px,transparent 1px),
-    linear-gradient(90deg,rgba(18,184,232,.045) 1px,transparent 1px);
+    linear-gradient(rgba(120,190,255,.05) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(62,231,255,.05) 1px,transparent 1px);
   background-size:44px 44px;
   mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 78%);
   -webkit-mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 78%);
@@ -85,36 +89,33 @@ button{
 button:active{transform:scale(.97)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
   outline:none;
-  box-shadow:0 0 0 2px var(--cyan),0 0 0 5px rgba(56,246,224,.20);
+  box-shadow:0 0 0 2px var(--cyan),0 0 0 5px rgba(62,231,255,.20);
 }
 
-/* =========================================================
-   HEADER — Top bar with brand + user
-   ========================================================= */
+/* ---------- Top bar ---------- */
 .topbar{
-  height:64px;position:sticky;top:0;z-index:40;
-  display:flex;align-items:center;gap:13px;padding:0 18px;
-  background:rgba(2,10,16,.88);
+  height:64px;position:sticky;top:0;z-index:50;
+  display:flex;align-items:center;gap:11px;padding:0 16px;
+  background:rgba(6,21,46,.86);
   backdrop-filter:blur(22px) saturate(160%);
   -webkit-backdrop-filter:blur(22px) saturate(160%);
   border-bottom:1px solid var(--line);
-  box-shadow:0 10px 36px rgba(0,0,0,.45),0 1px 0 rgba(46,230,190,.10) inset;
+  box-shadow:0 10px 36px rgba(0,0,0,.50),0 1px 0 rgba(120,190,255,.14) inset;
 }
-.topbar>.brand-mark{display:none}
-.brand{display:flex;align-items:center;gap:11px;min-width:0}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
 .brand-mark{
-  height:36px;width:36px;border-radius:14px;
-  background:linear-gradient(145deg,#12b8e8 0%,#2ee6be 55%,#6dfba8 100%);
-  display:grid;place-items:center;color:#021a14;font-weight:1000;font-size:17px;
+  height:36px;width:36px;border-radius:12px;
+  background:linear-gradient(145deg,#5ea8ff 0%,#3ee7ff 55%,#6dfba8 100%);
+  display:grid;place-items:center;color:#021a3a;font-weight:1000;font-size:15px;
   position:relative;overflow:hidden;
   box-shadow:
-    0 0 0 5px rgba(46,230,190,.10),
-    0 9px 30px rgba(18,184,232,.40),
-    inset 0 1px 0 rgba(255,255,255,.45);
+    0 0 0 5px rgba(94,168,255,.14),
+    0 9px 30px rgba(94,168,255,.45),
+    inset 0 1px 0 rgba(255,255,255,.55);
 }
 .brand-mark::after,.login-logo .brand-mark::after{
   content:"";position:absolute;inset:0;
-  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.65) 50%,transparent 70%);
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.70) 50%,transparent 70%);
   transform:translateX(-120%);
   animation:brandSheen 4.5s ease-in-out infinite;
 }
@@ -122,21 +123,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   0%,70%{transform:translateX(-120%)}
   85%,100%{transform:translateX(120%)}
 }
-.brand-name{font-weight:900;letter-spacing:1.7px;font-size:14px;white-space:nowrap}
-.brand-name span{color:var(--green);text-shadow:0 0 12px rgba(46,230,190,.55)}
-.icon-btn{
-  height:40px;width:40px;border:1px solid var(--line);
-  border-radius:12px;background:rgba(10,42,54,.72);
-  color:var(--text);display:grid;place-items:center;font-size:20px;flex-shrink:0;
-}
-.icon-btn:hover{
-  border-color:var(--green);color:var(--green);
-  background:rgba(14,58,73,.95);
-  box-shadow:var(--glow-green);transform:rotate(-8deg);
+.brand-name{
+  font-weight:900;letter-spacing:.5px;font-size:15px;white-space:nowrap;
+  color:var(--text);text-shadow:0 0 14px rgba(94,168,255,.45);
 }
 .top-spacer{flex:1}
 .top-user{
-  font-size:12px;color:var(--muted);max-width:125px;
+  font-size:12px;color:var(--muted);max-width:130px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-weight:700;letter-spacing:.04em;
 }
@@ -150,159 +143,180 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   0%,100%{box-shadow:0 0 10px var(--green)}
   50%{box-shadow:0 0 18px var(--lime),0 0 26px rgba(46,230,190,.6)}
 }
+.icon-btn{
+  height:40px;width:40px;border:1px solid var(--line);
+  border-radius:12px;background:rgba(18,48,103,.72);
+  color:var(--text);display:grid;place-items:center;font-size:20px;flex-shrink:0;
+}
+.icon-btn:hover{
+  border-color:var(--sky);color:var(--sky);
+  background:rgba(24,64,127,.95);
+  box-shadow:var(--glow-blue);transform:rotate(-8deg);
+}
 
 /* =========================================================
-   MENU BAR — horizontal tab bar (NO sidebar, NO swipe)
-   Sticky under the topbar. Wraps on small screens.
+   MENU BUTTON + DROPDOWN
    ========================================================= */
-.bottom-nav{
-  position:sticky;top:64px;z-index:35;
-  display:flex;flex-wrap:wrap;justify-content:center;
-  gap:6px;padding:10px 14px;
-  background:rgba(2,10,16,.88);
-  backdrop-filter:blur(20px) saturate(160%);
-  -webkit-backdrop-filter:blur(20px) saturate(160%);
-  border-bottom:1px solid var(--line);
-  box-shadow:0 8px 22px rgba(0,0,0,.35);
-  overflow:visible;                /* NO horizontal scroll */
-  scrollbar-width:none;
+.menu-wrap{position:relative}
+.menu-btn{
+  height:40px;min-width:40px;padding:0 12px;
+  border:1px solid var(--line);border-radius:12px;
+  background:linear-gradient(145deg,rgba(18,48,103,.9),rgba(13,37,80,.9));
+  color:var(--text);
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:12px;font-weight:850;letter-spacing:.04em;
 }
-.bottom-nav::-webkit-scrollbar{display:none}
-.bottom-nav button{
-  flex:0 0 auto;min-width:0;
-  border:1px solid transparent;
-  background:rgba(10,42,54,.55);
-  color:#6fb8b8;
-  border-radius:12px;
-  padding:9px 14px;
-  font-size:11px;font-weight:800;letter-spacing:.04em;
-  display:flex;align-items:center;gap:7px;
-  min-height:40px;
-  transition:color .2s,background .2s,border-color .2s,transform .18s,box-shadow .2s;
+.menu-btn:hover{
+  border-color:var(--sky);color:var(--sky);
+  box-shadow:var(--glow-blue);
 }
-.bottom-nav button span{font-size:15px;line-height:1}
-.bottom-nav button.active{
-  background:linear-gradient(145deg,rgba(18,184,232,.32),rgba(46,230,190,.24));
-  border-color:rgba(46,230,190,.44);
-  color:#c9fff0;
+.menu-btn .hamburger{
+  display:inline-flex;flex-direction:column;gap:3px;
+  width:16px;height:14px;justify-content:center;
+}
+.menu-btn .hamburger span{
+  display:block;height:2px;border-radius:2px;background:currentColor;
+  transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .2s;
+}
+.menu-btn[aria-expanded="true"] .hamburger span:nth-child(1){
+  transform:translateY(5px) rotate(45deg);
+}
+.menu-btn[aria-expanded="true"] .hamburger span:nth-child(2){opacity:0}
+.menu-btn[aria-expanded="true"] .hamburger span:nth-child(3){
+  transform:translateY(-5px) rotate(-45deg);
+}
+.menu-btn .menu-label{display:none}
+@media(min-width:560px){.menu-btn .menu-label{display:inline}}
+
+.menu-panel{
+  position:absolute;top:calc(100% + 10px);right:0;
+  min-width:240px;
+  background:linear-gradient(150deg,rgba(18,48,103,.98),rgba(10,30,68,.98));
+  border:1px solid var(--line2);border-radius:16px;padding:10px;
   box-shadow:
-    inset 0 1px 0 rgba(46,230,190,.20),
-    0 0 18px rgba(46,230,190,.28);
+    0 24px 60px rgba(0,0,0,.60),
+    0 0 0 1px rgba(120,190,255,.14),
+    0 0 40px rgba(94,168,255,.20);
+  display:none;animation:menuIn .20s cubic-bezier(.2,.8,.2,1);
+  z-index:60;max-height:min(70vh,560px);overflow-y:auto;
 }
-.bottom-nav button:not(.active):hover{
-  color:#c9fff0;border-color:rgba(46,230,190,.22);
-  background:rgba(14,58,73,.75);
+.menu-panel.open{display:block}
+@keyframes menuIn{
+  from{opacity:0;transform:translateY(-6px) scale(.98)}
+  to{opacity:1;transform:translateY(0) scale(1)}
 }
-.bottom-nav button.hidden{display:none}
+.menu-item{
+  width:100%;display:flex;align-items:center;gap:12px;
+  padding:11px 12px;border-radius:11px;
+  border:1px solid transparent;background:transparent;
+  color:#b8d4f0;font-size:12px;font-weight:700;text-align:left;
+}
+.menu-item span.ico{font-size:16px;width:20px;text-align:center;line-height:1}
+.menu-item:hover{
+  background:rgba(94,168,255,.12);
+  color:#f2f9ff;border-color:rgba(120,190,255,.22);
+}
+.menu-item.active{
+  background:linear-gradient(145deg,rgba(94,168,255,.28),rgba(62,231,255,.18));
+  border-color:rgba(94,168,255,.50);color:#ffffff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 0 20px rgba(94,168,255,.30);
+}
+.menu-divider{
+  height:1px;margin:6px 4px;
+  background:linear-gradient(90deg,transparent,rgba(120,190,255,.28),transparent);
+}
+.menu-section-label{
+  font-size:9px;text-transform:uppercase;letter-spacing:1.6px;
+  color:var(--muted);font-weight:800;padding:8px 12px 4px;
+}
+.menu-backdrop{
+  position:fixed;inset:0;z-index:55;background:rgba(2,8,20,.4);display:none;
+}
+.menu-backdrop.open{display:block}
 
 /* =========================================================
-   LAYOUT — content only, full width, no sidebar
+   LAYOUT
    ========================================================= */
-.wrap{width:min(1240px,100%);margin:0 auto;padding:24px 18px 60px}
-.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 0 20px}
+.wrap{width:min(1240px,100%);margin:0 auto;padding:22px 16px 60px}
+.page-head{
+  display:flex;align-items:flex-start;justify-content:space-between;
+  gap:12px;margin:0 0 18px;flex-wrap:wrap;
+}
 .page-head h2{
   font-size:clamp(23px,3vw,30px);margin:0 0 5px;letter-spacing:-.4px;font-weight:850;
-  background:linear-gradient(120deg,#e6fff8 20%,#2ee6be 60%,#38f6e0 100%);
+  background:linear-gradient(120deg,#f2f9ff 20%,#5ea8ff 55%,#3ee7ff 100%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 0 14px rgba(46,230,190,.25));
+  filter:drop-shadow(0 0 16px rgba(94,168,255,.35));
 }
 .page-head p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
 
-/* ---------- Cards ---------- */
 .card{
   position:relative;
-  background:linear-gradient(150deg,rgba(10,42,54,.92),rgba(4,20,28,.97));
-  border:1px solid var(--line);
-  border-radius:var(--radius);
+  background:linear-gradient(150deg,rgba(18,48,103,.94),rgba(10,30,68,.97));
+  border:1px solid var(--line);border-radius:var(--radius);
   padding:20px;margin-bottom:14px;overflow:hidden;
-  box-shadow:
-    0 14px 40px rgba(0,0,0,.40),
-    inset 0 1px 0 rgba(46,230,190,.08);
+  box-shadow:0 14px 40px rgba(0,0,0,.42),inset 0 1px 0 rgba(120,190,255,.10);
   transition:border-color .3s ease,transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s ease;
 }
 .card::before{
   content:"";position:absolute;inset:0 0 auto;height:1px;
-  background:linear-gradient(90deg,transparent,rgba(46,230,190,.55),rgba(18,184,232,.55),transparent);
+  background:linear-gradient(90deg,transparent,rgba(94,168,255,.70),rgba(62,231,255,.70),transparent);
   pointer-events:none;
 }
 .card::after{
   content:"";position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(ellipse at top right,rgba(46,230,190,.06),transparent 50%);
+  background:radial-gradient(ellipse at top right,rgba(94,168,255,.08),transparent 55%);
 }
 .card:hover{
-  border-color:var(--line2);
-  transform:translateY(-1px);
-  box-shadow:
-    0 20px 56px rgba(0,0,0,.50),
-    inset 0 1px 0 rgba(46,230,190,.12),
-    0 0 0 1px rgba(46,230,190,.08);
+  border-color:var(--line2);transform:translateY(-1px);
+  box-shadow:0 20px 56px rgba(0,0,0,.52),inset 0 1px 0 rgba(120,190,255,.14),0 0 0 1px rgba(94,168,255,.10);
 }
 .card-title{font-size:14px;font-weight:850;margin:0 0 13px;letter-spacing:.015em}
 .eyebrow{
   font-size:9px;text-transform:uppercase;letter-spacing:1.8px;
-  color:var(--green);font-weight:800;margin-bottom:10px;
-  text-shadow:0 0 10px rgba(46,230,190,.45);
+  color:var(--sky);font-weight:800;margin-bottom:10px;
+  text-shadow:0 0 10px rgba(94,168,255,.50);
 }
 
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
-.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
 .stat{
   position:relative;overflow:hidden;
-  background:linear-gradient(150deg,rgba(14,58,73,.95),rgba(6,26,36,.98));
-  border:1px solid rgba(46,230,190,.22);
-  border-radius:18px;padding:17px;min-width:0;
-  box-shadow:
-    inset 0 1px 0 rgba(46,230,190,.14),
-    0 10px 26px rgba(0,0,0,.32),
-    0 0 0 1px rgba(18,184,232,.06);
+  background:linear-gradient(150deg,rgba(24,64,127,.95),rgba(13,37,80,.98));
+  border:1px solid rgba(120,190,255,.24);border-radius:18px;padding:17px;min-width:0;
+  box-shadow:inset 0 1px 0 rgba(120,190,255,.16),0 10px 26px rgba(0,0,0,.34),0 0 0 1px rgba(94,168,255,.06);
   transition:transform .3s cubic-bezier(.2,.8,.2,1),border-color .3s,box-shadow .3s;
 }
 .stat:hover{
-  border-color:rgba(46,230,190,.55);
-  transform:translateY(-2px);
-  box-shadow:
-    inset 0 1px 0 rgba(46,230,190,.20),
-    0 14px 34px rgba(0,0,0,.40),
-    0 0 24px rgba(46,230,190,.20);
+  border-color:rgba(94,168,255,.65);transform:translateY(-2px);
+  box-shadow:inset 0 1px 0 rgba(120,190,255,.22),0 14px 34px rgba(0,0,0,.42),0 0 24px rgba(94,168,255,.28);
 }
 .stat::after{
   content:"";position:absolute;inset:0;
-  background:linear-gradient(115deg,transparent 35%,rgba(46,230,190,.14) 50%,transparent 65%);
-  transform:translateX(-120%);
-  animation:statSheen 6s ease-in-out infinite;
-  pointer-events:none;
+  background:linear-gradient(115deg,transparent 35%,rgba(120,190,255,.18) 50%,transparent 65%);
+  transform:translateX(-120%);animation:statSheen 6s ease-in-out infinite;pointer-events:none;
 }
-@keyframes statSheen{
-  0%,80%{transform:translateX(-120%)}
-  100%{transform:translateX(120%)}
-}
-.stat-label{
-  font-size:9px;text-transform:uppercase;letter-spacing:1.2px;
-  color:var(--muted);font-weight:800;
-}
+@keyframes statSheen{0%,80%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.stat-label{font-size:9px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);font-weight:800}
 .stat-value{
   font-size:clamp(23px,4vw,31px);font-weight:900;margin-top:7px;
   overflow-wrap:anywhere;letter-spacing:-.7px;
-  background:linear-gradient(120deg,#e6fff8 30%,#2ee6be 100%);
+  background:linear-gradient(120deg,#f2f9ff 30%,#5ea8ff 100%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
 }
 .stat-sub{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.5}
-
-/* Trial highlight stat — distinct emerald glow */
 .stat.trial-stat{
-  border-color:rgba(109,251,168,.34);
-  background:linear-gradient(150deg,rgba(16,72,60,.95),rgba(6,32,26,.98));
+  border-color:rgba(109,251,168,.38);
+  background:linear-gradient(150deg,rgba(20,80,110,.95),rgba(10,40,70,.98));
 }
 .stat.trial-stat .stat-value{
-  background:linear-gradient(120deg,#c9fff0 20%,#6dfba8 60%,#2ee6be 100%);
+  background:linear-gradient(120deg,#d4fff0 20%,#6dfba8 60%,#2ee6be 100%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 0 12px rgba(109,251,168,.35));
+  filter:drop-shadow(0 0 12px rgba(109,251,168,.40));
 }
 .stat.trial-stat::before{
   content:"";position:absolute;top:14px;right:14px;
-  width:8px;height:8px;border-radius:50%;
-  background:var(--lime);
+  width:8px;height:8px;border-radius:50%;background:var(--lime);
   box-shadow:0 0 14px var(--lime),0 0 26px rgba(109,251,168,.6);
   animation:trialDot 1.8s ease-in-out infinite;
 }
@@ -311,73 +325,52 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   50%{box-shadow:0 0 20px var(--lime),0 0 34px rgba(109,251,168,.9)}
 }
 
-/* ---------- Inputs ---------- */
 .field-label{
   display:block;color:var(--muted);font-size:10px;font-weight:800;
   margin:9px 0 6px;letter-spacing:.06em;text-transform:uppercase;
 }
 input,select,textarea{
-  width:100%;padding:12px 14px;border-radius:13px;
-  border:1px solid rgba(46,230,190,.20);
-  background:rgba(2,14,20,.85);
+  width:100%;padding:12px 14px;border-radius:12px;
+  border:1px solid rgba(120,190,255,.24);background:rgba(6,20,46,.85);
   color:var(--text);font-size:13px;outline:none;margin:0 0 9px;min-width:0;min-height:46px;
   transition:border-color .2s,box-shadow .2s,background .2s;
 }
 textarea{min-height:auto;line-height:1.55;resize:vertical}
-input::placeholder,textarea::placeholder{color:#4a7a80}
-input:hover,select:hover,textarea:hover{border-color:rgba(46,230,190,.45)}
+input::placeholder,textarea::placeholder{color:#5b7ba3}
+input:hover,select:hover,textarea:hover{border-color:rgba(94,168,255,.55)}
 input:focus,select:focus,textarea:focus{
-  border-color:var(--green);background:#04202a;
-  box-shadow:0 0 0 3px rgba(46,230,190,.14),0 0 22px rgba(46,230,190,.14);
+  border-color:var(--sky);background:#08203f;
+  box-shadow:0 0 0 3px rgba(94,168,255,.16),0 0 22px rgba(94,168,255,.18);
 }
 
-/* ---------- Buttons ---------- */
 .btn{
-  position:relative;border:0;border-radius:13px;padding:11px 16px;
+  position:relative;border:0;border-radius:12px;padding:11px 16px;
   font-size:11px;font-weight:850;
-  background:linear-gradient(110deg,#12b8e8 0%,#2ee6be 55%,#6dfba8 100%);
-  color:#021a14;display:inline-flex;align-items:center;justify-content:center;
+  background:linear-gradient(110deg,#3d8bff 0%,#5ea8ff 45%,#3ee7ff 100%);
+  color:#021a3a;display:inline-flex;align-items:center;justify-content:center;
   gap:7px;min-height:42px;overflow:hidden;letter-spacing:.015em;
-  box-shadow:
-    0 7px 22px rgba(46,230,190,.28),
-    inset 0 1px 0 rgba(255,255,255,.40);
+  box-shadow:0 7px 22px rgba(94,168,255,.34),inset 0 1px 0 rgba(255,255,255,.45);
 }
 .btn::before{
   content:"";position:absolute;inset:0;
-  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.45) 50%,transparent 60%);
+  background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.50) 50%,transparent 60%);
   transform:translateX(-120%);transition:transform .5s ease;pointer-events:none;
 }
 .btn:hover::before{transform:translateX(120%)}
 .btn:hover{
   filter:brightness(1.10);
-  box-shadow:
-    0 10px 28px rgba(46,230,190,.40),
-    0 0 0 1px rgba(56,246,224,.30),
-    inset 0 1px 0 rgba(255,255,255,.50);
+  box-shadow:0 10px 30px rgba(94,168,255,.50),0 0 0 1px rgba(62,231,255,.35),inset 0 1px 0 rgba(255,255,255,.55);
 }
 .btn:disabled{opacity:.55;cursor:not-allowed}
 .btn.block{width:100%}
 .btn.secondary{
-  background:linear-gradient(145deg,#0e3a49,#0a2a36);
-  color:var(--text);border:1px solid rgba(46,230,190,.28);
-  box-shadow:none;
+  background:linear-gradient(145deg,#18407f,#123067);
+  color:var(--text);border:1px solid rgba(120,190,255,.30);box-shadow:none;
 }
-.btn.secondary:hover{
-  border-color:var(--green);background:#12485a;
-  box-shadow:var(--glow-blue);
-}
-.btn.ghost{
-  background:rgba(10,42,54,.45);color:var(--green);
-  border:1px solid var(--line);box-shadow:none;
-}
-.btn.danger{
-  background:linear-gradient(120deg,#b02848,#ff5570);color:#fff;
-  box-shadow:0 7px 20px rgba(255,85,112,.28);
-}
-.btn.success{
-  background:linear-gradient(120deg,#0d8f7a,#2ee6be);color:#021a14;
-  box-shadow:0 7px 20px rgba(46,230,190,.28);
-}
+.btn.secondary:hover{border-color:var(--sky);background:#1d4a90;box-shadow:var(--glow-blue)}
+.btn.ghost{background:rgba(18,48,103,.45);color:var(--sky);border:1px solid var(--line);box-shadow:none}
+.btn.danger{background:linear-gradient(120deg,#c23553,#ff5d7a);color:#fff;box-shadow:0 7px 20px rgba(255,93,122,.30)}
+.btn.success{background:linear-gradient(120deg,#16a879,#2ee6be);color:#02201a;box-shadow:0 7px 20px rgba(46,230,190,.30)}
 .btn.small{min-height:32px;padding:7px 10px;font-size:10px;border-radius:10px;margin:2px}
 
 .actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
@@ -387,35 +380,30 @@ input:focus,select:focus,textarea:focus{
 
 .pill{
   display:inline-flex;align-items:center;
-  background:rgba(18,184,232,.16);color:var(--cyan);
-  border:1px solid rgba(56,246,224,.22);
-  border-radius:9px;padding:4px 9px;font-size:10px;
+  background:rgba(94,168,255,.18);color:var(--sky);
+  border:1px solid rgba(62,231,255,.26);border-radius:9px;
+  padding:4px 9px;font-size:10px;
   font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-  margin-top:6px;overflow-wrap:anywhere;
-  box-shadow:0 0 12px rgba(56,246,224,.12);
+  margin-top:6px;overflow-wrap:anywhere;box-shadow:0 0 12px rgba(94,168,255,.14);
 }
 .net{display:inline-block;padding:3px 8px;border-radius:8px;font-size:9px;font-weight:900;margin-left:5px}
-.net-telkom{background:#0a2e4a;color:#5fd4ff}
-.net-mtn{background:#3d3600;color:#ffe16a}
-.net-cellc{background:#4b151b;color:#ff9ca5}
-.net-voda{background:#4b1531;color:#ff9bc7}
+.net-telkom{background:#0c3a6b;color:#7dd3fc}
+.net-mtn{background:#4a3f00;color:#ffe16a}
+.net-cellc{background:#521a22;color:#ff9ca5}
+.net-voda{background:#521a3c;color:#ff9bc7}
 
 .status{
-  display:inline-flex;align-items:center;border-radius:99px;
-  padding:4px 9px;font-size:10px;font-weight:800;
-  letter-spacing:.05em;text-transform:uppercase;
+  display:inline-flex;align-items:center;border-radius:99px;padding:4px 9px;
+  font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
 }
 .status.active,.status.up{
-  background:rgba(46,230,190,.16);color:#8afdd0;
-  border:1px solid rgba(46,230,190,.34);
-  position:relative;padding-left:20px;
-  box-shadow:0 0 14px rgba(46,230,190,.20);
+  background:rgba(46,230,190,.16);color:#8afdd0;border:1px solid rgba(46,230,190,.36);
+  position:relative;padding-left:20px;box-shadow:0 0 14px rgba(46,230,190,.22);
 }
 .status.active::before,.status.up::before{
   content:"";position:absolute;left:8px;top:50%;
-  width:6px;height:6px;border-radius:50%;
-  background:var(--green);transform:translateY(-50%);
-  box-shadow:0 0 0 0 rgba(46,230,190,.6);
+  width:6px;height:6px;border-radius:50%;background:var(--green);
+  transform:translateY(-50%);box-shadow:0 0 0 0 rgba(46,230,190,.6);
   animation:pulseDot 2s ease-out infinite;
 }
 @keyframes pulseDot{
@@ -424,37 +412,27 @@ input:focus,select:focus,textarea:focus{
   100%{box-shadow:0 0 0 0 rgba(46,230,190,0)}
 }
 .status.blocked,.status.down,.status.expired{
-  background:rgba(255,85,112,.14);color:#ff9eaa;
-  border:1px solid rgba(255,85,112,.22);
+  background:rgba(255,93,122,.14);color:#ff9eb0;border:1px solid rgba(255,93,122,.26);
 }
 
-.item{
-  padding:15px 0;border-bottom:1px solid rgba(46,230,190,.10);
-  transition:background .25s ease;border-radius:8px;
-}
-.item:hover{background:rgba(46,230,190,.04)}
+.item{padding:15px 0;border-bottom:1px solid rgba(120,190,255,.10);transition:background .25s ease;border-radius:8px}
+.item:hover{background:rgba(94,168,255,.05)}
 .item:last-child{border-bottom:0;padding-bottom:0}
 .item:first-child{padding-top:0}
 .item-name{font-size:13px;font-weight:850;overflow-wrap:anywhere}
-.item-meta{font-size:10px;color:#85b0b0;margin-top:7px;line-height:1.7;overflow-wrap:anywhere}
+.item-meta{font-size:10px;color:#8fb4dd;margin-top:7px;line-height:1.7;overflow-wrap:anywhere}
 
-.progress{
-  height:9px;border-radius:99px;background:#021018;
-  overflow:hidden;margin-top:9px;border:1px solid rgba(46,230,190,.20);
-}
+.progress{height:9px;border-radius:99px;background:#041530;overflow:hidden;margin-top:9px;border:1px solid rgba(120,190,255,.22)}
 .progress>span{
   display:block;height:100%;border-radius:99px;
-  background:linear-gradient(90deg,#12b8e8,#2ee6be,#6dfba8);
-  width:0;box-shadow:0 0 14px rgba(46,230,190,.45);
+  background:linear-gradient(90deg,#3d8bff,#3ee7ff,#2ee6be);
+  width:0;box-shadow:0 0 14px rgba(94,168,255,.50);
   transition:width .6s cubic-bezier(.2,.8,.2,1);
 }
 
 .section{display:none}
 .section.active{display:block;animation:sectionIn .28s cubic-bezier(.2,.8,.2,1)}
-@keyframes sectionIn{
-  from{opacity:0;transform:translateY(6px)}
-  to{opacity:1;transform:translateY(0)}
-}
+@keyframes sectionIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 .section.active .card{animation:cardIn .4s cubic-bezier(.2,.8,.2,1) both}
 .section.active .card:nth-child(1){animation-delay:.02s}
 .section.active .card:nth-child(2){animation-delay:.06s}
@@ -465,33 +443,26 @@ input:focus,select:focus,textarea:focus{
 .hidden{display:none!important}
 
 /* =========================================================
-   DASHBOARD — hero trial connection card + stat grid
+   DASHBOARD
    ========================================================= */
 #dashStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
 @media(max-width:640px){#dashStats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:400px){#dashStats{grid-template-columns:1fr}}
 
-/* ---------- Trial hero banner ---------- */
 .trial-hero{
   position:relative;overflow:hidden;
   background:
-    linear-gradient(135deg,rgba(16,72,60,.92),rgba(6,26,36,.98) 60%,rgba(10,42,54,.95)),
-    radial-gradient(circle at 85% 20%,rgba(109,251,168,.25),transparent 55%);
-  border:1px solid rgba(109,251,168,.34);
-  border-radius:22px;
-  padding:22px;
-  margin-top:13px;
-  box-shadow:
-    0 18px 50px rgba(0,0,0,.45),
-    inset 0 1px 0 rgba(109,251,168,.20),
-    0 0 40px rgba(46,230,190,.14);
+    linear-gradient(135deg,rgba(18,64,127,.95),rgba(10,30,68,.98) 55%,rgba(20,80,110,.94)),
+    radial-gradient(circle at 85% 20%,rgba(109,251,168,.24),transparent 55%);
+  border:1px solid rgba(109,251,168,.36);border-radius:22px;
+  padding:22px;margin-bottom:13px;
+  box-shadow:0 18px 50px rgba(0,0,0,.48),inset 0 1px 0 rgba(109,251,168,.22),0 0 44px rgba(94,168,255,.18);
 }
 .trial-hero::before{
   content:"";position:absolute;top:-40%;right:-10%;
   width:320px;height:320px;border-radius:50%;
-  background:radial-gradient(circle,rgba(109,251,168,.22),transparent 65%);
-  animation:trialOrb 8s ease-in-out infinite alternate;
-  pointer-events:none;
+  background:radial-gradient(circle,rgba(109,251,168,.24),transparent 65%);
+  animation:trialOrb 8s ease-in-out infinite alternate;pointer-events:none;
 }
 @keyframes trialOrb{
   0%{transform:translate(0,0) scale(1);opacity:.7}
@@ -500,8 +471,7 @@ input:focus,select:focus,textarea:focus{
 .trial-hero::after{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(115deg,transparent 40%,rgba(109,251,168,.08) 50%,transparent 60%);
-  transform:translateX(-120%);
-  animation:statSheen 7s ease-in-out infinite;
+  transform:translateX(-120%);animation:statSheen 7s ease-in-out infinite;
 }
 .trial-hero-head{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
@@ -518,142 +488,161 @@ input:focus,select:focus,textarea:focus{
   background:var(--lime);box-shadow:0 0 12px var(--lime);
   animation:dotPulse 2s ease-in-out infinite;
 }
-.trial-hero-title{
-  font-size:14px;font-weight:850;color:#c9fff0;
-  text-shadow:0 0 14px rgba(46,230,190,.30);
-}
+.trial-hero-title{font-size:14px;font-weight:850;color:#d4fff0;text-shadow:0 0 14px rgba(46,230,190,.30)}
 .trial-hero-count{
-  font-size:clamp(40px,7vw,64px);font-weight:900;
-  line-height:1;letter-spacing:-2px;
-  background:linear-gradient(120deg,#e6fff8 10%,#6dfba8 50%,#2ee6be 100%);
+  font-size:clamp(40px,7vw,64px);font-weight:900;line-height:1;letter-spacing:-2px;
+  background:linear-gradient(120deg,#f2f9ff 10%,#6dfba8 50%,#3ee7ff 100%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
   filter:drop-shadow(0 0 24px rgba(109,251,168,.45));
-  margin-top:10px;
-  display:flex;align-items:baseline;gap:10px;
+  margin-top:10px;display:flex;align-items:baseline;gap:10px;
 }
-.trial-hero-count small{
-  font-size:13px;font-weight:700;letter-spacing:0;
-  -webkit-text-fill-color:var(--muted);
-  color:var(--muted);
-}
-.trial-hero-sub{
-  font-size:11px;color:#8ec9b8;line-height:1.6;margin-top:8px;
-  position:relative;z-index:1;
-}
+.trial-hero-count small{font-size:13px;font-weight:700;letter-spacing:0;-webkit-text-fill-color:var(--muted);color:var(--muted)}
+.trial-hero-sub{font-size:11px;color:#a8d0e8;line-height:1.6;margin-top:8px;position:relative;z-index:1}
 .trial-hero-badge{
-  display:inline-flex;align-items:center;gap:6px;
-  padding:7px 12px;border-radius:99px;
-  background:rgba(109,251,168,.14);
-  border:1px solid rgba(109,251,168,.40);
-  color:#a9fdd0;font-size:10px;font-weight:800;
-  letter-spacing:.06em;text-transform:uppercase;
-  box-shadow:0 0 18px rgba(109,251,168,.25);
-  position:relative;z-index:1;
+  display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:99px;
+  background:rgba(109,251,168,.14);border:1px solid rgba(109,251,168,.42);
+  color:#a9fdd0;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+  box-shadow:0 0 18px rgba(109,251,168,.26);position:relative;z-index:1;
 }
 
-/* ---------- History timeline (rebuilt) ---------- */
-#historyList{position:relative;padding-left:26px}
-#historyList::before{
+/* =========================================================
+   ORDERED CUSTOMER INFO BLOCK
+   Latest seen → Online/Offline → Data usage →
+   Days left → Days plugged
+   ========================================================= */
+.cinfo{
+  display:flex;flex-direction:column;gap:6px;margin-top:10px;
+  padding:10px 12px;border-radius:12px;
+  background:rgba(6,21,46,.65);border:1px solid rgba(120,190,255,.14);
+}
+.cinfo-row{display:flex;align-items:center;gap:8px;font-size:11px;line-height:1.4;color:#cfe6fa}
+.cinfo-row .k{
+  width:14px;text-align:center;font-size:11px;color:var(--sky);font-weight:800;
+  text-shadow:0 0 8px rgba(94,168,255,.45);flex-shrink:0;
+}
+.cinfo-row .lbl{
+  font-size:9px;text-transform:uppercase;letter-spacing:.9px;
+  color:var(--muted);font-weight:800;min-width:80px;flex-shrink:0;
+}
+.cinfo-row .val{color:#e6f2ff;font-weight:700;overflow-wrap:anywhere}
+.cinfo-row .val.online{color:#7dfdd8;text-shadow:0 0 10px rgba(46,230,190,.45)}
+.cinfo-row .val.offline{color:#ff9eb0;text-shadow:0 0 10px rgba(255,93,122,.35)}
+.cinfo-row .val.data{color:#a8d4ff}
+.cinfo-row .val.days{color:#ffd86b}
+.cinfo-row .val.plug{color:#c9a8ff}
+
+/* =========================================================
+   HISTORY TIMELINE
+   ========================================================= */
+#historyList,#rHistory{position:relative;padding-left:26px}
+#historyList::before,#rHistory::before{
   content:"";position:absolute;left:8px;top:6px;bottom:6px;width:2px;
   background:linear-gradient(180deg,
-    rgba(46,230,190,0) 0%,
-    rgba(46,230,190,.9) 8%,
-    rgba(56,246,224,.7) 50%,
-    rgba(18,184,232,.9) 92%,
-    rgba(18,184,232,0) 100%);
-  box-shadow:0 0 14px rgba(46,230,190,.55);
-  border-radius:2px;
+    rgba(94,168,255,0) 0%,
+    rgba(94,168,255,.95) 8%,
+    rgba(62,231,255,.75) 50%,
+    rgba(46,230,190,.95) 92%,
+    rgba(46,230,190,0) 100%);
+  box-shadow:0 0 14px rgba(94,168,255,.55);border-radius:2px;
 }
-#historyList .item{
+#historyList .item,#rHistory .item{
   position:relative;border-bottom:0;
   padding:14px 14px 14px 18px;margin-bottom:12px;border-radius:14px;
-  background:linear-gradient(150deg,rgba(14,58,73,.65),rgba(6,26,36,.78));
-  border:1px solid rgba(46,230,190,.16);
-  box-shadow:0 8px 22px rgba(0,0,0,.28),inset 0 1px 0 rgba(46,230,190,.08);
+  background:linear-gradient(150deg,rgba(18,48,103,.65),rgba(8,26,58,.80));
+  border:1px solid rgba(120,190,255,.18);
+  box-shadow:0 8px 22px rgba(0,0,0,.30),inset 0 1px 0 rgba(120,190,255,.10);
   transition:transform .28s cubic-bezier(.2,.8,.2,1),border-color .28s,box-shadow .28s;
   animation:histIn .5s cubic-bezier(.2,.8,.2,1) both;
 }
-#historyList .item::before{
+#historyList .item::before,#rHistory .item::before{
   content:"";position:absolute;
   left:-26px;top:20px;width:14px;height:14px;border-radius:50%;
-  background:linear-gradient(145deg,#38f6e0,#2ee6be);
-  border:2px solid #021016;
-  box-shadow:0 0 0 3px rgba(46,230,190,.20),0 0 14px rgba(46,230,190,.70);
+  background:linear-gradient(145deg,#5ea8ff,#3ee7ff);
+  border:2px solid #041530;
+  box-shadow:0 0 0 3px rgba(94,168,255,.22),0 0 14px rgba(94,168,255,.75);
   animation:histPulse 2.6s ease-in-out infinite;
 }
-#historyList .item::after{
+#historyList .item::after,#rHistory .item::after{
   content:"";position:absolute;
   left:-13px;top:27px;width:10px;height:2px;
-  background:linear-gradient(90deg,rgba(46,230,190,.8),rgba(46,230,190,0));
+  background:linear-gradient(90deg,rgba(94,168,255,.85),rgba(94,168,255,0));
   border-radius:2px;
 }
 @keyframes histPulse{
-  0%,100%{box-shadow:0 0 0 3px rgba(46,230,190,.20),0 0 14px rgba(46,230,190,.70)}
-  50%{box-shadow:0 0 0 6px rgba(46,230,190,.10),0 0 22px rgba(46,230,190,.95)}
+  0%,100%{box-shadow:0 0 0 3px rgba(94,168,255,.22),0 0 14px rgba(94,168,255,.75)}
+  50%{box-shadow:0 0 0 6px rgba(94,168,255,.12),0 0 22px rgba(94,168,255,1)}
 }
 @keyframes histIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:translateX(0)}}
-#historyList .item:nth-child(1){animation-delay:.05s}
-#historyList .item:nth-child(2){animation-delay:.10s}
-#historyList .item:nth-child(3){animation-delay:.15s}
-#historyList .item:nth-child(4){animation-delay:.20s}
-#historyList .item:nth-child(5){animation-delay:.25s}
-#historyList .item:nth-child(6){animation-delay:.30s}
-#historyList .item:nth-child(7){animation-delay:.35s}
-#historyList .item:nth-child(8){animation-delay:.40s}
-#historyList .item:hover{
+#historyList .item:nth-child(1),#rHistory .item:nth-child(1){animation-delay:.05s}
+#historyList .item:nth-child(2),#rHistory .item:nth-child(2){animation-delay:.10s}
+#historyList .item:nth-child(3),#rHistory .item:nth-child(3){animation-delay:.15s}
+#historyList .item:nth-child(4),#rHistory .item:nth-child(4){animation-delay:.20s}
+#historyList .item:nth-child(5),#rHistory .item:nth-child(5){animation-delay:.25s}
+#historyList .item:nth-child(6),#rHistory .item:nth-child(6){animation-delay:.30s}
+#historyList .item:nth-child(7),#rHistory .item:nth-child(7){animation-delay:.35s}
+#historyList .item:nth-child(8),#rHistory .item:nth-child(8){animation-delay:.40s}
+#historyList .item:hover,#rHistory .item:hover{
   transform:translateX(4px);
-  border-color:rgba(46,230,190,.50);
-  box-shadow:0 12px 30px rgba(0,0,0,.36),0 0 26px rgba(46,230,190,.20),inset 0 1px 0 rgba(46,230,190,.14);
+  border-color:rgba(94,168,255,.55);
+  box-shadow:0 12px 30px rgba(0,0,0,.38),0 0 26px rgba(94,168,255,.24),inset 0 1px 0 rgba(120,190,255,.16);
 }
-#historyList .item .item-name{font-size:13px;color:#c9fff0;text-shadow:0 0 10px rgba(46,230,190,.25)}
-#historyList .item .item-meta{
-  font-size:10px;color:#84b4b4;margin-top:8px;line-height:1.7;
+#historyList .item .item-name,#rHistory .item .item-name{
+  font-size:13px;color:#e6f2ff;text-shadow:0 0 10px rgba(94,168,255,.30);
+}
+#historyList .item .item-meta,#rHistory .item .item-meta{
+  font-size:10px;color:#8fb4dd;margin-top:8px;line-height:1.7;
   display:flex;align-items:center;flex-wrap:wrap;gap:6px;
 }
-#historyList .item .item-meta::before{
-  content:"◆";color:var(--green);font-size:8px;
-  text-shadow:0 0 8px var(--green);
+#historyList .item .item-meta::before,#rHistory .item .item-meta::before{
+  content:"◆";color:var(--sky);font-size:8px;text-shadow:0 0 8px var(--sky);
 }
-/* Same timeline look for reseller history */
-#rHistory{position:relative;padding-left:26px}
-#rHistory::before{
-  content:"";position:absolute;left:8px;top:6px;bottom:6px;width:2px;
-  background:linear-gradient(180deg,rgba(46,230,190,0),rgba(46,230,190,.9) 8%,rgba(56,246,224,.7) 50%,rgba(18,184,232,.9) 92%,rgba(18,184,232,0));
-  box-shadow:0 0 14px rgba(46,230,190,.55);border-radius:2px;
+
+/* ---------- Trial codes list (multi-device) ---------- */
+.trial-devices{
+  display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;
 }
-#rHistory .item{
-  position:relative;border-bottom:0;
-  padding:14px 14px 14px 18px;margin-bottom:12px;border-radius:14px;
-  background:linear-gradient(150deg,rgba(14,58,73,.65),rgba(6,26,36,.78));
-  border:1px solid rgba(46,230,190,.16);
-  box-shadow:0 8px 22px rgba(0,0,0,.28),inset 0 1px 0 rgba(46,230,190,.08);
-  animation:histIn .5s cubic-bezier(.2,.8,.2,1) both;
+.trial-device-chip{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:4px 9px;border-radius:8px;
+  background:rgba(94,168,255,.14);
+  border:1px solid rgba(62,231,255,.28);
+  color:#bfe4ff;font-size:10px;font-weight:700;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  box-shadow:0 0 10px rgba(94,168,255,.14);
 }
-#rHistory .item::before{
-  content:"";position:absolute;left:-26px;top:20px;width:14px;height:14px;border-radius:50%;
-  background:linear-gradient(145deg,#38f6e0,#2ee6be);border:2px solid #021016;
-  box-shadow:0 0 0 3px rgba(46,230,190,.20),0 0 14px rgba(46,230,190,.70);
-  animation:histPulse 2.6s ease-in-out infinite;
+.trial-device-chip .dot{
+  width:6px;height:6px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 8px var(--green);
 }
-#rHistory .item::after{
-  content:"";position:absolute;left:-13px;top:27px;width:10px;height:2px;
-  background:linear-gradient(90deg,rgba(46,230,190,.8),rgba(46,230,190,0));border-radius:2px;
+.trial-count-badge{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:3px 8px;border-radius:99px;
+  background:rgba(109,251,168,.16);
+  border:1px solid rgba(109,251,168,.40);
+  color:#a9fdd0;font-size:9px;font-weight:800;
+  letter-spacing:.04em;text-transform:uppercase;
+  box-shadow:0 0 12px rgba(109,251,168,.20);
+}
+.trial-count-badge.full{
+  background:rgba(255,93,122,.14);
+  border-color:rgba(255,93,122,.34);color:#ff9eb0;
+  box-shadow:0 0 12px rgba(255,93,122,.20);
 }
 
 /* ---------- Empty / notice ---------- */
 .empty{padding:30px 14px;text-align:center;color:var(--muted);font-size:12px;line-height:1.7}
 .notice{
   padding:11px 12px;border-radius:13px;
-  background:rgba(18,184,232,.10);
-  border:1px solid rgba(46,230,190,.24);
-  color:#a9e8dc;font-size:11px;line-height:1.5;margin-bottom:12px;
-  box-shadow:0 0 18px rgba(46,230,190,.08) inset;
+  background:rgba(94,168,255,.10);
+  border:1px solid rgba(120,190,255,.28);
+  color:#c0e0f8;font-size:11px;line-height:1.5;margin-bottom:12px;
+  box-shadow:0 0 18px rgba(94,168,255,.10) inset;
 }
 .toolbar{display:flex;gap:9px;align-items:center;margin-bottom:10px}
 .toolbar input{margin:0;flex:1}
 
 .skeleton{
-  background:linear-gradient(90deg,rgba(14,58,73,.30) 25%,rgba(46,230,190,.22) 50%,rgba(14,58,73,.30) 75%);
+  background:linear-gradient(90deg,rgba(24,64,127,.30) 25%,rgba(94,168,255,.28) 50%,rgba(24,64,127,.30) 75%);
   background-size:200% 100%;
   animation:shimmer 1.4s linear infinite;
   border-radius:10px;color:transparent!important;min-height:14px;
@@ -661,24 +650,24 @@ input:focus,select:focus,textarea:focus{
 @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 
 .toast{
-  position:fixed;z-index:80;bottom:24px;left:50%;transform:translateX(-50%);
-  background:rgba(4,26,34,.97);border:1px solid var(--green);
-  color:var(--green);padding:11px 16px;border-radius:12px;
+  position:fixed;z-index:90;bottom:24px;left:50%;transform:translateX(-50%);
+  background:rgba(8,30,58,.98);border:1px solid var(--sky);
+  color:var(--sky);padding:11px 16px;border-radius:12px;
   font-size:12px;max-width:90vw;backdrop-filter:blur(14px);
   display:none;
-  box-shadow:0 18px 46px rgba(0,0,0,.55),0 0 0 1px rgba(46,230,190,.24),0 0 28px rgba(46,230,190,.35);
+  box-shadow:0 18px 46px rgba(0,0,0,.55),0 0 0 1px rgba(94,168,255,.28),0 0 28px rgba(94,168,255,.42);
   animation:toastIn .3s cubic-bezier(.2,.8,.2,1);
 }
 @keyframes toastIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
 
 .login-wrap{max-width:430px;margin:clamp(35px,9vh,92px) auto 30px;padding:0 14px}
 .login-logo{text-align:center;margin:8px 0 26px}
-.login-logo .brand-mark{margin:auto;width:66px;height:66px;border-radius:20px;font-size:26px}
+.login-logo .brand-mark{margin:auto;width:68px;height:68px;border-radius:20px;font-size:24px}
 .login-logo h1{
-  font-size:21px;letter-spacing:2.2px;margin:18px 0 4px;font-weight:900;
-  background:linear-gradient(120deg,#e6fff8 30%,#2ee6be 70%,#38f6e0 100%);
+  font-size:22px;letter-spacing:2.2px;margin:18px 0 4px;font-weight:900;
+  background:linear-gradient(120deg,#f2f9ff 20%,#5ea8ff 60%,#3ee7ff 100%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 0 12px rgba(46,230,190,.35));
+  filter:drop-shadow(0 0 14px rgba(94,168,255,.45));
 }
 .login-logo p{font-size:11px;color:var(--muted);margin:0;letter-spacing:.08em}
 .login-wrap>.card{padding:24px}
@@ -688,40 +677,37 @@ input:focus,select:focus,textarea:focus{
 
 dialog{
   border:1px solid var(--line2);border-radius:18px;color:var(--text);padding:20px;
-  background:linear-gradient(150deg,rgba(10,42,54,.98),rgba(4,20,28,.98));
-  box-shadow:0 30px 80px rgba(0,0,0,.65),0 0 0 1px rgba(46,230,190,.14),0 0 40px rgba(46,230,190,.16);
+  background:linear-gradient(150deg,rgba(18,48,103,.98),rgba(8,26,58,.98));
+  box-shadow:0 30px 80px rgba(0,0,0,.65),0 0 0 1px rgba(120,190,255,.18),0 0 40px rgba(94,168,255,.22);
 }
-dialog::backdrop{background:rgba(0,8,12,.82);backdrop-filter:blur(6px)}
+dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
 #resellerEditor input,#resellerEditor select{width:100%;margin:6px 0 12px}
 #resellerEditor .item{margin:6px 0}
 
 @media(hover:hover){
   ::-webkit-scrollbar{width:10px;height:10px}
-  ::-webkit-scrollbar-track{background:rgba(2,14,20,.6)}
+  ::-webkit-scrollbar-track{background:rgba(6,20,46,.6)}
   ::-webkit-scrollbar-thumb{
-    background:linear-gradient(180deg,rgba(46,230,190,.40),rgba(18,184,232,.40));
-    border-radius:99px;border:2px solid rgba(2,14,20,.6);
+    background:linear-gradient(180deg,rgba(94,168,255,.45),rgba(62,231,255,.45));
+    border-radius:99px;border:2px solid rgba(6,20,46,.6);
   }
   ::-webkit-scrollbar-thumb:hover{
-    background:linear-gradient(180deg,rgba(46,230,190,.75),rgba(18,184,232,.75));
+    background:linear-gradient(180deg,rgba(94,168,255,.80),rgba(62,231,255,.80));
   }
 }
 
 @media(min-width:760px){
-  .wrap{padding:30px 28px 60px}
+  .wrap{padding:28px 26px 60px}
   .grid2{grid-template-columns:repeat(3,minmax(0,1fr))}
   .grid3{grid-template-columns:repeat(4,minmax(0,1fr))}
   .page-head h2{font-size:30px}
 }
 @media(max-width:480px){
-  .topbar{height:58px;padding:0 13px}
+  .topbar{height:58px;padding:0 12px;gap:8px}
   .brand .brand-mark{width:32px;height:32px;border-radius:11px;font-size:14px}
-  .brand-name{font-size:12px;letter-spacing:1.2px}
-  .bottom-nav{top:58px;padding:8px 10px;gap:5px}
-  .bottom-nav button{padding:8px 11px;font-size:10px;min-height:36px}
-  .bottom-nav button span{font-size:14px}
+  .brand-name{font-size:13px}
   .wrap{padding:18px 12px 40px}
-  .card{padding:16px;border-radius:17px}
+  .card{padding:16px;border-radius:16px}
   .page-head h2{font-size:22px}
   .page-head p{font-size:11px}
   .stat{padding:13px;border-radius:15px}
@@ -729,19 +715,17 @@ dialog::backdrop{background:rgba(0,8,12,.82);backdrop-filter:blur(6px)}
   .stat-value{font-size:21px}
   .trial-hero{padding:18px;border-radius:18px}
   .toast{max-width:calc(100vw - 28px);text-align:center}
-  #historyList{padding-left:22px}
-  #historyList::before{left:6px}
-  #historyList .item::before{left:-22px}
-  #historyList .item::after{left:-9px}
-  #rHistory{padding-left:22px}
-  #rHistory::before{left:6px}
-  #rHistory .item::before{left:-22px}
-  #rHistory .item::after{left:-9px}
+  #historyList,#rHistory{padding-left:22px}
+  #historyList::before,#rHistory::before{left:6px}
+  #historyList .item::before,#rHistory .item::before{left:-22px}
+  #historyList .item::after,#rHistory .item::after{left:-9px}
+  .cinfo-row{font-size:10px}
+  .cinfo-row .lbl{min-width:70px;font-size:8px}
 }
 @media(max-width:350px){
-  .top-user{max-width:65px}
-  .brand-name{font-size:11px}
-  .page-head>.status{font-size:8px;padding:5px 7px}
+  .top-user{max-width:70px}
+  .brand-name{font-size:12px}
+  .menu-panel{min-width:210px}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{
@@ -752,42 +736,64 @@ dialog::backdrop{background:rgba(0,8,12,.82);backdrop-filter:blur(6px)}
   }
   body::before{animation:none}
   .stat::after,.btn::before,.brand-mark::after,.trial-hero::before,.trial-hero::after{animation:none;display:none}
-  #historyList .item::before{animation:none}
-  #rHistory .item::before{animation:none}
+  #historyList .item::before,#rHistory .item::before{animation:none}
 }
 </style>
 </head>
 <body>
 <header class="topbar">
- <div class="brand"><div class="brand-mark">FS</div><div class="brand-name">FS <span>VPN</span> PANEL</div></div>
- <div class="top-spacer"></div><div class="top-user" id="who"></div>
+ <div class="brand">
+  <div class="brand-mark">FS</div>
+  <div class="brand-name">ꜰᴏᴜʀ ꜱᴇᴠᴇɴ</div>
+ </div>
+ <div class="top-spacer"></div>
+ <div class="top-user" id="who"></div>
+ <div class="menu-wrap">
+  <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="menuPanel" aria-label="Open menu">
+   <span class="hamburger"><span></span><span></span><span></span></span>
+   <span class="menu-label">Menu</span>
+  </button>
+ </div>
  <button class="icon-btn" id="topLogout" aria-label="Logout" title="Logout">↪</button>
 </header>
+
+<div class="menu-backdrop" id="menuBackdrop"></div>
+<nav class="menu-panel" id="menuPanel" aria-label="Main menu"></nav>
 
 <div class="toast" id="toast" role="status"></div>
 
 <main class="wrap">
  <section id="loginView" class="login-wrap">
-  <div class="login-logo"><div class="brand-mark">FS</div><h1>FS VPN PANEL</h1><p>Secure management portal</p></div>
+  <div class="login-logo">
+   <div class="brand-mark">FS</div>
+   <h1>ꜰᴏᴜʀ ꜱᴇᴠᴇɴ</h1>
+   <p>Secure management portal</p>
+  </div>
   <div class="card">
-   <div class="eyebrow">Welcome back</div><h2 style="font-size:20px;margin:0 0 15px">Sign in to continue</h2>
+   <div class="eyebrow">Welcome back</div>
+   <h2 style="font-size:20px;margin:0 0 15px">Sign in to continue</h2>
    <label class="field-label" for="role">Account type</label>
    <select id="role"><option value="admin">Administrator</option><option value="reseller">Reseller</option></select>
-   <label class="field-label" for="username">Username</label><input id="username" placeholder="Enter username" autocomplete="username">
-   <label class="field-label" for="password">Password</label><input id="password" type="password" placeholder="Enter password" autocomplete="current-password">
-   <button class="btn block" id="loginBtn">Sign in securely</button><p id="loginErr" class="small-text" style="color:#ff9ba7;margin:10px 0 0"></p>
+   <label class="field-label" for="username">Username</label>
+   <input id="username" placeholder="Enter username" autocomplete="username">
+   <label class="field-label" for="password">Password</label>
+   <input id="password" type="password" placeholder="Enter password" autocomplete="current-password">
+   <button class="btn block" id="loginBtn">Sign in securely</button>
+   <p id="loginErr" class="small-text" style="color:#ff9eb0;margin:10px 0 0"></p>
   </div>
-  <p class="muted small-text" style="text-align:center">FS VPN PANEL · Management dashboard</p>
+  <p class="muted small-text" style="text-align:center">ꜰᴏᴜʀ ꜱᴇᴠᴇɴ · Management dashboard</p>
  </section>
 
  <section id="appView" class="hidden">
-  <!-- MENU BAR (horizontal, no sidebar, no swipe) -->
-  <nav class="bottom-nav" id="bottomNav" aria-label="Menu"></nav>
-
-  <div class="page-head"><div><h2 id="pageTitle">Dashboard</h2><p id="pageSubtitle">Overview of your VPN panel</p></div><span class="status up"><i class="status-dot"></i>SESSION</span></div>
+  <div class="page-head">
+   <div>
+    <h2 id="pageTitle">Dashboard</h2>
+    <p id="pageSubtitle">Overview of your VPN panel</p>
+   </div>
+   <span class="status up"><i class="status-dot"></i>SESSION</span>
+  </div>
 
   <section class="section" id="page-dash">
-   <!-- TRIAL CONNECTION HERO -->
    <div class="trial-hero" id="trialHero">
     <div class="trial-hero-head">
      <div>
@@ -800,13 +806,25 @@ dialog::backdrop{background:rgba(0,8,12,.82);backdrop-filter:blur(6px)}
     <div class="trial-hero-sub" id="trialHeroSub">Loading trial connection stats…</div>
    </div>
 
-   <div class="grid2" id="dashStats" style="margin-top:13px"></div>
-   <div class="card" style="margin-top:13px" id="dashServer"><div class="empty">Loading server overview…</div></div>
-   <div class="card"><div class="row-between"><div class="card-title">Live network monitor</div><button class="btn small secondary" id="pingRefresh">Refresh</button></div><div id="dashHealth" class="empty">Checking configured servers…</div><div class="item-meta">Server reachability is not probed by the panel backend. Check connection status from the authorised VPN client.</div></div>
-   <div class="card"><div class="row-between"><div class="card-title">Quick actions</div></div><div class="grid2">
-    <button class="btn secondary" data-go="users">＋ Plug a device</button><button class="btn secondary" data-go="servers">▣ Manage servers</button>
-    <button class="btn secondary" data-go="resellers">＋ Create reseller</button><button class="btn secondary" data-go="announcements">♢ Send announcement</button>
-   </div></div>
+   <div class="grid2" id="dashStats" style="margin-bottom:13px"></div>
+   <div class="card" id="dashServer"><div class="empty">Loading server overview…</div></div>
+   <div class="card">
+    <div class="row-between">
+     <div class="card-title">Live network monitor</div>
+     <button class="btn small secondary" id="pingRefresh">Refresh</button>
+    </div>
+    <div id="dashHealth" class="empty">Checking configured servers…</div>
+    <div class="item-meta">Server reachability is not probed by the panel backend. Check connection status from the authorised VPN client.</div>
+   </div>
+   <div class="card">
+    <div class="row-between"><div class="card-title">Quick actions</div></div>
+    <div class="grid2">
+     <button class="btn secondary" data-go="users">＋ Plug a device</button>
+     <button class="btn secondary" data-go="servers">▣ Manage servers</button>
+     <button class="btn secondary" data-go="resellers">＋ Create reseller</button>
+     <button class="btn secondary" data-go="announcements">♢ Send announcement</button>
+    </div>
+   </div>
   </section>
 
   <section class="section" id="page-servers">
@@ -814,7 +832,13 @@ dialog::backdrop{background:rgba(0,8,12,.82);backdrop-filter:blur(6px)}
     <input id="s_name" placeholder="Server name"><select id="s_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select>
     <input id="s_sub" placeholder="Subscription URL"><select id="s_status"><option value="up">Server Up</option><option value="down">Server Down</option></select>
     <button class="btn block" id="createServerBtn">Save server</button>
-   </div><div class="card"><div class="row-between"><div class="card-title">Live server ping</div><button class="btn small secondary" id="serverPingRefresh">Refresh</button></div><div id="serverHealth" class="empty">Checking servers…</div><div class="item-meta">The panel does not probe configured server hosts. This list shows saved server status only, not live connectivity.</div></div><div class="card"><div class="card-title">Registered servers</div><div id="serverList" class="empty">Loading…</div></div>
+   </div>
+   <div class="card">
+    <div class="row-between"><div class="card-title">Live server ping</div><button class="btn small secondary" id="serverPingRefresh">Refresh</button></div>
+    <div id="serverHealth" class="empty">Checking servers…</div>
+    <div class="item-meta">The panel does not probe configured server hosts. This list shows saved server status only, not live connectivity.</div>
+   </div>
+   <div class="card"><div class="card-title">Registered servers</div><div id="serverList" class="empty">Loading…</div></div>
   </section>
 
   <section class="section" id="page-resellers">
@@ -822,20 +846,24 @@ dialog::backdrop{background:rgba(0,8,12,.82);backdrop-filter:blur(6px)}
     <input id="r_user" placeholder="Username"><input id="r_pass" type="password" placeholder="Password (minimum 8 characters)">
     <label class="field-label">Allowed networks</label>
     <select id="r_networks"><option value="all">All Networks</option><option value="Telkom">Telkom only</option><option value="MTN">MTN only</option><option value="Cell C">Cell C only</option><option value="Vodacom">Vodacom only</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
-    <label class="field-label">Plugs this reseller can sell</label><div id="resellerPlugChoices" class="empty">Loading available plugs…</div>
+    <label class="field-label">Plugs this reseller can sell</label>
+    <div id="resellerPlugChoices" class="empty">Loading available plugs…</div>
     <button class="btn block" id="createResellerBtn">Create reseller</button>
-   </div><div class="card"><div class="card-title">Reseller performance</div><div id="resellerTotals" class="grid2"></div></div>
+   </div>
+   <div class="card"><div class="card-title">Reseller performance</div><div id="resellerTotals" class="grid2"></div></div>
    <div class="card"><div class="card-title">Reseller accounts</div><div id="resellerList" class="empty">Loading…</div></div>
   </section>
 
   <section class="section" id="page-plugs">
    <div class="card"><div class="eyebrow">Plans</div><div class="card-title">Create plug</div>
-    <input id="p_name" placeholder="Plug name"><div class="grid2"><select id="p_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select><select id="p_host"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select></div>
+    <input id="p_name" placeholder="Plug name">
+    <div class="grid2"><select id="p_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select><select id="p_host"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select></div>
     <input id="p_limit" type="number" min="0" placeholder="Default data limit GB (optional)">
     <textarea id="p_config" rows="4" placeholder="Paste an authorised VPN subscription URL or server configuration link here"></textarea>
-    <p class="item-meta">This is the configuration the FS VPN app uses for customers assigned to this plug. Server Manager entries are inventory only; adding a server there does not add it to a customer plug. Paste an HTTPS subscription URL or authorised VLESS, VMess, Trojan, Shadowsocks, SOCKS/SOCKS5, or HTTP proxy links (one link per line). For carrier zero-rating, the carrier must permit the panel, any subscription host, and the VPN endpoint.</p>
+    <p class="item-meta">This is the configuration the app uses for customers assigned to this plug. Paste an HTTPS subscription URL or authorised VLESS, VMess, Trojan, Shadowsocks, SOCKS/SOCKS5, or HTTP proxy links (one link per line).</p>
     <button class="btn block" id="createPlugBtn">Create plug</button>
-   </div><div class="card"><div class="card-title">Available plugs</div><div id="plugList" class="empty">Loading…</div></div>
+   </div>
+   <div class="card"><div class="card-title">Available plugs</div><div id="plugList" class="empty">Loading…</div></div>
   </section>
 
   <section class="section" id="page-users">
@@ -844,48 +872,71 @@ dialog::backdrop{background:rgba(0,8,12,.82);backdrop-filter:blur(6px)}
     <div class="grid2"><input id="a_days" type="number" min="1" placeholder="Days (required)"><input id="a_limit" type="number" min="0" placeholder="Custom data GB (optional)"></div>
     <button class="btn block" id="adminPlugBtn">Activate device</button>
    </div>
-   <div class="card"><div class="toolbar"><input id="userSearch" placeholder="Search device, nickname or network…"><button class="btn secondary" id="refreshClients">↻</button></div><div id="clientsList" class="empty">Loading…</div></div>
+   <div class="card">
+    <div class="toolbar"><input id="userSearch" placeholder="Search device, nickname or network…"><button class="btn secondary" id="refreshClients">↻</button></div>
+    <div id="clientsList" class="empty">Loading…</div>
+   </div>
   </section>
 
   <section class="section" id="page-trials">
    <div class="card"><div class="eyebrow">Trial access</div><div class="card-title">Create trial codes</div>
-    <label class="field-label" for="t_plug">Subscription plug</label><select id="t_plug"></select>
+    <label class="field-label" for="t_plug">Subscription plug</label>
+    <select id="t_plug" required></select>
+    <p class="item-meta" style="margin-top:-4px">Choose which plug these trial codes will use. Each trial code can be redeemed by multiple device IDs.</p>
     <label class="field-label" for="t_network">Customer network</label><select id="t_network"><option>Cell C</option><option>Vodacom</option><option>MTN</option><option>Telkom</option></select>
     <div class="grid3"><input id="t_days" type="number" min="0" max="30" value="1" placeholder="Access days"><input id="t_hours" type="number" min="0" max="23" value="0" placeholder="Access hours"><input id="t_quantity" type="number" min="1" max="100" value="1" placeholder="Quantity"></div>
     <label class="field-label">Import deadline — code must be redeemed before this time</label>
     <div class="grid2"><input id="t_import_hours" type="number" min="0" max="168" value="24" placeholder="Import hours"><input id="t_import_minutes" type="number" min="0" max="59" value="0" placeholder="Extra minutes"></div>
     <label class="field-label">Data allowance (0 means use the plug's limit)</label>
     <div class="grid2"><input id="t_limit_mb" type="number" min="0" step="1" value="0" placeholder="Limit MB"><input id="t_limit_gb" type="number" min="0" step="0.1" value="0" placeholder="Limit GB"></div>
-    <button class="btn block" id="createTrialBtn">Generate trial codes</button><div id="trialCreated" class="item-meta"></div>
-   </div><div class="card"><div class="row-between"><div class="card-title">Trial code records</div><button class="btn small secondary" id="refreshTrials">Refresh</button></div><div id="trialList" class="empty">Loading…</div></div>
+    <label class="field-label">Max devices per code (multi-device redemption)</label>
+    <input id="t_max_devices" type="number" min="1" max="1000" value="1" placeholder="Max devices per trial code">
+    <p class="item-meta" style="margin-top:-4px">Set 1 for single-device trial, or higher so multiple users can redeem the same code. Each device gets its own activation slot.</p>
+    <button class="btn block" id="createTrialBtn">Generate trial codes</button>
+    <div id="trialCreated" class="item-meta"></div>
+   </div>
+   <div class="card">
+    <div class="row-between"><div class="card-title">Trial code records</div><button class="btn small secondary" id="refreshTrials">Refresh</button></div>
+    <div id="trialList" class="empty">Loading…</div>
+   </div>
   </section>
 
   <section class="section" id="page-history"><div class="card"><div class="card-title">Admin activity history</div><div id="historyList" class="empty">Loading…</div></div></section>
+
   <section class="section" id="page-announcements">
    <div class="card"><div class="eyebrow">Broadcast</div><div class="card-title">Send announcement</div>
-    <input id="a_title" placeholder="Announcement title"><input id="a_body" placeholder="Message body"><div class="notice">Each announcement is automatically deleted after 5 hours. You can edit or delete it before it expires.</div><button class="btn block" id="sendAnnouncementBtn">Send announcement</button>
+    <input id="a_title" placeholder="Announcement title"><input id="a_body" placeholder="Message body">
+    <div class="notice">Each announcement is automatically deleted after 5 hours. You can edit or delete it before it expires.</div>
+    <button class="btn block" id="sendAnnouncementBtn">Send announcement</button>
    </div>
-   <div class="card"><div class="row-between"><div class="card-title">Active announcements</div><button class="btn small secondary" id="refreshAnnouncementsBtn">Refresh</button></div><div id="announcementList" class="empty">Loading announcements…</div></div>
+   <div class="card">
+    <div class="row-between"><div class="card-title">Active announcements</div><button class="btn small secondary" id="refreshAnnouncementsBtn">Refresh</button></div>
+    <div id="announcementList" class="empty">Loading announcements…</div>
+   </div>
   </section>
+
   <section class="section" id="page-password">
    <div class="card"><div class="eyebrow">Community</div><div class="card-title">WhatsApp social links</div>
     <label for="socialGroupLink">WhatsApp Group invite link</label><input id="socialGroupLink" type="url" inputmode="url" placeholder="https://chat.whatsapp.com/…">
     <label for="socialChannelLink">WhatsApp Channel link</label><input id="socialChannelLink" type="url" inputmode="url" placeholder="https://whatsapp.com/channel/…">
     <button class="btn block" id="saveSocialLinksBtn">Save social links</button>
-    <p class="muted small-text">These links appear under Join Social in the app. Leave the group link empty to hide the group button. Changes apply without an APK update.</p>
+    <p class="muted small-text">These links appear under Join Social in the app. Leave the group link empty to hide the group button.</p>
    </div>
-   <div class="card"><div class="eyebrow">Account security</div><div class="card-title">Change admin password</div><input id="ap_new" type="password" autocomplete="new-password" placeholder="New password (minimum 8 characters)"><button class="btn block" id="changePasswordBtn">Save new password</button><p class="muted small-text">Only the administrator can change the administrator password or reset a reseller password.</p></div>
+   <div class="card"><div class="eyebrow">Account security</div><div class="card-title">Change admin password</div>
+    <input id="ap_new" type="password" autocomplete="new-password" placeholder="New password (minimum 8 characters)">
+    <button class="btn block" id="changePasswordBtn">Save new password</button>
+    <p class="muted small-text">Only the administrator can change the administrator password or reset a reseller password.</p>
+   </div>
   </section>
 
-  <section class="section" id="page-home">
-   <div id="rHome" class="empty">Loading reseller overview…</div>
-  </section>
+  <section class="section" id="page-home"><div id="rHome" class="empty">Loading reseller overview…</div></section>
   <section class="section" id="page-myusers">
    <div class="card"><div class="eyebrow">Customer access</div><div class="card-title">Activate a device</div>
     <input id="u_device" placeholder="Customer device ID"><input id="u_nick" placeholder="Nickname (optional)"><select id="u_plug"></select>
     <div class="grid2"><input id="u_days" type="number" min="1" placeholder="Days (required)"><input id="u_limit" type="number" min="0" placeholder="Custom data GB (optional)"></div>
     <button class="btn block" id="activateDeviceBtn">Activate device</button>
-   </div><div class="card"><div class="card-title">My customers</div><div id="rUsersList" class="empty">Loading…</div></div>
+   </div>
+   <div class="card"><div class="card-title">My customers</div><div id="rUsersList" class="empty">Loading…</div></div>
   </section>
   <section class="section" id="page-myhistory"><div class="card"><div class="card-title">My activation history</div><div id="rHistory" class="empty">Loading…</div></div></section>
  </section>
@@ -929,7 +980,23 @@ function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 function num(v){const n=Number(v);return Number.isFinite(n)?n:0;}
 function fmt(v){return num(v).toFixed(2);}
 function dateLabel(v){if(!v)return"Never";const raw=String(v),date=new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(raw)?`${raw.replace(" ","T")}Z`:raw);return Number.isNaN(date.getTime())?esc(raw):esc(date.toLocaleString());}
-function toast(message,error=false){const t=$("toast");t.textContent=message;t.style.color=error?"#ff9eaa":"#2ee6be";t.style.borderColor=error?"#ff5570":"#2ee6be";t.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display="none",2800);}
+function relTime(v){
+ if(!v)return"Never";
+ const raw=String(v);
+ const d=new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(raw)?`${raw.replace(" ","T")}Z`:raw);
+ if(Number.isNaN(d.getTime()))return esc(raw);
+ const diff=Date.now()-d.getTime();
+ if(diff<0)return d.toLocaleString();
+ const s=Math.floor(diff/1000);
+ if(s<60)return s+"s ago";
+ const m=Math.floor(s/60);
+ if(m<60)return m+"m ago";
+ const h=Math.floor(m/60);
+ if(h<24)return h+"h ago";
+ const dy=Math.floor(h/24);
+ return dy+"d ago";
+}
+function toast(message,error=false){const t=$("toast");t.textContent=message;t.style.color=error?"#ff9eb0":"#5ed0ff";t.style.borderColor=error?"#ff5d7a":"#5ed0ff";t.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display="none",2800);}
 function netClass(n){const s=String(n||"").toLowerCase();if(s.includes("mtn"))return"net-mtn";if(s.includes("cell"))return"net-cellc";if(s.includes("voda"))return"net-voda";return"net-telkom";}
 function netTag(n){return `<span class="net ${netClass(n)}">${esc(n||"Telkom")}</span>`;}
 function statusTag(s){const v=String(s||"unknown").toLowerCase();return `<span class="status ${/up|active/.test(v)?"up":"down"}">${esc(v)}</span>`;}
@@ -952,18 +1019,27 @@ function body(data){return{method:"POST",body:JSON.stringify(data)};}
 function put(data){return{method:"PUT",body:JSON.stringify(data)};}
 function empty(el,msg="No records found."){el.innerHTML=`<div class="empty">${esc(msg)}</div>`;}
 function navItems(){return role==="admin"?ADMIN:RESELLER;}
+
+/* ---------- MENU ---------- */
 function renderNav(){
  const items=navItems();
- $("bottomNav").innerHTML=items.map(([id,label,ico])=>`<button data-page="${id}" class="${currentPage===id?"active":""}"><span>${ico}</span>${label}</button>`).join("");
+ $("menuPanel").innerHTML=items.map(([id,label,ico])=>
+  `<button class="menu-item ${currentPage===id?"active":""}" data-page="${id}"><span class="ico">${ico}</span>${label}</button>`
+ ).join("");
 }
+function openMenu(){ $("menuPanel").classList.add("open"); $("menuBackdrop").classList.add("open"); $("menuBtn").setAttribute("aria-expanded","true"); }
+function closeMenu(){ $("menuPanel").classList.remove("open"); $("menuBackdrop").classList.remove("open"); $("menuBtn").setAttribute("aria-expanded","false"); }
+function toggleMenu(){ $("menuPanel").classList.contains("open")?closeMenu():openMenu(); }
+
 function navigate(page){
- const allowed=navItems().map(x=>x[0]);if(page==="password"&&role==="admin"){}else if(!allowed.includes(page))page=allowed[0];
+ const allowed=navItems().map(x=>x[0]);
+ if(page==="password"&&role==="admin"){}else if(!allowed.includes(page))page=allowed[0];
  currentPage=page;
  document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
  const target=$("page-"+page);if(target)target.classList.add("active");
- const info=TITLES[page]||["FS VPN PANEL","Management dashboard"];
+ const info=TITLES[page]||["ꜰᴏᴜʀ ꜱᴇᴠᴇɴ","Management dashboard"];
  $("pageTitle").textContent=info[0];$("pageSubtitle").textContent=info[1];
- renderNav();loadPage(page);
+ renderNav();closeMenu();loadPage(page);
  window.scrollTo({top:0,behavior:"smooth"});
 }
 async function doLogin(){
@@ -983,6 +1059,7 @@ async function doLogin(){
 function logout(message=""){
  localStorage.removeItem("fs_token");localStorage.removeItem("fs_role");token="";role="";
  $("appView").classList.add("hidden");$("loginView").classList.remove("hidden");$("who").textContent="";
+ closeMenu();
  if(message)toast(message,true);
 }
 function showApp(){
@@ -1015,7 +1092,6 @@ async function loadServerHealth(targetId){
  }catch(e){empty(el,e.message||"Unable to check server health.");}
 }
 async function loadDashboard(){
- // trial hero
  $("trialHeroCount").innerHTML='<div class="skeleton" style="width:120px;height:52px;border-radius:12px"></div>';
  $("trialHeroSub").textContent="Loading trial connection stats…";
  $("trialHeroBadge").textContent="● LOADING";
@@ -1023,7 +1099,6 @@ async function loadDashboard(){
  $("dashServer").textContent="Loading server overview…";
  try{
   const d=await api("/api/admin/dashboard");
-  // trial connections: try multiple field names, fall back to 0
   const trialConn =
     d.trial_online ?? d.trial_connected ?? d.trial_connections ??
     d.online_trials ?? d.trial_clients ?? d.trials_online ?? 0;
@@ -1108,31 +1183,137 @@ async function adminPlugDevice(){
  await api("/api/admin/clients/activate",body({device_id,nickname:$("a_nick").value.trim(),plug_id:num($("a_plug").value),days:num(days),data_limit_gb:$("a_limit").value.trim()===""?undefined:num($("a_limit").value)}));
  $("a_device").value="";$("a_nick").value="";$("a_days").value="";$("a_limit").value="";toast("Device activated.");loadClients();
 }
+
+/* ---------- ORDERED CUSTOMER INFO ---------- */
+function customerInfoBlock(c){
+ const online = c.online ? true : (Number(c.tunnel_connected)===1 ? "stale" : false);
+ const onlineClass = online===true ? "online" : (online==="stale" ? "days" : "offline");
+ const onlineLabel = online===true ? "Online" : (online==="stale" ? "Stale" : "Offline");
+ const dataUsed = fmt(c.data_used_gb);
+ const dataLimit = num(c.data_limit_gb);
+ const dataLabel = dataLimit===0 ? `${dataUsed} GB · Unlimited` : `${dataUsed} / ${dataLimit} GB`;
+ const daysLeft = num(c.days_left);
+ const daysLeftLabel = `${daysLeft} day${daysLeft===1?"":"s"} left`;
+ const daysPlugged = c.activated_at || c.created_at || c.first_activated_at || null;
+ const daysPluggedLabel = daysPlugged ? dateLabel(daysPlugged) : "Unknown";
+ const latestSeen = c.last_seen || null;
+ const latestSeenLabel = latestSeen ? `${relTime(latestSeen)}` : "Never";
+
+ return `
+  <div class="cinfo">
+   <div class="cinfo-row">
+    <span class="k">◷</span>
+    <span class="lbl">Latest seen</span>
+    <span class="val muted">${esc(latestSeenLabel)}</span>
+   </div>
+   <div class="cinfo-row">
+    <span class="k">◉</span>
+    <span class="lbl">Status</span>
+    <span class="val ${onlineClass}">${esc(onlineLabel)}</span>
+   </div>
+   <div class="cinfo-row">
+    <span class="k">▤</span>
+    <span class="lbl">Data usage</span>
+    <span class="val data">${esc(dataLabel)}</span>
+   </div>
+   <div class="cinfo-row">
+    <span class="k">◐</span>
+    <span class="lbl">Days left</span>
+    <span class="val days">${esc(daysLeftLabel)}</span>
+   </div>
+   <div class="cinfo-row">
+    <span class="k">＋</span>
+    <span class="lbl">Days plugged</span>
+    <span class="val plug">${esc(daysPluggedLabel)}</span>
+   </div>
+  </div>`;
+}
+
 async function loadClients(){
  const list=arrayData(await api("/api/admin/clients"),"clients");const q=$("userSearch").value.trim().toLowerCase();
  const filtered=list.filter(c=>[c.device_id,c.nickname,c.network].some(v=>String(v||"").toLowerCase().includes(q)));
  const el=$("clientsList");if(!filtered.length)return empty(el,"No matching customers.");
- el.innerHTML=filtered.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="client-edit" data-id="${num(c.id)}" data-nickname="${esc(c.nickname||"")}" data-limit="${num(c.data_limit_gb)}">Edit details</button><button class="btn small secondary" data-action="client-days" data-id="${num(c.id)}" data-days="${num(c.days_left)}">Edit days</button><button class="btn small secondary" data-action="client-plugs" data-id="${num(c.id)}">Manage plugs</button><button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left · Expires: ${dateLabel(c.expires_at)}<br>Tunnel: ${c.online?"CONNECTED":(Number(c.tunnel_connected)===1?"STALE":"DISCONNECTED")} · Last seen: ${dateLabel(c.last_seen)} · Meter: ${Number(c.traffic_available)===1?"available":"unavailable"}<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${num(c.data_limit_gb)===0?"Unlimited": "Limited"} · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div></div>`).join("");
+ el.innerHTML=filtered.map(c=>`
+  <div class="item">
+   <div class="row-between">
+    <div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div>
+    <div class="actions">
+     <button class="btn small secondary" data-action="client-edit" data-id="${num(c.id)}" data-nickname="${esc(c.nickname||"")}" data-limit="${num(c.data_limit_gb)}">Edit details</button>
+     <button class="btn small secondary" data-action="client-days" data-id="${num(c.id)}" data-days="${num(c.days_left)}">Edit days</button>
+     <button class="btn small secondary" data-action="client-plugs" data-id="${num(c.id)}">Manage plugs</button>
+     <button class="btn small secondary" data-action="client-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button>
+     <button class="btn small danger" data-action="client-delete" data-id="${num(c.id)}">Remove</button>
+    </div>
+   </div>
+   <span class="pill">ID ${esc(c.device_id)}</span>
+   ${customerInfoBlock(c)}
+   <div class="item-meta">${esc(c.plan_name||"")} · ${esc(c.status)} · Account: ${esc(c.reseller_username||"admin")}</div>
+  </div>
+ `).join("");
 }
 async function loadTrialPlugSelect(){
  const plugs=arrayData(await api("/api/admin/plugs"),"plugs").filter(p=>Number(p.active)!==0);
- $("t_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"all")})</option>`).join("");
+ const sel=$("t_plug");
+ if(!plugs.length){sel.innerHTML='<option value="">No active plugs — create one first</option>';return;}
+ sel.innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"all")})</option>`).join("");
 }
+
+/* ---------- TRIAL CODES ---------- */
 async function loadTrials(){
  const list=arrayData(await api("/api/admin/trial-codes"),"trial_codes");
  const el=$("trialList");if(!list.length)return empty(el,"No trial codes created yet.");
- el.innerHTML=list.map(t=>{const deadline=t.import_deadline_at||t.expires_at;const expired=t.status==="unused"&&new Date(deadline).getTime()<=Date.now();const status=expired?"expired":t.status;return `<div class="item"><div class="row-between"><b class="item-name">${esc(t.code)}</b><span class="status ${status==="unused"?"active":"blocked"}">${esc(status)}</span></div><div class="item-meta">${esc(t.plug_name||"Plug")} · ${esc(t.network)} · Access: ${Math.floor(num(t.access_duration_seconds||t.duration_seconds)/3600)} hours<br>Redeem before: ${esc(new Date(deadline).toLocaleString())}<br>Data cap: ${num(t.data_limit_mb)} MB + ${num(t.data_limit_gb)} GB<br>${t.redeemed_device_id?"Device: "+esc(t.redeemed_device_id)+" · Redeemed: "+esc(t.redeemed_at||""):"Not redeemed"}</div><div class="actions"><button class="btn small secondary" data-action="trial-copy" data-code="${esc(t.code)}">Copy</button>${status==="unused"?`<button class="btn small danger" data-action="trial-revoke" data-id="${num(t.id)}">Revoke</button>`:""}<button class="btn small danger" data-action="trial-delete" data-id="${num(t.id)}">Delete record</button></div></div>`}).join("");
+ el.innerHTML=list.map(t=>{
+  const deadline=t.import_deadline_at||t.expires_at;
+  const expired=t.status==="unused"&&new Date(deadline).getTime()<=Date.now();
+  const status=expired?"expired":t.status;
+  const maxDevices=num(t.max_devices)||1;
+  // Collect any redeemed devices (different API shapes possible)
+  const devices=[];
+  if(Array.isArray(t.redeemed_devices))devices.push(...t.redeemed_devices.map(d=>String(d.device_id||d)));
+  if(t.redeemed_device_id)devices.push(String(t.redeemed_device_id));
+  const usedCount = num(t.redeemed_count) || devices.length;
+  const full = usedCount>=maxDevices && maxDevices>0;
+  const countBadge = `<span class="trial-count-badge ${full?"full":""}">${usedCount} / ${maxDevices} device${maxDevices===1?"":"s"}</span>`;
+  const deviceChips = devices.length
+   ? `<div class="trial-devices">${devices.map(d=>`<span class="trial-device-chip"><span class="dot"></span>${esc(String(d).slice(0,14))}${String(d).length>14?"…":""}</span>`).join("")}</div>`
+   : `<div class="item-meta" style="margin-top:6px">Not redeemed yet</div>`;
+  return `
+   <div class="item">
+    <div class="row-between">
+     <b class="item-name">${esc(t.code)}</b>
+     <span class="status ${status==="unused"?"active":"blocked"}">${esc(status)}</span>
+    </div>
+    <div class="item-meta" style="margin-top:8px">
+     ${esc(t.plug_name||"Plug")} · ${esc(t.network)} · Access: ${Math.floor(num(t.access_duration_seconds||t.duration_seconds)/3600)} hours<br>
+     Redeem before: ${esc(new Date(deadline).toLocaleString())}<br>
+     Data cap: ${num(t.data_limit_mb)} MB + ${num(t.data_limit_gb)} GB<br>
+     ${countBadge}
+    </div>
+    ${deviceChips}
+    <div class="actions" style="margin-top:8px">
+     <button class="btn small secondary" data-action="trial-copy" data-code="${esc(t.code)}">Copy</button>
+     ${status==="unused"?`<button class="btn small danger" data-action="trial-revoke" data-id="${num(t.id)}">Revoke</button>`:""}
+     <button class="btn small danger" data-action="trial-delete" data-id="${num(t.id)}">Delete record</button>
+    </div>
+   </div>`;
+ }).join("");
 }
 async function createTrialCodes(){
  const days=num($("t_days").value),hours=num($("t_hours").value),quantity=num($("t_quantity").value);
  const import_hours=num($("t_import_hours").value),import_minutes=num($("t_import_minutes").value);
  const data_limit_mb=num($("t_limit_mb").value),data_limit_gb=num($("t_limit_gb").value);
  const plug_id=num($("t_plug").value),network=$("t_network").value;
- if(!plug_id||days*24+hours<1||days>30||hours>23||quantity<1||quantity>100||import_hours*60+import_minutes<1||import_hours>168||import_minutes>59||data_limit_mb<0||data_limit_gb<0){toast("Enter valid access duration, import deadline, data caps and quantity.",true);return;}
- const result=await api("/api/admin/trial-codes",body({plug_id,network,days,hours,quantity,import_hours,import_minutes,data_limit_mb,data_limit_gb}));
- $("trialCreated").textContent="Created codes: "+result.codes.join(", ")+" · Import before "+new Date(result.import_deadline_at||result.expires_at).toLocaleString()+" · Access duration starts after redemption.";
- toast("Trial codes created.");await loadTrials();
+ const max_devices=Math.max(1,Math.min(1000,num($("t_max_devices").value)||1));
+ if(!plug_id){toast("Choose a plug before generating trial codes.",true);return;}
+ if(days*24+hours<1||days>30||hours>23||quantity<1||quantity>100||import_hours*60+import_minutes<1||import_hours>168||import_minutes>59||data_limit_mb<0||data_limit_gb<0){toast("Enter valid access duration, import deadline, data caps and quantity.",true);return;}
+ const payload={plug_id,network,days,hours,quantity,import_hours,import_minutes,data_limit_mb,data_limit_gb,max_devices};
+ const result=await api("/api/admin/trial-codes",body(payload));
+ const shownCodes = Array.isArray(result.codes)?result.codes.join(", "):"(no codes)";
+ $("trialCreated").textContent = `Created ${shownCodes} · Import before ${new Date(result.import_deadline_at||result.expires_at).toLocaleString()} · Max ${max_devices} device${max_devices===1?"":"s"} per code · Access starts after redemption.`;
+ toast("Trial codes created.");
+ await loadTrials();
 }
+
 async function loadHistory(){
  const list=arrayData(await api("/api/admin/history"),"history");const el=$("historyList");if(!list.length)return empty(el);
  el.innerHTML=list.map(h=>`<div class="item"><div class="item-name">${esc(h.plug_name)} ${netTag(h.network)}</div><div class="item-meta">${esc(h.reseller_username||"")} · Device ${esc(String(h.device_id||"").slice(0,10))}…</div></div>`).join("");
@@ -1217,7 +1398,20 @@ async function loadResellerUsers(){
  const clients=arrayData(clientsRaw,"clients"),plugs=arrayData(plugsRaw,"plugs");
  $("u_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"Telkom")})</option>`).join("");
  const el=$("rUsersList");if(!clients.length)return empty(el);
- el.innerHTML=clients.map(c=>`<div class="item"><div class="row-between"><div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div><div class="actions"><button class="btn small secondary" data-action="rclient-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button><button class="btn small danger" data-action="rclient-delete" data-id="${num(c.id)}">Remove</button></div></div><span class="pill">ID ${esc(c.device_id)}</span><div class="item-meta">${esc(c.plan_name||"")} · ${num(c.days_left)} days left<br>Data: ${fmt(c.data_used_gb)} / ${num(c.data_limit_gb)} GB · ${esc(c.status)}</div></div>`).join("");
+ el.innerHTML=clients.map(c=>`
+  <div class="item">
+   <div class="row-between">
+    <div class="item-name">${esc(c.nickname||"Client")} ${netTag(c.network)}</div>
+    <div class="actions">
+     <button class="btn small secondary" data-action="rclient-toggle" data-id="${num(c.id)}" data-status="${c.status==="active"?"blocked":"active"}">${c.status==="active"?"Disable":"Enable"}</button>
+     <button class="btn small danger" data-action="rclient-delete" data-id="${num(c.id)}">Remove</button>
+    </div>
+   </div>
+   <span class="pill">ID ${esc(c.device_id)}</span>
+   ${customerInfoBlock(c)}
+   <div class="item-meta">${esc(c.plan_name||"")} · ${esc(c.status)}</div>
+  </div>
+ `).join("");
 }
 async function activateDevice(){
  const device_id=$("u_device").value.trim(),days=$("u_days").value.trim();if(!device_id||!days||num(days)<1){toast("Enter a device ID and valid number of days.",true);return;}
@@ -1317,8 +1511,12 @@ async function action(actionName,id,extra={}){
 }
 function run(fn){Promise.resolve(fn()).catch(e=>toast(e.message||"Something went wrong.",true));}
 
-$("resellerEditorForm").addEventListener("submit",e=>run(()=>saveResellerEditor(e)));
-$("closeResellerEditor").addEventListener("click",()=>$("resellerEditor").close());
+/* ---------- MENU EVENTS ---------- */
+$("menuBtn").addEventListener("click",toggleMenu);
+$("menuBackdrop").addEventListener("click",closeMenu);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMenu();});
+
+/* ---------- DELEGATED CLICK ---------- */
 document.addEventListener("click",e=>{
  const go=e.target.closest("[data-go]");
  if(go){navigate(go.dataset.go);return;}
@@ -1327,6 +1525,9 @@ document.addEventListener("click",e=>{
  const act=e.target.closest("[data-action]");
  if(act){e.preventDefault();run(()=>action(act.dataset.action,Number(act.dataset.id),{...act.dataset}));return;}
 });
+
+$("resellerEditorForm").addEventListener("submit",e=>run(()=>saveResellerEditor(e)));
+$("closeResellerEditor").addEventListener("click",()=>$("resellerEditor").close());
 $("topLogout").addEventListener("click",()=>logout());
 $("loginBtn").addEventListener("click",()=>run(doLogin));
 $("password").addEventListener("keydown",e=>{if(e.key==="Enter")run(doLogin);});
