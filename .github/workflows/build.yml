@@ -366,7 +366,7 @@ jobs:
           def signer_digest(path):
               output = Path(path).read_text(encoding="utf-8", errors="replace")
               values = re.findall(
-                  r"SHA-256(?:\\s+digest)?\\s*:\\s*([0-9a-fA-F:]{64,})",
+                  r"SHA-256(?:\s+digest)?\s*:\s*([0-9a-fA-F:]{64,})",
                   output,
                   flags=re.IGNORECASE
               )
