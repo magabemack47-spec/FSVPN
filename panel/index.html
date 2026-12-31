@@ -3,279 +3,220 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#050b18">
+<meta name="theme-color" content="#04091a">
 <meta name="description" content="FS VPN secure administration and reseller management portal.">
 <title>FS VPN PANEL</title>
 <style>
 :root{
- --bg:#061225;--surface:#0b1b34;--surface2:#102544;--surface3:#16345d;
- --line:#1d3d66;--text:#e8f2ff;--muted:#91a7c4;--blue:#2875f0;
- --cyan:#28d8ee;--green:#20d98a;--red:#f05262;--yellow:#f6c453;
- --shadow:0 16px 40px rgba(0,0,0,.24);--radius:17px
+ --bg:#04091a;--surface:#0a1427;--surface2:#0e1d35;--surface3:#142b4d;
+ --line:rgba(107,157,220,.18);--text:#eef5ff;--muted:#8ea5c2;
+ --blue:#3478ff;--cyan:#39d9f2;--green:#31dfa0;--red:#ff6479;--yellow:#ffd16a;
+ --shadow:0 24px 70px rgba(0,0,0,.45);--radius:20px;
+ --glow-cyan:0 0 24px rgba(57,217,242,.35);--glow-blue:0 0 28px rgba(52,120,255,.30)
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:radial-gradient(ellipse at top right,#10284a 0,transparent 42%),var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Arial,sans-serif;min-height:100vh;padding-bottom:86px}
-button,input,select{font:inherit}
-button{cursor:pointer}
-.topbar{height:64px;position:sticky;top:0;z-index:30;background:rgba(7,22,43,.94);backdrop-filter:blur(16px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 15px}
-.brand{display:flex;align-items:center;gap:10px;min-width:0}
-.brand-mark{height:36px;width:36px;border-radius:12px;background:linear-gradient(145deg,var(--blue),var(--cyan));display:grid;place-items:center;color:#031326;font-weight:1000;font-size:17px;box-shadow:0 5px 20px #1675d755}
-.brand-name{font-weight:900;letter-spacing:1.2px;font-size:15px;white-space:nowrap}
+html{scroll-behavior:smooth;scroll-padding-top:82px}
+body{margin:0;color:var(--text);font-family:Inter,system-ui,-apple-system,Arial,sans-serif;
+ min-height:100vh;padding-bottom:86px;letter-spacing:.01em;position:relative;overflow-x:hidden;
+ background:
+  radial-gradient(ellipse 60% 40% at 78% -8%,rgba(46,120,240,.26),transparent 60%),
+  radial-gradient(ellipse 50% 36% at 0% 44%,rgba(29,202,226,.09),transparent 60%),
+  radial-gradient(46% 34% at 100% 96%,rgba(49,223,160,.06),transparent 60%),var(--bg)}
+body::before{content:"";position:fixed;inset:-40%;z-index:-1;pointer-events:none;
+ background:
+  radial-gradient(circle at 20% 30%,rgba(52,120,255,.14),transparent 32%),
+  radial-gradient(circle at 80% 70%,rgba(57,217,242,.12),transparent 30%),
+  radial-gradient(circle at 50% 50%,rgba(49,223,160,.06),transparent 36%);
+ filter:blur(40px);animation:meshDrift 26s ease-in-out infinite alternate}
+@keyframes meshDrift{0%{transform:translate3d(0,0,0) scale(1)}100%{transform:translate3d(-3%,2%,0) scale(1.06)}}
+button,input,select,textarea{font:inherit;font-family:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;
+ transition:transform .16s cubic-bezier(.2,.8,.2,1),filter .16s ease,border-color .16s ease,background .16s ease,box-shadow .2s ease}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;box-shadow:0 0 0 2px var(--cyan),0 0 0 5px rgba(57,217,242,.18)}
+.topbar{height:66px;position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:13px;padding:0 18px;
+ background:rgba(4,10,24,.82);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);
+ border-bottom:1px solid rgba(88,157,239,.2);box-shadow:0 10px 34px rgba(0,0,0,.35)}
+.topbar>.brand-mark{display:none}
+.brand{display:flex;align-items:center;gap:11px;min-width:0}
+.brand-mark{height:36px;width:36px;border-radius:14px;background:linear-gradient(145deg,#4a8dff 0%,#20d7e9 100%);
+ display:grid;place-items:center;color:#031326;font-weight:1000;font-size:17px;position:relative;overflow:hidden;
+ box-shadow:0 0 0 5px rgba(50,131,255,.10),0 9px 28px rgba(31,128,255,.32),inset 0 1px 0 rgba(255,255,255,.35)}
+.brand-mark::after,.login-logo .brand-mark::after{content:"";position:absolute;inset:0;
+ background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);
+ transform:translateX(-120%);animation:brandSheen 4.5s ease-in-out infinite}
+@keyframes brandSheen{0%,70%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
+.brand-name{font-weight:900;letter-spacing:1.7px;font-size:14px;white-space:nowrap}
 .brand-name span{color:var(--cyan)}
-.icon-btn{height:40px;width:40px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--text);display:grid;place-items:center;font-size:20px;flex-shrink:0}
+.icon-btn{height:40px;width:40px;border:1px solid var(--line);border-radius:12px;background:rgba(18,39,69,.72);
+ color:var(--text);display:grid;place-items:center;font-size:20px;flex-shrink:0;transition:.22s cubic-bezier(.2,.8,.2,1)}
+.icon-btn:hover{border-color:var(--cyan);color:var(--cyan);background:rgba(17,45,80,.9);box-shadow:var(--glow-cyan);transform:rotate(-8deg)}
 .top-spacer{flex:1}
-.top-user{font-size:12px;color:var(--muted);max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-user{font-size:12px;color:var(--muted);max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;letter-spacing:.04em}
 .status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px;box-shadow:0 0 10px #20d98a}
 .wrap{width:min(1120px,100%);margin:auto;padding:17px 14px 30px}
 .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:5px 0 16px}
-.page-head h2{font-size:22px;margin:0 0 5px;letter-spacing:.2px}
-.page-head p{margin:0;color:var(--muted);font-size:12px}
-.card{background:linear-gradient(145deg,rgba(13,32,59,.98),rgba(9,26,49,.98));border:1px solid var(--line);border-radius:var(--radius);padding:15px;margin-bottom:13px;box-shadow:var(--shadow)}
-.card-title{font-size:14px;font-weight:800;margin:0 0 13px}
-.eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:1.3px;color:var(--cyan);font-weight:800;margin-bottom:10px}
-.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.stat{background:linear-gradient(145deg,var(--surface2),#0d203b);border:1px solid #1b3b64;border-radius:15px;padding:13px;min-width:0}
-.stat-label{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}
-.stat-value{font-size:clamp(20px,5vw,27px);font-weight:900;margin-top:7px;overflow-wrap:anywhere}
-.stat-sub{font-size:11px;color:var(--muted);margin-top:3px}
-.field-label{display:block;color:var(--muted);font-size:11px;font-weight:700;margin:9px 0 6px}
-input,select{width:100%;padding:12px 13px;border-radius:12px;border:1px solid var(--line);background:#091a31;color:var(--text);font-size:13px;outline:none;margin:0 0 9px;min-width:0}
-input::placeholder{color:#7188a8}
-input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #22d3ee18}
-.btn{border:0;border-radius:12px;padding:11px 14px;font-size:12px;font-weight:850;background:linear-gradient(100deg,#2875f0,#24cce8);color:#041326;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px}
+.page-head h2{font-size:22px;margin:0 0 5px;letter-spacing:.2px;font-weight:850;
+ background:linear-gradient(120deg,#eef5ff 30%,#9fd6ff 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.page-head p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.card{position:relative;background:linear-gradient(150deg,rgba(15,32,58,.92),rgba(8,20,39,.96));
+ border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:14px;overflow:hidden;
+ box-shadow:0 14px 40px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.04);
+ transition:border-color .3s ease,transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s ease}
+.card::before{content:"";position:absolute;inset:0 0 auto;height:1px;
+ background:linear-gradient(90deg,transparent,rgba(87,190,255,.4),transparent);pointer-events:none}
+.card:hover{border-color:rgba(89,170,255,.32);transform:translateY(-1px);
+ box-shadow:0 18px 50px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px rgba(57,217,242,.06)}
+.card-title{font-size:14px;font-weight:850;margin:0 0 13px;letter-spacing:.015em}
+.eyebrow{font-size:9px;text-transform:uppercase;letter-spacing:1.8px;color:#67e5f5;font-weight:800;margin-bottom:10px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.stat{position:relative;overflow:hidden;background:linear-gradient(150deg,rgba(21,48,86,.95),rgba(11,27,50,.98));
+ border:1px solid rgba(104,166,235,.2);border-radius:18px;padding:17px;min-width:0;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 26px rgba(0,0,0,.22);
+ transition:transform .3s cubic-bezier(.2,.8,.2,1),border-color .3s}
+.stat:hover{border-color:rgba(57,217,242,.35);transform:translateY(-2px)}
+.stat::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.07) 50%,transparent 65%);
+ transform:translateX(-120%);animation:statSheen 6s ease-in-out infinite;pointer-events:none}
+@keyframes statSheen{0%,80%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.stat-label{font-size:9px;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);font-weight:800}
+.stat-value{font-size:clamp(23px,4vw,31px);font-weight:900;margin-top:7px;overflow-wrap:anywhere;letter-spacing:-.7px}
+.stat-sub{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.5}
+.field-label{display:block;color:var(--muted);font-size:10px;font-weight:800;margin:9px 0 6px;letter-spacing:.06em;text-transform:uppercase}
+input,select,textarea{width:100%;padding:12px 14px;border-radius:13px;border:1px solid rgba(112,159,215,.22);
+ background:rgba(4,14,29,.85);color:var(--text);font-size:13px;outline:none;margin:0 0 9px;min-width:0;min-height:46px;
+ transition:border-color .2s,box-shadow .2s,background .2s}
+textarea{min-height:auto;line-height:1.55;resize:vertical}
+input::placeholder,textarea::placeholder{color:#7288a6}
+input:hover,select:hover,textarea:hover{border-color:rgba(75,174,230,.45)}
+input:focus,select:focus,textarea:focus{border-color:var(--cyan);background:#081a31;box-shadow:0 0 0 3px rgba(57,217,242,.12),0 0 22px rgba(57,217,242,.10)}
+.btn{position:relative;border:0;border-radius:13px;padding:11px 16px;font-size:11px;font-weight:850;
+ background:linear-gradient(110deg,#367bff,#26cde7);color:#041326;display:inline-flex;align-items:center;justify-content:center;
+ gap:7px;min-height:42px;overflow:hidden;letter-spacing:.015em;
+ box-shadow:0 7px 20px rgba(39,131,244,.20),inset 0 1px 0 rgba(255,255,255,.35)}
+.btn::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.35) 50%,transparent 60%);
+ transform:translateX(-120%);transition:transform .5s ease;pointer-events:none}
+.btn:hover::before{transform:translateX(120%)}
+.btn:hover{filter:brightness(1.1);box-shadow:0 10px 26px rgba(39,131,244,.30),0 0 0 1px rgba(57,217,242,.25)}
 .btn:disabled{opacity:.55;cursor:not-allowed}
 .btn.block{width:100%}
-.btn.secondary{background:#17365f;color:var(--text);border:1px solid #285080}
-.btn.ghost{background:transparent;color:var(--cyan);border:1px solid var(--line)}
-.btn.danger{background:#a92d43;color:#fff}
-.btn.success{background:#126b52;color:#fff}
-.btn.small{min-height:30px;padding:6px 9px;font-size:10px;border-radius:9px;margin:2px}
+.btn.secondary{background:linear-gradient(145deg,#17375f,#122b4b);color:var(--text);border:1px solid rgba(93,157,225,.24);box-shadow:none}
+.btn.secondary:hover{border-color:rgba(57,217,242,.55);background:#193d68;box-shadow:var(--glow-blue)}
+.btn.ghost{background:rgba(16,39,67,.45);color:var(--cyan);border:1px solid var(--line);box-shadow:none}
+.btn.danger{background:linear-gradient(120deg,#a92d43,#d4475e);color:#fff;box-shadow:0 7px 18px rgba(212,71,94,.2)}
+.btn.success{background:linear-gradient(120deg,#087b5b,#16a879);color:#fff;box-shadow:0 7px 18px rgba(22,168,121,.2)}
+.btn.small{min-height:32px;padding:7px 10px;font-size:10px;border-radius:10px;margin:2px}
 .actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .row-between{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .muted{color:var(--muted)}
 .small-text{font-size:11px}
-.pill{display:inline-flex;align-items:center;background:#123d72;color:var(--cyan);border-radius:8px;padding:4px 8px;font-size:10px;font-family:ui-monospace,monospace;margin-top:6px;overflow-wrap:anywhere}
+.pill{display:inline-flex;align-items:center;background:rgba(35,112,185,.18);color:#7de8f5;
+ border:1px solid rgba(57,217,242,.16);border-radius:9px;padding:4px 9px;font-size:10px;
+ font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:6px;overflow-wrap:anywhere}
 .net{display:inline-block;padding:3px 8px;border-radius:8px;font-size:9px;font-weight:900;margin-left:5px}
 .net-telkom{background:#1e3a5f;color:#7dd3fc}.net-mtn{background:#473600;color:#ffe16a}
 .net-cellc{background:#4b151b;color:#ff9ca5}.net-voda{background:#4b1531;color:#ff9bc7}
-.status{display:inline-flex;align-items:center;border-radius:99px;padding:4px 9px;font-size:10px;font-weight:800}
-.status.active,.status.up{background:#0e493c;color:#6ef0bb}.status.blocked,.status.down,.status.expired{background:#4b1b29;color:#ff9ba7}
-.item{padding:13px 0;border-bottom:1px solid var(--line)}
+.status{display:inline-flex;align-items:center;border-radius:99px;padding:4px 9px;font-size:10px;font-weight:800;
+ letter-spacing:.05em;text-transform:uppercase}
+.status.active,.status.up{background:rgba(20,154,111,.18);color:#71f0bd;border:1px solid rgba(49,223,160,.22);
+ position:relative;padding-left:20px}
+.status.active::before,.status.up::before{content:"";position:absolute;left:8px;top:50%;width:6px;height:6px;border-radius:50%;
+ background:#31dfa0;transform:translateY(-50%);box-shadow:0 0 0 0 rgba(49,223,160,.5);animation:pulseDot 2.2s ease-out infinite}
+@keyframes pulseDot{0%{box-shadow:0 0 0 0 rgba(49,223,160,.55)}70%{box-shadow:0 0 0 8px rgba(49,223,160,0)}100%{box-shadow:0 0 0 0 rgba(49,223,160,0)}}
+.status.blocked,.status.down,.status.expired{background:rgba(207,53,77,.15);color:#ff9eaa;border:1px solid rgba(255,100,121,.18)}
+.item{padding:15px 0;border-bottom:1px solid rgba(107,157,220,.12);transition:background .25s ease;border-radius:8px}
+.item:hover{background:rgba(57,217,242,.03)}
 .item:last-child{border-bottom:0;padding-bottom:0}
 .item:first-child{padding-top:0}
 .item-name{font-size:13px;font-weight:850;overflow-wrap:anywhere}
-.item-meta{font-size:11px;color:var(--muted);margin-top:7px;line-height:1.6;overflow-wrap:anywhere}
-.progress{height:8px;border-radius:99px;background:#07172c;overflow:hidden;margin-top:9px;border:1px solid #19385e}
-.progress>span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--green),var(--cyan));width:0}
-.section{display:none;animation:fade .18s ease}.section.active{display:block}
-@keyframes fade{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:none}}
+.item-meta{font-size:10px;color:#91a8c7;margin-top:7px;line-height:1.7;overflow-wrap:anywhere}
+.progress{height:9px;border-radius:99px;background:#061326;overflow:hidden;margin-top:9px;border:1px solid rgba(101,151,211,.17)}
+.progress>span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2b83ff,#34d8e9,#31dfa0);
+ width:0;box-shadow:0 0 12px rgba(49,223,160,.35);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.section{display:none}.section.active{display:block;animation:sectionIn .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes sectionIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.section.active .card{animation:cardIn .4s cubic-bezier(.2,.8,.2,1) both}
+.section.active .card:nth-child(1){animation-delay:.02s}
+.section.active .card:nth-child(2){animation-delay:.06s}
+.section.active .card:nth-child(3){animation-delay:.10s}
+.section.active .card:nth-child(4){animation-delay:.14s}
+.section.active .card:nth-child(5){animation-delay:.18s}
+@keyframes cardIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 .hidden{display:none!important}
-.bottom-nav{position:fixed;z-index:25;bottom:0;left:0;right:0;display:flex;justify-content:flex-start;overflow-x:auto;gap:4px;padding:7px 6px calc(7px + env(safe-area-inset-bottom));background:rgba(7,22,43,.97);border-top:1px solid var(--line);backdrop-filter:blur(15px);scrollbar-width:thin}
-.bottom-nav button{flex:1 0 66px;min-width:66px;border:0;background:transparent;color:#8098b8;border-radius:11px;padding:7px 2px;font-size:9px;font-weight:750;display:flex;flex-direction:column;align-items:center;gap:3px}
-.bottom-nav button span{font-size:17px;line-height:18px}
-.bottom-nav button.active{background:#153b69;color:var(--cyan)}
-.toast{position:fixed;z-index:80;bottom:96px;left:50%;transform:translateX(-50%);background:#102e50;border:1px solid var(--cyan);color:var(--cyan);padding:11px 16px;border-radius:12px;font-size:12px;max-width:90vw;box-shadow:var(--shadow);display:none}
-.login-wrap{max-width:390px;margin:8vh auto}
-.login-logo{text-align:center;margin:8px 0 22px}
-.login-logo .brand-mark{margin:auto;width:55px;height:55px;font-size:23px}
-.login-logo h1{font-size:19px;letter-spacing:1.5px;margin:12px 0 4px}
-.login-logo p{font-size:11px;color:var(--muted);margin:0}
-.empty{padding:24px 12px;text-align:center;color:var(--muted);font-size:12px}
-.notice{padding:11px 12px;border-radius:12px;background:#102e50;border:1px solid #1d527e;color:#a9d8f4;font-size:11px;line-height:1.5;margin-bottom:12px}
-.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:10px}
-.toolbar input{margin:0;flex:1}
-@media(min-width:760px){body{padding-bottom:86px}.wrap{padding:25px 22px 45px}.grid2{grid-template-columns:repeat(3,minmax(0,1fr))}.grid3{grid-template-columns:repeat(4,minmax(0,1fr))}.bottom-nav{display:flex;justify-content:center}.bottom-nav button{flex:0 1 105px}.topbar{padding:0 max(20px,calc((100vw - 1120px)/2))}.page-head h2{font-size:26px}}
-@media(max-width:370px){.brand-name{font-size:13px}.top-user{max-width:75px}.grid2{gap:7px}.stat{padding:10px}.stat-value{font-size:20px}}
-
-/* =========================================================
-   FS VPN PANEL — PREMIUM INTERFACE LAYER
-   Keeps the existing HTML IDs, JavaScript and API routes.
-   ========================================================= */
-:root{
- --bg:#050b18;
- --surface:#0a1427;
- --surface2:#0e1d35;
- --surface3:#142b4d;
- --line:rgba(107,157,220,.18);
- --text:#edf5ff;
- --muted:#91a6c2;
- --blue:#3478ff;
- --cyan:#39d9f2;
- --green:#31dfa0;
- --red:#ff6479;
- --yellow:#ffd16a;
- --radius:19px;
- --shadow:0 18px 55px rgba(0,0,0,.30);
-}
-html{scroll-padding-top:82px}
-body{
- background:
-  radial-gradient(ellipse at 80% -12%,rgba(42,113,232,.22),transparent 38%),
-  radial-gradient(ellipse at 0% 42%,rgba(29,202,226,.07),transparent 34%),
-  var(--bg);
- color:var(--text);
- letter-spacing:.01em;
-}
-button,input,select{font-family:inherit}
-button{-webkit-tap-highlight-color:transparent;transition:transform .18s ease,filter .18s ease,border-color .18s ease,background .18s ease}
-button:active{transform:scale(.975)}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
-.topbar{
- height:66px;padding:0 18px;gap:13px;
- background:rgba(5,12,27,.91);
- border-bottom:1px solid rgba(88,157,239,.2);
- box-shadow:0 8px 28px rgba(0,0,0,.16);
-}
-.topbar>.brand-mark{display:none}
-.brand{gap:11px}
-.brand .brand-mark,.login-logo .brand-mark{
- border-radius:13px;
- background:linear-gradient(145deg,#4a8dff 0%,#20d7e9 100%);
- box-shadow:0 0 0 5px rgba(50,131,255,.09),0 9px 28px rgba(31,128,255,.26);
-}
-.brand-name{font-size:14px;letter-spacing:1.7px}
-.brand-name span{color:var(--cyan)}
-.top-user{font-weight:700;letter-spacing:.04em}
-.icon-btn{border-color:var(--line);background:rgba(18,39,69,.85);transition:.2s}
-.icon-btn:hover{border-color:var(--cyan);color:var(--cyan);background:#112d50}
-.wrap{max-width:1240px;padding:25px 18px 42px}
-.page-head{align-items:center;margin:8px 0 21px}
-.page-head h2{font-size:clamp(23px,3vw,30px);font-weight:850;letter-spacing:-.5px}
-.page-head p{font-size:12px;line-height:1.6}
-.page-head>.status{padding:7px 11px;letter-spacing:.08em}
-.card{
- position:relative;
- background:linear-gradient(145deg,rgba(13,29,53,.97),rgba(8,20,39,.98));
- border:1px solid var(--line);
- border-radius:var(--radius);
- padding:18px;
- box-shadow:0 12px 34px rgba(0,0,0,.19);
- overflow:hidden;
-}
-.card:before{
- content:"";position:absolute;inset:0 0 auto;height:1px;
- background:linear-gradient(90deg,transparent,rgba(87,190,255,.28),transparent);
- pointer-events:none;
-}
-.card-title{font-size:14px;font-weight:850;letter-spacing:.015em}
-.eyebrow{font-size:9px;letter-spacing:1.7px;color:#67e5f5}
-.grid2,.grid3{gap:12px}
-.stat{
- background:linear-gradient(145deg,rgba(19,44,78,.96),rgba(11,27,50,.98));
- border:1px solid rgba(104,166,235,.18);
- border-radius:17px;padding:16px;
- box-shadow:inset 0 1px rgba(255,255,255,.025);
-}
-.stat-label{font-size:9px;letter-spacing:1.15px;font-weight:800}
-.stat-value{font-size:clamp(23px,4vw,30px);letter-spacing:-.7px}
-.stat-sub{font-size:10px;line-height:1.5}
-.field-label{font-size:10px;letter-spacing:.05em;text-transform:uppercase}
-input,select{
- min-height:45px;padding:12px 14px;
- background:rgba(4,14,29,.82);
- border:1px solid rgba(112,159,215,.23);
- border-radius:12px;color:var(--text);
- transition:border-color .18s,box-shadow .18s,background .18s;
-}
-input:hover,select:hover{border-color:rgba(75,174,230,.45)}
-input:focus,select:focus{border-color:var(--cyan);background:#081a31;box-shadow:0 0 0 3px rgba(57,217,242,.10)}
-input::placeholder{color:#7288a6}
-.btn{
- min-height:42px;padding:11px 16px;border-radius:12px;
- background:linear-gradient(110deg,#367bff,#26cde7);
- box-shadow:0 7px 18px rgba(39,131,244,.16);
- font-size:11px;letter-spacing:.015em;
-}
-.btn:hover{filter:brightness(1.12);box-shadow:0 9px 23px rgba(39,131,244,.24)}
-.btn.secondary{background:linear-gradient(145deg,#17375f,#122b4b);border:1px solid rgba(93,157,225,.24);box-shadow:none}
-.btn.secondary:hover{border-color:rgba(57,217,242,.55);background:#193d68}
-.btn.ghost{background:rgba(16,39,67,.45);border-color:var(--line);box-shadow:none}
-.btn.danger{background:linear-gradient(120deg,#a92d43,#d4475e);box-shadow:none}
-.btn.success{background:linear-gradient(120deg,#087b5b,#16a879);box-shadow:none}
-.btn.small{min-height:32px;padding:7px 10px;font-size:10px}
-.pill{background:rgba(35,112,185,.18);border:1px solid rgba(57,217,242,.13);color:#7de8f5}
-.status{letter-spacing:.04em;text-transform:uppercase}
-.status.active,.status.up{background:rgba(20,154,111,.16);color:#71f0bd;border:1px solid rgba(49,223,160,.16)}
-.status.blocked,.status.down,.status.expired{background:rgba(207,53,77,.15);color:#ff9eaa;border:1px solid rgba(255,100,121,.15)}
-.item{border-bottom-color:rgba(107,157,220,.13);padding:15px 0}
-.item-name{font-size:13px}
-.item-meta{font-size:10px;line-height:1.7;color:#91a8c7}
-.progress{height:9px;background:#061326;border-color:rgba(101,151,211,.17)}
-.progress>span{background:linear-gradient(90deg,#2b83ff,#34d8e9,#31dfa0)}
-.notice{background:rgba(24,85,130,.18);border-color:rgba(54,177,225,.25);color:#b7e7f7}
-.empty{padding:28px 14px;line-height:1.7}
-.toolbar{gap:9px}
-.bottom-nav{
- background:rgba(5,13,28,.96);
- border-top:1px solid rgba(97,156,220,.2);
- box-shadow:0 -12px 32px rgba(0,0,0,.18);
- padding-top:9px;
-}
-.bottom-nav button{border:1px solid transparent;min-height:54px;font-size:9px;letter-spacing:.02em}
-.bottom-nav button span{font-size:18px}
-.bottom-nav button.active{background:linear-gradient(145deg,rgba(37,103,183,.32),rgba(24,68,112,.22));border-color:rgba(57,217,242,.18);color:#66e8f7}
-.toast{bottom:calc(94px + env(safe-area-inset-bottom));background:rgba(9,28,51,.97);backdrop-filter:blur(12px);box-shadow:0 16px 40px rgba(0,0,0,.35)}
-.login-wrap{max-width:420px;margin:clamp(35px,9vh,90px) auto 30px}
-.login-logo{margin:8px 0 25px}
-.login-logo .brand-mark{width:64px;height:64px;border-radius:19px;font-size:25px}
-.login-logo h1{font-size:21px;letter-spacing:2px;margin-top:17px}
-.login-logo p{letter-spacing:.07em}
-.login-wrap>.card{padding:23px}
+.bottom-nav{position:fixed;z-index:25;bottom:0;left:0;right:0;display:flex;justify-content:flex-start;overflow-x:auto;gap:4px;
+ padding:9px 6px calc(9px + env(safe-area-inset-bottom));background:rgba(4,10,24,.88);
+ backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);
+ border-top:1px solid rgba(97,156,220,.2);box-shadow:0 -14px 36px rgba(0,0,0,.3);scrollbar-width:thin}
+.bottom-nav button{flex:1 0 66px;min-width:66px;border:1px solid transparent;background:transparent;color:#8098b8;
+ border-radius:12px;padding:7px 2px;font-size:9px;font-weight:750;display:flex;flex-direction:column;align-items:center;
+ gap:3px;min-height:54px;letter-spacing:.02em;transition:color .2s,background .2s,border-color .2s,transform .18s}
+.bottom-nav button span{font-size:18px;line-height:18px}
+.bottom-nav button.active{background:linear-gradient(145deg,rgba(37,103,183,.34),rgba(24,68,112,.24));
+ border-color:rgba(57,217,242,.22);color:#66e8f7;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 18px rgba(57,217,242,.14)}
+.bottom-nav button:not(.active):hover{color:#b8d4ee}
+.toast{position:fixed;z-index:80;bottom:calc(94px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+ background:rgba(9,28,51,.96);border:1px solid var(--cyan);color:var(--cyan);padding:11px 16px;border-radius:12px;
+ font-size:12px;max-width:90vw;backdrop-filter:blur(14px);display:none;
+ box-shadow:0 18px 46px rgba(0,0,0,.45),0 0 0 1px rgba(57,217,242,.18);animation:toastIn .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+.login-wrap{max-width:430px;margin:clamp(35px,9vh,92px) auto 30px}
+.login-logo{text-align:center;margin:8px 0 26px}
+.login-logo .brand-mark{margin:auto;width:66px;height:66px;border-radius:20px;font-size:26px}
+.login-logo h1{font-size:21px;letter-spacing:2.2px;margin:18px 0 4px;font-weight:900}
+.login-logo p{font-size:11px;color:var(--muted);margin:0;letter-spacing:.08em}
+.login-wrap>.card{padding:24px}
 .login-wrap>.card h2{letter-spacing:-.3px}
-#loginBtn{margin-top:5px;min-height:47px}
+#loginBtn{margin-top:6px;min-height:48px;font-size:12px}
 #loginErr{line-height:1.5}
-@media(min-width:760px){
- body{padding-bottom:0}
- .wrap{padding:30px 28px 48px}
- .grid2{grid-template-columns:repeat(3,minmax(0,1fr))}
- .grid3{grid-template-columns:repeat(4,minmax(0,1fr))}
- .bottom-nav{justify-content:center}
- .bottom-nav button{flex:0 1 105px}
-}
+.empty{padding:30px 14px;text-align:center;color:var(--muted);font-size:12px;line-height:1.7}
+.notice{padding:11px 12px;border-radius:13px;background:rgba(24,85,130,.18);border:1px solid rgba(54,177,225,.25);
+ color:#b7e7f7;font-size:11px;line-height:1.5;margin-bottom:12px}
+.toolbar{display:flex;gap:9px;align-items:center;margin-bottom:10px}
+.toolbar input{margin:0;flex:1}
+.skeleton{background:linear-gradient(90deg,rgba(30,60,100,.25) 25%,rgba(60,110,170,.35) 50%,rgba(30,60,100,.25) 75%);
+ background-size:200% 100%;animation:shimmer 1.4s linear infinite;border-radius:10px;color:transparent!important;min-height:14px}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+dialog{border:1px solid var(--line);border-radius:18px;color:var(--text);padding:20px;
+ background:linear-gradient(150deg,rgba(15,32,58,.98),rgba(8,20,39,.98));
+ box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 1px rgba(57,217,242,.08)}
+dialog::backdrop{background:rgba(2,6,15,.78);backdrop-filter:blur(6px)}
+#resellerEditor input,#resellerEditor select{width:100%;margin:6px 0 12px}
+#resellerEditor .item{margin:6px 0}
+@media(hover:hover){::-webkit-scrollbar{width:10px;height:10px}
+ ::-webkit-scrollbar-track{background:rgba(4,14,29,.6)}
+ ::-webkit-scrollbar-thumb{background:linear-gradient(180deg,rgba(57,217,242,.35),rgba(52,120,255,.35));
+  border-radius:99px;border:2px solid rgba(4,14,29,.6)}
+ ::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,rgba(57,217,242,.6),rgba(52,120,255,.6))}}
+@media(min-width:760px){body{padding-bottom:0}.wrap{padding:30px 28px 48px}
+ .grid2{grid-template-columns:repeat(3,minmax(0,1fr))}.grid3{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .bottom-nav{justify-content:center}.bottom-nav button{flex:0 1 105px}.page-head h2{font-size:26px}}
 @media(min-width:980px){
  body:has(#appView:not(.hidden)){padding-bottom:0}
- body:has(#appView:not(.hidden)) .wrap{
-  width:calc(100% - 232px);max-width:1240px;
-  margin:0 0 0 232px;padding:30px 34px 50px;
- }
- body:has(#appView:not(.hidden)) .bottom-nav{
-  top:66px;bottom:0;left:0;right:auto;width:218px;
-  flex-direction:column;justify-content:flex-start;align-items:stretch;
-  gap:5px;padding:19px 12px calc(20px + env(safe-area-inset-bottom));
-  overflow-y:auto;overflow-x:hidden;border-top:0;border-right:1px solid var(--line);
-  box-shadow:10px 0 30px rgba(0,0,0,.13);
- }
- body:has(#appView:not(.hidden)) .bottom-nav button{
-  flex:0 0 47px;width:100%;min-width:0;min-height:47px;
-  flex-direction:row;justify-content:flex-start;gap:13px;
-  padding:0 14px;border-radius:12px;font-size:11px;text-align:left;
- }
+ body:has(#appView:not(.hidden)) .wrap{width:calc(100% - 236px);max-width:1240px;margin:0 0 0 236px;padding:32px 36px 52px}
+ body:has(#appView:not(.hidden)) .bottom-nav{top:66px;bottom:0;left:0;right:auto;width:222px;flex-direction:column;
+  justify-content:flex-start;align-items:stretch;gap:5px;padding:20px 12px calc(22px + env(safe-area-inset-bottom));
+  overflow-y:auto;overflow-x:hidden;border-top:0;border-right:1px solid var(--line);box-shadow:10px 0 34px rgba(0,0,0,.28)}
+ body:has(#appView:not(.hidden)) .bottom-nav button{flex:0 0 48px;width:100%;min-width:0;min-height:48px;flex-direction:row;
+  justify-content:flex-start;gap:14px;padding:0 15px;border-radius:13px;font-size:11px;text-align:left}
  body:has(#appView:not(.hidden)) .bottom-nav button span{width:20px;font-size:17px;text-align:center}
+ body:has(#appView:not(.hidden)) .bottom-nav button.active{position:relative}
+ body:has(#appView:not(.hidden)) .bottom-nav button.active::before{content:"";position:absolute;left:-12px;top:50%;
+  width:3px;height:22px;border-radius:0 3px 3px 0;background:linear-gradient(180deg,var(--cyan),var(--blue));
+  box-shadow:0 0 12px var(--cyan);transform:translateY(-50%)}
  body:has(#appView:not(.hidden)) .page-head{margin-top:2px}
- body:has(#appView:not(.hidden)) .grid2{grid-template-columns:repeat(3,minmax(0,1fr))}
-}
-@media(max-width:480px){
- .topbar{height:60px;padding:0 13px}
- .brand .brand-mark{width:33px;height:33px;border-radius:11px;font-size:15px}
- .brand-name{font-size:12px;letter-spacing:1.2px}
- .wrap{padding:19px 12px 28px}
- .card{padding:15px;border-radius:16px}
- .page-head h2{font-size:22px}
- .page-head p{font-size:11px}
- .grid2{gap:8px}
- .stat{padding:12px;border-radius:14px}
- .stat-label{font-size:8px}
- .stat-value{font-size:21px}
- .bottom-nav{gap:2px;padding-left:4px;padding-right:4px}
- .bottom-nav button{flex-basis:61px;min-width:61px;padding:7px 1px}
- .toast{max-width:calc(100vw - 28px);text-align:center}
-}
-@media(max-width:350px){.top-user{max-width:65px}.brand-name{font-size:11px}.page-head>.status{font-size:8px;padding:5px 7px}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
-
-dialog::backdrop{background:rgba(0,0,0,.72)}#resellerEditor input,#resellerEditor select{width:100%;margin:6px 0 12px}#resellerEditor .item{margin:6px 0}
+ body:has(#appView:not(.hidden)) .grid2{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){.topbar{height:60px;padding:0 13px}
+ .brand .brand-mark{width:34px;height:34px;border-radius:11px;font-size:15px}
+ .brand-name{font-size:12px;letter-spacing:1.2px}.wrap{padding:19px 12px 30px}
+ .card{padding:16px;border-radius:17px}.page-head h2{font-size:22px}.page-head p{font-size:11px}
+ .grid2{gap:8px}.stat{padding:13px;border-radius:15px}.stat-label{font-size:8px}.stat-value{font-size:21px}
+ .bottom-nav{gap:2px;padding-left:4px;padding-right:4px}.bottom-nav button{flex-basis:61px;min-width:61px;padding:7px 1px}
+ .toast{max-width:calc(100vw - 28px);text-align:center}}
+@media(max-width:350px){.top-user{max-width:65px}.brand-name{font-size:11px}
+ .page-head>.status{font-size:8px;padding:5px 7px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;
+ animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+ body::before{animation:none}.stat::after,.btn::before,.brand-mark::after{animation:none;display:none}}
 </style>
 </head>
 <body>
@@ -304,10 +245,10 @@ dialog::backdrop{background:rgba(0,0,0,.72)}#resellerEditor input,#resellerEdito
  <section id="appView" class="hidden">
   <div class="page-head"><div><h2 id="pageTitle">Dashboard</h2><p id="pageSubtitle">Overview of your VPN panel</p></div><span class="status up"><i class="status-dot"></i>SESSION</span></div>
 
-  <!-- ADMIN PAGES -->
   <section class="section" id="page-dash">
    <div class="grid2" id="dashStats"></div>
-   <div class="card" style="margin-top:13px" id="dashServer"><div class="empty">Loading server overview…</div></div><div class="card"><div class="row-between"><div class="card-title">Live network monitor</div><button class="btn small secondary" id="pingRefresh">Refresh</button></div><div id="dashHealth" class="empty">Checking configured servers…</div><div class="item-meta">Server reachability is not probed by the panel backend. Check connection status from the authorised VPN client.</div></div>
+   <div class="card" style="margin-top:13px" id="dashServer"><div class="empty">Loading server overview…</div></div>
+   <div class="card"><div class="row-between"><div class="card-title">Live network monitor</div><button class="btn small secondary" id="pingRefresh">Refresh</button></div><div id="dashHealth" class="empty">Checking configured servers…</div><div class="item-meta">Server reachability is not probed by the panel backend. Check connection status from the authorised VPN client.</div></div>
    <div class="card"><div class="row-between"><div class="card-title">Quick actions</div></div><div class="grid2">
     <button class="btn secondary" data-go="users">＋ Plug a device</button><button class="btn secondary" data-go="servers">▣ Manage servers</button>
     <button class="btn secondary" data-go="resellers">＋ Create reseller</button><button class="btn secondary" data-go="announcements">♢ Send announcement</button>
@@ -382,7 +323,6 @@ dialog::backdrop{background:rgba(0,0,0,.72)}#resellerEditor input,#resellerEdito
    <div class="card"><div class="eyebrow">Account security</div><div class="card-title">Change admin password</div><input id="ap_new" type="password" autocomplete="new-password" placeholder="New password (minimum 8 characters)"><button class="btn block" id="changePasswordBtn">Save new password</button><p class="muted small-text">Only the administrator can change the administrator password or reset a reseller password.</p></div>
   </section>
 
-  <!-- RESELLER PAGES -->
   <section class="section" id="page-home">
    <div id="rHome" class="empty">Loading reseller overview…</div>
   </section>
@@ -399,13 +339,14 @@ dialog::backdrop{background:rgba(0,0,0,.72)}#resellerEditor input,#resellerEdito
 
 <nav class="bottom-nav hidden" id="bottomNav" aria-label="Quick navigation"></nav>
 
-
-<dialog id="resellerEditor" style="width:min(560px,94vw);max-height:85vh;overflow:auto;border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--text);padding:20px">
+<dialog id="resellerEditor" style="width:min(560px,94vw);max-height:85vh;overflow:auto">
  <form id="resellerEditorForm">
   <div class="row-between"><div><div class="eyebrow">Team management</div><div class="card-title">Edit reseller account</div></div><button type="button" class="btn small secondary" id="closeResellerEditor">Close</button></div>
   <label class="field-label" for="editResellerUsername">Username</label><input id="editResellerUsername" maxlength="80" required autocomplete="off">
   <label class="field-label" for="editResellerStatus">Account status</label><select id="editResellerStatus"><option value="active">Active</option><option value="blocked">Blocked</option></select>
-  <label class="field-label" for="editResellerDailyTarget">Daily sales target</label><input id="editResellerDailyTarget" type="number" min="0" max="100000" step="1" required><label class="field-label" for="editResellerMonthlyTarget">Monthly sales target</label><input id="editResellerMonthlyTarget" type="number" min="0" max="1000000" step="1" required>\n  <label class="field-label" for="editResellerNetworks">Allowed networks</label><select id="editResellerNetworks"><option value="all">All networks</option><option value="Telkom">Telkom</option><option value="MTN">MTN</option><option value="Cell C">Cell C</option><option value="Vodacom">Vodacom</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
+  <label class="field-label" for="editResellerDailyTarget">Daily sales target</label><input id="editResellerDailyTarget" type="number" min="0" max="100000" step="1" required>
+  <label class="field-label" for="editResellerMonthlyTarget">Monthly sales target</label><input id="editResellerMonthlyTarget" type="number" min="0" max="1000000" step="1" required>
+  <label class="field-label" for="editResellerNetworks">Allowed networks</label><select id="editResellerNetworks"><option value="all">All networks</option><option value="Telkom">Telkom</option><option value="MTN">MTN</option><option value="Cell C">Cell C</option><option value="Vodacom">Vodacom</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
   <label class="field-label">Plugs this reseller is allowed to sell</label><div id="editResellerPlugChoices" class="empty">Loading plugs…</div>
   <label class="field-label" for="editResellerPassword">Reset password (optional)</label><input id="editResellerPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep current password">
   <div class="item-meta">Changing plug access affects what this reseller can assign to new customers. Existing customer records are not deleted.</div>
@@ -441,6 +382,7 @@ function netClass(n){const s=String(n||"").toLowerCase();if(s.includes("mtn"))re
 function netTag(n){return `<span class="net ${netClass(n)}">${esc(n||"Telkom")}</span>`;}
 function statusTag(s){const v=String(s||"unknown").toLowerCase();return `<span class="status ${/up|active/.test(v)?"up":"down"}">${esc(v)}</span>`;}
 function headers(){return{"Content-Type":"application/json","Authorization":"Bearer "+token};}
+function loading(el,rows=3){if(!el)return;el.innerHTML=Array.from({length:rows},()=>`<div class="skeleton" style="height:${14+Math.random()*18}px;margin:10px 0"></div>`).join("");}
 async function api(path,options={}){
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),15000);
@@ -521,7 +463,7 @@ async function loadServerHealth(targetId){
  }catch(e){empty(el,e.message||"Unable to check server health.");}
 }
 async function loadDashboard(){
- $("dashStats").textContent="Loading dashboard…";
+ loading($("dashStats"),2);
  $("dashServer").textContent="Loading server overview…";
  try{
   const d=await api("/api/admin/dashboard");
@@ -619,7 +561,6 @@ async function createTrialCodes(){
  $("trialCreated").textContent="Created codes: "+result.codes.join(", ")+" · Import before "+new Date(result.import_deadline_at||result.expires_at).toLocaleString()+" · Access duration starts after redemption.";
  toast("Trial codes created.");await loadTrials();
 }
-
 async function loadHistory(){
  const list=arrayData(await api("/api/admin/history"),"history");const el=$("historyList");if(!list.length)return empty(el);
  el.innerHTML=list.map(h=>`<div class="item"><div class="item-name">${esc(h.plug_name)} ${netTag(h.network)}</div><div class="item-meta">${esc(h.reseller_username||"")} · Device ${esc(String(h.device_id||"").slice(0,10))}…</div></div>`).join("");
@@ -650,7 +591,6 @@ async function changeAdminPassword(){
  const password=$("ap_new").value;if(password.length<12){toast("Use at least 12 characters for the new password.",true);return;}
  await api("/api/admin/change-password",body({new_password:password}));$("ap_new").value="";toast("Password changed.");
 }
-
 async function openResellerEditor(id){
  const [resellersRaw,plugsRaw]=await Promise.all([api("/api/admin/resellers"),api(`/api/admin/resellers/${id}/plugs`)]);
  const reseller=arrayData(resellersRaw,"resellers").find(r=>Number(r.id)===id);
@@ -690,7 +630,6 @@ async function saveResellerEditor(event){
  toast("Reseller account and plug permissions saved.");
  await loadResellers();
 }
-
 async function loadResellerHome(){
  const s=await api("/api/reseller/stats");
  $("rHome").innerHTML=`<div class="grid2">
@@ -804,29 +743,39 @@ async function action(actionName,id,extra={}){
  const reload={"server-toggle":loadServers,"server-delete":loadServers,"reseller-toggle":loadResellers,"reseller-delete":loadResellers,"plug-delete":loadPlugs,"client-toggle":loadClients,"client-delete":loadClients,"rclient-toggle":loadResellerUsers,"rclient-delete":loadResellerUsers};
  await reload[actionName]();
 }
-$("resellerEditorForm").addEventListener("submit",e=>run(()=>saveResellerEditor(e)));$("closeResellerEditor").addEventListener("click",()=>$("resellerEditor").close());
-$("topLogout").addEventListener("click",()=>{if(token&&confirm("Log out of FS VPN PANEL?"))logout();});
-$("loginBtn").addEventListener("click",doLogin);
+$("resellerEditorForm").addEventListener("submit",e=>run(()=>saveResellerEditor(e)));
+$("closeResellerEditor").addEventListener("click",()=>$("resellerEditor").close());
+
+function run(fn){Promise.resolve(fn()).catch(e=>toast(e.message||"Something went wrong.",true));}
+
+document.addEventListener("click",e=>{
+ const go=e.target.closest("[data-go]");
+ if(go){navigate(go.dataset.go);return;}
+ const pageBtn=e.target.closest("[data-page]");
+ if(pageBtn){navigate(pageBtn.dataset.page);return;}
+ const act=e.target.closest("[data-action]");
+ if(act){e.preventDefault();run(()=>action(act.dataset.action,Number(act.dataset.id),{...act.dataset}));return;}
+});
+$("topLogout").addEventListener("click",()=>logout());
+$("loginBtn").addEventListener("click",()=>run(doLogin));
+$("password").addEventListener("keydown",e=>{if(e.key==="Enter")run(doLogin);});
+$("createServerBtn").addEventListener("click",()=>run(createServer));
+$("createResellerBtn").addEventListener("click",()=>run(createReseller));
+$("createPlugBtn").addEventListener("click",()=>run(createPlug));
+$("adminPlugBtn").addEventListener("click",()=>run(adminPlugDevice));
+$("activateDeviceBtn").addEventListener("click",()=>run(activateDevice));
+$("createTrialBtn").addEventListener("click",()=>run(createTrialCodes));
+$("sendAnnouncementBtn").addEventListener("click",()=>run(sendAnnouncement));
+$("saveSocialLinksBtn").addEventListener("click",()=>run(saveSocialLinks));
+$("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
+$("userSearch").addEventListener("input",()=>run(loadClients));
+$("refreshClients").addEventListener("click",()=>run(loadClients));
+$("refreshTrials").addEventListener("click",()=>run(loadTrials));
+$("refreshAnnouncementsBtn").addEventListener("click",()=>run(loadAnnouncements));
 $("pingRefresh").addEventListener("click",()=>run(()=>loadServerHealth("dashHealth")));
 $("serverPingRefresh").addEventListener("click",()=>run(()=>loadServerHealth("serverHealth")));
-$("password").addEventListener("keydown",e=>{if(e.key==="Enter")doLogin();});
-$("username").addEventListener("keydown",e=>{if(e.key==="Enter")$("password").focus();});
-$("createServerBtn").addEventListener("click",()=>run(createServer));$("createResellerBtn").addEventListener("click",()=>run(createReseller));
-$("createPlugBtn").addEventListener("click",()=>run(createPlug));$("adminPlugBtn").addEventListener("click",()=>run(adminPlugDevice));
-$("sendAnnouncementBtn").addEventListener("click",()=>run(sendAnnouncement));$("createTrialBtn").addEventListener("click",()=>run(createTrialCodes));$("refreshTrials").addEventListener("click",()=>run(loadTrials));$("refreshAnnouncementsBtn").addEventListener("click",()=>run(loadAnnouncements));$("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
-$("saveSocialLinksBtn").addEventListener("click",()=>run(saveSocialLinks));
-$("activateDeviceBtn").addEventListener("click",()=>run(activateDevice));$("refreshClients").addEventListener("click",()=>run(loadClients));
-$("userSearch").addEventListener("input",()=>run(loadClients));
-async function run(fn){try{await fn();}catch(e){toast(e.message||"Something went wrong.",true);}}
-document.addEventListener("click",e=>{
- if(e.target.closest("#createTrialBtn")){run(createTrialCodes);return;}
- if(e.target.closest("#refreshTrials")){run(loadTrials);return;}
- const page=e.target.closest("[data-page]");if(page){navigate(page.dataset.page);return;}
- const go=e.target.closest("[data-go]");if(go){navigate(go.dataset.go);return;}
- const act=e.target.closest("[data-action]");if(act){run(()=>action(act.dataset.action,act.dataset.id,{status:act.dataset.status,code:act.dataset.code}));}
-});
+
 if(token&&role)showApp();else logout();
-setInterval(()=>{if(token&&role==="admin"&&(currentPage==="dash"||currentPage==="servers")){loadServerHealth(currentPage==="dash"?"dashHealth":"serverHealth").catch(()=>{});}},30000);
 </script>
 </body>
 </html>
