@@ -657,7 +657,9 @@ async function openResellerEditor(id){
  if(!reseller)throw new Error("Reseller account not found.");
  const plugs=Array.isArray(plugsRaw)?plugsRaw:[];
  $("resellerEditor").dataset.resellerId=String(id);
- $("editResellerUsername").value=String(reseller.username||"");\n $("editResellerDailyTarget").value=String(Math.max(0,Number(reseller.daily_target)||0));\n $("editResellerMonthlyTarget").value=String(Math.max(0,Number(reseller.monthly_target)||0));
+ $("editResellerUsername").value=String(reseller.username||"");
+ $("editResellerDailyTarget").value=String(Math.max(0,Number(reseller.daily_target)||0));
+ $("editResellerMonthlyTarget").value=String(Math.max(0,Number(reseller.monthly_target)||0));
  $("editResellerStatus").value=reseller.status==="blocked"?"blocked":"active";
  $("editResellerNetworks").value=String(reseller.allowed_networks||"all");
  $("editResellerPassword").value="";
