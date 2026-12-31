@@ -341,21 +341,37 @@ app.put('/api/admin/resellers/:id', admin, async (req, res) => {
   const old = result.rows[0];
   if (!old) return res.status(404).json({ error: 'Reseller not found' });
   const body = req.body;
-  if (body.status && !['active','blocked'].includes(body.status)) return res.status(400).json({ error: 'Invalid reseller status' });
+  if (body.status !== undefined && !['active','blocked'].includes(body.status)) return res.status(400).json({ error: 'Invalid reseller status' });
   if (body.password !== undefined && String(body.password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
+  const username = body.username === undefined ? old.username : textValue(body.username, 80);
+  if (!username) return res.status(400).json({ error: 'Username must be 1–80 characters' });
+  const dailyTarget = body.daily_target === undefined ? Number(old.daily_target || 0) : Number(body.daily_target);
+  const monthlyTarget = body.monthly_target === undefined ? Number(old.monthly_target || 0) : Number(body.monthly_target);
+  if (!Number.isInteger(dailyTarget) || dailyTarget < 0 || dailyTarget > 100000 ||
+      !Number.isInteger(monthlyTarget) || monthlyTarget < 0 || monthlyTarget > 1000000) {
+    return res.status(400).json({ error: 'Invalid daily or monthly target' });
+  }
+  const allowedNetworks = body.allowed_networks === undefined ? old.allowed_networks : textValue(body.allowed_networks, 160);
+  if (!allowedNetworks) return res.status(400).json({ error: 'Invalid allowed networks' });
   const plugIds = body.plug_ids === undefined ? null : (Array.isArray(body.plug_ids) ? [...new Set(body.plug_ids.map(Number))] : []);
   if (plugIds && plugIds.some(id => !Number.isInteger(id) || id <= 0)) return res.status(400).json({ error: 'Invalid plug selection' });
   if (plugIds) {
     const valid = await run(`SELECT id FROM plugs WHERE active=1 AND id IN (${plugIds.length ? plugIds.map(() => '?').join(',') : 'NULL'})`, plugIds);
     if (valid.rows.length !== plugIds.length) return res.status(400).json({ error: 'One or more selected plugs are unavailable' });
   }
-  await run('UPDATE resellers SET status=?,allowed_networks=? WHERE id=?',
-    [body.status ?? old.status, body.allowed_networks ?? old.allowed_networks, old.id]);
+  try {
+    await run('UPDATE resellers SET username=?,status=?,allowed_networks=?,daily_target=?,monthly_target=? WHERE id=?',
+      [username, body.status ?? old.status, allowedNetworks, dailyTarget, monthlyTarget, old.id]);
+  } catch (error) {
+    if (String(error.message || '').toLowerCase().includes('unique')) return res.status(409).json({ error: 'That reseller username is already in use' });
+    throw error;
+  }
   if (body.password) await run('UPDATE resellers SET password_hash=? WHERE id=?', [bcrypt.hashSync(String(body.password), 12), old.id]);
   if (plugIds) {
     await run('DELETE FROM reseller_plugs WHERE reseller_id=?', [old.id]);
     for (const plugId of plugIds) await run('INSERT INTO reseller_plugs (reseller_id,plug_id,allowed) VALUES (?,?,1)', [old.id, plugId]);
   }
+  await logAction(old.id, old.username, 'reseller', 'reseller_account_updated');
   res.json({ ok: true });
 });
 app.delete('/api/admin/resellers/:id', admin, async (req, res) => {
