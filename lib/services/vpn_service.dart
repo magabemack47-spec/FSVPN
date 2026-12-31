@@ -129,6 +129,15 @@ class VpnService {
       }
     }
     _listenToEngine();
+    // Restore the user's DNS preference after every engine initialization.
+    final dnsPrefs = await SharedPreferences.getInstance();
+    final savedDns = dnsPrefs.getStringList('fs_vpn_custom_dns');
+    if (savedDns != null && savedDns.isNotEmpty) {
+      final restored = await _engine.setDnsServers(savedDns);
+      if (!restored) {
+        addLog('Saved custom DNS could not be restored; using engine defaults.');
+      }
+    }
   }
   void _listenToEngine() {
     if (_listenersStarted || _disposed) return;
@@ -314,9 +323,15 @@ Future<void> setDnsServers(List<String> servers) async {
   if (!updated && normalized.isNotEmpty) {
     throw Exception('One or more DNS addresses are invalid. Use an IP address or a supported encrypted DNS URL.');
   }
+  final prefs = await SharedPreferences.getInstance();
+  if (normalized.isEmpty) {
+    await prefs.remove('fs_vpn_custom_dns');
+  } else {
+    await prefs.setStringList('fs_vpn_custom_dns', normalized);
+  }
   addLog(normalized.isEmpty
       ? 'Custom DNS disabled; sing-box default DNS is active.'
-      : 'Custom DNS servers saved (${normalized.length}).');
+      : 'Custom DNS servers saved and will be restored after app restart (${normalized.length}).');
 }
 Future<void> openVpnSafetySettings() async {
   await _ensureEngineInitialized();
