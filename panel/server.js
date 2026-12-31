@@ -919,6 +919,51 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
   const blocked = await run(`SELECT COUNT(*) AS total FROM clients c WHERE c.status='blocked'
     AND NOT EXISTS (SELECT 1 FROM trial_code_devices td WHERE td.device_id=c.device_id)`);
   const blockedDeviceIds = await run('SELECT COUNT(DISTINCT device_id) AS total FROM blocked_devices WHERE active=1');
+  const usageOverview = await run(`SELECT
+      COUNT(*) AS all_users,
+      COALESCE(SUM(c.data_used_gb),0) AS all_data_used_gb,
+      SUM(CASE WHEN td.device_id IS NOT NULL THEN 1 ELSE 0 END) AS trial_users,
+      COALESCE(SUM(CASE WHEN td.device_id IS NOT NULL THEN c.data_used_gb ELSE 0 END),0) AS trial_data_used_gb,
+      SUM(CASE WHEN td.device_id IS NULL THEN 1 ELSE 0 END) AS regular_users,
+      COALESCE(SUM(CASE WHEN td.device_id IS NULL THEN c.data_used_gb ELSE 0 END),0) AS regular_data_used_gb
+    FROM clients c
+    LEFT JOIN (SELECT device_id,MAX(trial_code_id) AS trial_code_id FROM trial_code_devices GROUP BY device_id) td
+      ON td.device_id=c.device_id`);
+  const usageUsersResult = await run(`SELECT c.id,c.device_id,c.nickname,c.plan_name,c.network,c.status,
+      c.data_used_gb,c.data_limit_gb,c.last_seen,c.tunnel_connected,
+      r.username AS reseller_username,p.name AS plug_name,
+      CASE WHEN td.device_id IS NULL THEN 0 ELSE 1 END AS is_trial,
+      tc.code AS trial_code,
+      CASE WHEN td.device_id IS NULL THEN 0
+        WHEN COALESCE(tc.data_limit_gb,0)>0 THEN tc.data_limit_gb
+        WHEN COALESCE(tc.data_limit_mb,0)>0 THEN tc.data_limit_mb/1024.0
+        ELSE c.data_limit_gb END AS trial_data_limit_gb
+    FROM clients c
+    LEFT JOIN resellers r ON r.id=c.reseller_id
+    LEFT JOIN plugs p ON p.id=c.plug_id
+    LEFT JOIN (SELECT device_id,MAX(trial_code_id) AS trial_code_id FROM trial_code_devices GROUP BY device_id) td
+      ON td.device_id=c.device_id
+    LEFT JOIN trial_codes tc ON tc.id=td.trial_code_id
+    ORDER BY CASE WHEN c.tunnel_connected=1 AND c.last_seen>=datetime('now','-${heartbeatWindowSeconds} seconds') THEN 0 ELSE 1 END,
+      c.id DESC`);
+  const usageTotals = usageOverview.rows[0] || {};
+  const usageUsers = usageUsersResult.rows.map(user => {
+    const isTrial = Number(user.is_trial) === 1;
+    const used = Math.max(0, Number(user.data_used_gb) || 0);
+    const limit = isTrial
+      ? Math.max(0, Number(user.trial_data_limit_gb) || 0)
+      : Math.max(0, Number(user.data_limit_gb) || 0);
+    return {
+      id: Number(user.id), device_id: user.device_id, nickname: user.nickname || '',
+      plan_name: user.plan_name || '', network: user.network || 'all',
+      status: user.status || 'unknown', is_trial: isTrial,
+      data_used_gb: used, data_limit_gb: limit,
+      data_remaining_gb: limit > 0 ? Math.max(0, limit - used) : null,
+      online: user.status === 'active' && Number(user.tunnel_connected) === 1 && heartbeatIsRecent(user.last_seen),
+      last_seen: user.last_seen || null, reseller_username: user.reseller_username || '',
+      plug_name: user.plug_name || '', trial_code: isTrial ? (user.trial_code || '') : ''
+    };
+  });
   res.json({
     ok: true,
     clients: Number(clients.rows[0].total),
@@ -939,7 +984,14 @@ app.get('/api/admin/dashboard', admin, async (req, res) => {
     data_used_gb: Number(dataUsed.rows[0].total),
     expired: Number(expired.rows[0].total),
     blocked: Number(blocked.rows[0].total),
-    blocked_device_ids: Number(blockedDeviceIds.rows[0].total)
+    blocked_device_ids: Number(blockedDeviceIds.rows[0].total),
+    all_users: Number(usageTotals.all_users || 0),
+    all_data_used_gb: Number(usageTotals.all_data_used_gb || 0),
+    trial_users: Number(usageTotals.trial_users || 0),
+    trial_data_used_gb: Number(usageTotals.trial_data_used_gb || 0),
+    regular_users: Number(usageTotals.regular_users || 0),
+    regular_data_used_gb: Number(usageTotals.regular_data_used_gb || 0),
+    usage_users: usageUsers
   });
 });
 
