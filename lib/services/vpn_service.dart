@@ -601,7 +601,7 @@ String _prepareDirectProxyConfiguration(String body) {
   if (links.length != 1) return body;
   final uri = Uri.tryParse(links.single);
   if (uri == null ||
-      !['http', 'socks', 'socks5'].contains(uri.scheme.toLowerCase())) {
+      !['http', 'https', 'socks', 'socks5'].contains(uri.scheme.toLowerCase())) {
     return body;
   }
   return _buildHttpOrSocksOutbound(links.single);
