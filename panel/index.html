@@ -674,8 +674,13 @@ async function saveResellerEditor(event){
  event.preventDefault();
  const id=Number($("resellerEditor").dataset.resellerId);
  const plug_ids=[...document.querySelectorAll(".edit-reseller-plug:checked")].map(el=>Number(el.value));
- const password=$("editResellerPassword").value;\n const username=$("editResellerUsername").value.trim();\n const daily_target=Number($("editResellerDailyTarget").value);\n const monthly_target=Number($("editResellerMonthlyTarget").value);
- if(!id){toast("Select a reseller account.",true);return;}\n if(!username||username.length>80){toast("Enter a valid username (1–80 characters).",true);return;}\n if(!Number.isInteger(daily_target)||daily_target<0||daily_target>100000||!Number.isInteger(monthly_target)||monthly_target<0||monthly_target>1000000){toast("Enter valid daily and monthly targets.",true);return;}
+ const password=$("editResellerPassword").value;
+ const username=$("editResellerUsername").value.trim();
+ const daily_target=Number($("editResellerDailyTarget").value);
+ const monthly_target=Number($("editResellerMonthlyTarget").value);
+ if(!id){toast("Select a reseller account.",true);return;}
+ if(!username||username.length>80){toast("Enter a valid username (1–80 characters).",true);return;}
+ if(!Number.isInteger(daily_target)||daily_target<0||daily_target>100000||!Number.isInteger(monthly_target)||monthly_target<0||monthly_target>1000000){toast("Enter valid daily and monthly targets.",true);return;}
  if(!plug_ids.length){toast("Select at least one plug this reseller may sell.",true);return;}
  if(password&&password.length<8){toast("Password must be at least 8 characters.",true);return;}
  const payload={username,daily_target,monthly_target,plug_ids,status:$("editResellerStatus").value,allowed_networks:$("editResellerNetworks").value};
