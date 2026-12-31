@@ -679,7 +679,13 @@ Future<void> refreshServerLatency() async {
   await _ensureEngineInitialized();
   if (serverProfiles.isEmpty) await loadServerProfiles();
   serverLatencyMs.clear();
-  final results = await _engine.pingServers(serverProfiles, concurrency: 4).toList();
+  final results = await _engine
+      .pingServers(serverProfiles, concurrency: 4)
+      .timeout(
+        const Duration(seconds: 8),
+        onTimeout: (sink) => sink.close(),
+      )
+      .toList();
   for (final result in results) {
     if (result.serverId != null && result.success) {
       serverLatencyMs[result.serverId!] = result.ping;
@@ -773,7 +779,15 @@ Future<void> connect() async {
 
       if (selectedServerId == null && autoSelectBestServer) {
         addLog('Testing authorised server profiles to select a responsive server...');
-        final results = await _engine.pingServers(imported, concurrency: 4).toList();
+        // Bound the pre-connect scan so a large or partly unreachable
+        // subscription cannot hold up connection startup indefinitely.
+        final results = await _engine
+            .pingServers(imported, concurrency: 4)
+            .timeout(
+              const Duration(seconds: 8),
+              onTimeout: (sink) => sink.close(),
+            )
+            .toList();
         serverLatencyMs.clear();
         for (final result in results) {
           if (result.serverId != null && result.success) {
