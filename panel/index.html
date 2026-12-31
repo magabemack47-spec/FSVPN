@@ -810,6 +810,10 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
    <div class="grid2" id="dashStats" style="margin-bottom:13px"></div>
    <div class="card" id="dashServer"><div class="empty">Loading server overview…</div></div>
    <div class="card">
+    <div class="row-between"><div><div class="card-title">Blocked device IDs</div><div class="item-meta">Active blocks: <b id="blockedDeviceCount">0</b></div></div><button class="btn small secondary" data-go="blocked">Manage</button></div>
+    <div id="blockedDeviceList" class="empty">Loading blocked-device records…</div>
+   </div>
+   <div class="card">
     <div class="row-between">
      <div class="card-title">Live network monitor</div>
      <button class="btn small secondary" id="pingRefresh">Refresh</button>
@@ -825,6 +829,18 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
      <button class="btn secondary" data-go="resellers">＋ Create reseller</button>
      <button class="btn secondary" data-go="announcements">♢ Send announcement</button>
     </div>
+   </div>
+  </section>
+
+  <section class="section" id="page-blocked">
+   <div class="card"><div class="eyebrow">Access control</div><div class="card-title">Block a device ID</div>
+    <input id="blockedDeviceInput" maxlength="200" autocomplete="off" placeholder="Enter exact device ID">
+    <input id="blockedDeviceReason" maxlength="300" placeholder="Reason (optional)">
+    <button class="btn block danger" id="blockDeviceBtn">Block device permanently</button>
+    <p class="item-meta">A blocked ID is denied by the panel even if it has no customer account or trial code. Blocking an existing account also disconnects and disables it.</p>
+   </div>
+   <div class="card"><div class="row-between"><div class="card-title">Device block history</div><button class="btn small secondary" id="refreshBlockedDevices">Refresh</button></div>
+    <div id="blockedDevicesList" class="empty">Loading block history…</div>
    </div>
   </section>
 
@@ -966,12 +982,12 @@ let token=localStorage.getItem("fs_token")||"";
 let role=localStorage.getItem("fs_role")||"";
 let currentPage="dash";
 const ADMIN=[
- ["dash","Dashboard","▦"],["servers","Servers","▣"],["resellers","Resellers","♙"],
+ ["dash","Dashboard","▦"],["blocked","Blocked IDs","⛔"],["servers","Servers","▣"],["resellers","Resellers","♙"],
  ["plugs","Plugs","⌁"],["users","Users","♧"],["trials","Trials","◇"],["history","History","◷"],["announcements","News","♢"],["password","Password","⚙"]
 ];
 const RESELLER=[["home","Home","▦"],["myusers","My Users","♧"],["myhistory","History","◷"]];
 const TITLES={
- dash:["Dashboard","Your VPN service overview"],servers:["Server Manager","Manage registered servers"],
+ dash:["Dashboard","Your VPN service overview"],blocked:["Blocked Device IDs","Block devices from accessing FS VPN and review the block history"],servers:["Server Manager","Manage registered servers"],
  resellers:["Reseller Management","Create and manage reseller accounts"],plugs:["Plug Manager","Manage available connection plans"],
  users:["Customer Devices","Activate and manage customer devices"],trials:["Trial Codes","Create and manage time-limited trial access"],history:["Activity History","Review recent activations"],
  announcements:["Announcements","Send a message to app users"],password:["Account Settings","Update your administrator password"],
@@ -1071,7 +1087,7 @@ function showApp(){
 }
 function loadPage(page){
  const jobs={
- dash:loadDashboard,servers:loadServers,resellers:async()=>{await Promise.all([loadResellers(),loadResellerPlugOptions()]);},plugs:loadPlugs,
+ dash:loadDashboard,blocked:loadBlockedDevices,servers:loadServers,resellers:async()=>{await Promise.all([loadResellers(),loadResellerPlugOptions()]);},plugs:loadPlugs,
  users:async()=>{await Promise.all([loadClients(),loadAdminPlugSelect()]);},
  trials:async()=>{await Promise.all([loadTrialPlugSelect(),loadTrials()]);},
  history:loadHistory,announcements:loadAnnouncements,password:loadSocialSettings,home:loadResellerHome,myusers:loadResellerUsers,myhistory:loadResellerHistory
@@ -1110,7 +1126,8 @@ async function loadDashboard(){
   const stats=[
    ["Online Clients",d.online,"Verified heartbeat within 90 seconds"],
    ["Total Plugs",d.plugs,"Configured customer connection plugs"],
-   ["Total Plugged Clients",d.total_plugged,"All customers, all sources"]
+   ["Total Plugged Clients",d.total_plugged,"All customers, all sources"],
+   ["Blocked Device IDs",d.blocked_device_ids,"IDs denied access to the app"]
   ];
   $("dashStats").innerHTML=stats.map(([a,b,c])=>`<div class="stat"><div class="stat-label">${esc(a)}</div><div class="stat-value">${esc(b??0)}</div><div class="stat-sub">${esc(c)}</div></div>`).join("");
   $("dashServer").innerHTML=`<div class="row-between"><div><div class="eyebrow">Customer accounts</div><div class="item-name">Total plugged clients</div></div><b class="stat-value">${esc(d.total_plugged??0)}</b></div><p class="item-meta">Admin activated: ${esc(d.admin_plugged??0)} · Reseller activated: ${esc(d.reseller_plugged??0)} · Trial: ${esc(trialConn)}. Each device is counted once.</p>`;
@@ -1122,7 +1139,32 @@ async function loadDashboard(){
   empty($("dashServer"),"Dashboard overview unavailable. "+(e.message||"Check the panel API."));
   throw e;
  }
- await loadServerHealth("dashHealth");
+ await Promise.all([loadServerHealth("dashHealth"),loadBlockedDevices()]);
+}
+async function blockDeviceId(){
+ const device_id=$("blockedDeviceInput").value.trim();
+ const reason=$("blockedDeviceReason").value.trim();
+ if(!device_id){toast("Enter the exact device ID to block.",true);return;}
+ if(!confirm("Block this device ID from using FS VPN? This will immediately deny access."))return;
+ await api("/api/admin/blocked-devices",body({device_id,reason}));
+ $("blockedDeviceInput").value="";$("blockedDeviceReason").value="";
+ toast("Device ID blocked. The record has been saved.");
+ await loadBlockedDevices();
+}
+async function loadBlockedDevices(){
+ const data=await api("/api/admin/blocked-devices");
+ const list=arrayData(data,"blocked_devices");
+ const active=list.filter(x=>Number(x.active)===1);
+ const count=$("blockedDeviceCount");if(count)count.textContent=String(active.length);
+ const render=(el,items,limit)=>{if(!el)return;const shown=limit?items.slice(0,limit):items;if(!shown.length)return empty(el,"No device IDs have been blocked yet.");
+  el.innerHTML=shown.map(x=>`<div class="item">
+   <div class="row-between"><b class="item-name">${esc(x.device_id)}</b><span class="status ${Number(x.active)===1?"down":"up"}">${Number(x.active)===1?"BLOCKED":"UNBLOCKED"}</span></div>
+   <div class="item-meta">Reason: ${esc(x.reason||"Blocked by administrator")}<br>Blocked: ${dateLabel(x.blocked_at)} · ${x.unblocked_at?"Unblocked: "+dateLabel(x.unblocked_at):"Still blocked"}${x.nickname?"<br>Account: "+esc(x.nickname):""}</div>
+   ${Number(x.active)===1?`<div class="actions"><button class="btn small secondary" data-action="device-unblock" data-id="${num(x.id)}">Unblock device ID</button></div>`:""}
+  </div>`).join("");
+ };
+ render($("blockedDeviceList"),list,8);
+ render($("blockedDevicesList"),list,0);
 }
 async function loadServers(){
  await loadServerHealth("serverHealth");
@@ -1428,7 +1470,12 @@ async function action(actionName,id,extra={}){
  "rclient-toggle":()=>api(`/api/reseller/clients/${id}`,put({status:extra.status})),
  "rclient-delete":()=>api(`/api/reseller/clients/${id}`,{method:"DELETE"})
  };
- if(actionName==="trial-copy"){await navigator.clipboard.writeText(extra.code||"");toast("Trial code copied.");return;}
+ if(actionName==="device-unblock"){
+ if(!confirm("Unblock this device ID? Its block-history record will remain visible."))return;
+ await api(`/api/admin/blocked-devices/${id}/unblock`,body({}));
+ toast("Device ID unblocked. History retained.");await loadBlockedDevices();return;
+}
+if(actionName==="trial-copy"){await navigator.clipboard.writeText(extra.code||"");toast("Trial code copied.");return;}
  if(actionName==="trial-revoke"){if(!confirm("Revoke this unused trial code?"))return;await api(`/api/admin/trial-codes/${id}/revoke`,body({}));toast("Trial code revoked.");await loadTrials();return;}
  if(actionName==="trial-delete"){if(!confirm("Delete this trial code record? This does not remove an account already created from it."))return;await api(`/api/admin/trial-codes/${id}`,{method:"DELETE"});toast("Trial code record deleted.");await loadTrials();return;}
  if(actionName==="announcement-edit"){
@@ -1537,6 +1584,8 @@ $("changePasswordBtn").addEventListener("click",()=>run(changeAdminPassword));
 $("userSearch").addEventListener("input",()=>run(loadClients));
 $("refreshClients").addEventListener("click",()=>run(loadClients));
 $("refreshTrials").addEventListener("click",()=>run(loadTrials));
+ $("blockDeviceBtn").addEventListener("click",()=>run(blockDeviceId));
+ $("refreshBlockedDevices").addEventListener("click",()=>run(loadBlockedDevices));
 $("refreshAnnouncementsBtn").addEventListener("click",()=>run(loadAnnouncements));
 $("pingRefresh").addEventListener("click",()=>run(()=>loadServerHealth("dashHealth")));
 $("serverPingRefresh").addEventListener("click",()=>run(()=>loadServerHealth("serverHealth")));
