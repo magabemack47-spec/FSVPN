@@ -463,7 +463,7 @@ void _validateSubscriptionBody(String rawBody) {
     final endpoints = config?['endpoints'];
     const supported = {
       'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http',
-      'hysteria', 'hysteria2', 'tuic', 'anytls', 'wireguard',
+      'hysteria', 'hysteria2', 'tuic', 'anytls', 'wireguard', 'trusttunnel', 'masque',
     };
     const nonProxy = {
       'direct', 'block', 'dns', 'selector', 'urltest', 'urltest-group',
@@ -521,7 +521,7 @@ void _validateSubscriptionBody(String rawBody) {
   const supportedSchemes = {
     'vless', 'vmess', 'trojan', 'ss',
     'hysteria', 'hysteria2', 'hy2', 'tuic', 'anytls',
-    'wireguard', 'wg', 'socks', 'socks5', 'socks5h', 'socks4',
+    'wireguard', 'wg', 'tt', 'socks', 'socks5', 'socks5h', 'socks4',
     'http', 'https',
   };
   final lines = const LineSplitter()
@@ -538,18 +538,9 @@ void _validateSubscriptionBody(String rawBody) {
     if (!supportedSchemes.contains(scheme)) {
       throw Exception('Unsupported protocol "${scheme}".');
     }
-    // XHTTP, post-quantum VLESS encryption and AmneziaWG extensions require
-    // the optional sing-box-lx core; this app currently builds standard core.
-    final query = uri.queryParameters;
-    if (query['type']?.toLowerCase() == 'xhttp' ||
-        query.containsKey('encryption') ||
-        (scheme == 'wireguard' || scheme == 'wg') &&
-            query.keys.any((key) => {
-                  'jc', 'jmin', 'jmax', 's1', 's2', 's3', 's4',
-                  'h1', 'h2', 'h3', 'h4', 'i1', 'i2', 'i3', 'i4', 'i5',
-                }.contains(key.toLowerCase()))) {
-      throw Exception('This profile requires the optional sing-box-lx core and is not supported by this build.');
-    }
+    // Extended Xray transports and AmneziaWG parameters are parsed by the
+    // sing-box-lx core selected in pubspec.yaml. Native config validation
+    // remains authoritative for the exact profile fields.
     if (scheme != 'vmess' && scheme != 'ss' &&
         scheme != 'wireguard' && scheme != 'wg' &&
         uri.host.isEmpty) {
