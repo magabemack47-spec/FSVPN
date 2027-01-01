@@ -437,7 +437,7 @@ app.put('/api/admin/resellers/:id/plugs/:plugId', admin, async (req, res) => {
   const dataLimitMb = Number(req.body.data_limit_mb || 0);
   const dataLimitGb = Number(req.body.data_limit_gb || 0);
   const maxDevices = Number(req.body.max_devices || 1);
-  const allowedNetworks = ['Cell C', 'Vodacom', 'MTN', 'Telkom'];
+  const allowedNetworks = ['Cell C', 'Vodacom', 'MTN', 'Telkom', 'Rain'];
   if (!Number.isInteger(plugId) || plugId <= 0 ||
       !allowedNetworks.includes(network) ||
       !Number.isInteger(days) || days < 0 || days > 30 ||
