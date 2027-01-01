@@ -39,6 +39,16 @@ class VpnService {
   static const String adminTelegram = 'https://t.me/FourSeven4d7';
   static const Duration requestTimeout = Duration(seconds: 20);
   static const String _cachedProfileKey = 'fs_vpn_cached_profile_v1';
+  static const String _cachedSubscriptionPrefix = 'fs_vpn_cached_subscription_';
+
+  Future<void> _clearCachedSubscriptions(SharedPreferences prefs) async {
+    final keys = prefs.getKeys()
+        .where((key) => key.startsWith(_cachedSubscriptionPrefix))
+        .toList();
+    for (final key in keys) {
+      await prefs.remove(key);
+    }
+  }
   static final http.Client _httpClient = http.Client();
   static Future<void>? _engineInitialization;
 
@@ -354,6 +364,7 @@ Future<void> unlinkDevice() async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.remove('fs_vpn_saved_link');
   await prefs.remove(_cachedProfileKey);
+  await _clearCachedSubscriptions(prefs);
   linkedSubUrl = null; serverName = ''; planName = ''; network = ''; hostNetwork = '';
   validUntil = ''; expiresAt = ''; accountType = 'subscription'; daysLeft = ''; dataLimitGB = 0; dataUsedGB = 0;
   plugPin = ''; plugs = []; announcements = [];
@@ -1005,6 +1016,7 @@ Future<void> refreshFromPanel() async {
     if (response.statusCode == 404) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cachedProfileKey);
+      await _clearCachedSubscriptions(prefs);
       _setInactive('NO ACTIVE PLUG');
       if (isConnected || isTunnelConnected) await disconnect();
       addLog('Panel confirmed that this device has no active account; any existing tunnel was stopped.');
@@ -1079,16 +1091,19 @@ Future<void> refreshFromPanel() async {
     } else if (status == 'blocked') {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cachedProfileKey);
+      await _clearCachedSubscriptions(prefs);
       _setBlocked();
       if (isConnected) await disconnect();
     } else if (status == 'expired') {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cachedProfileKey);
+      await _clearCachedSubscriptions(prefs);
       _setExpired();
       if (isConnected) await disconnect();
     } else {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cachedProfileKey);
+      await _clearCachedSubscriptions(prefs);
       _setInactive('NO ACTIVE PLUG');
       if (isConnected) await disconnect();
     }
