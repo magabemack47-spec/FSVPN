@@ -9,6 +9,7 @@ on:
       - fix/in-app-updater-build7
       - upgrade/remaining-seven-features
       - fix/v1.0.6-audit
+      - release-readiness/fsvpn-client-vps-integration
   workflow_dispatch:
 
 permissions:
