@@ -42,7 +42,7 @@ async function initDb() {
     `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)`,
     `CREATE TABLE IF NOT EXISTS servers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, network TEXT DEFAULT 'all', protocol TEXT DEFAULT 'VLESS', config TEXT DEFAULT '', subscription_url TEXT DEFAULT '', status TEXT DEFAULT 'up', created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS resellers (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, allowed_networks TEXT DEFAULT 'all', daily_target INTEGER DEFAULT 50, monthly_target INTEGER DEFAULT 600, status TEXT DEFAULT 'active', created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
-    `CREATE TABLE IF NOT EXISTS plugs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, network TEXT DEFAULT 'all', host_network TEXT DEFAULT 'all', data_limit_gb REAL DEFAULT 0, config TEXT DEFAULT '', active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS plugs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, network TEXT DEFAULT 'all', host_network TEXT DEFAULT 'all', data_limit_gb REAL DEFAULT 0, config TEXT DEFAULT '', server_id INTEGER, active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT UNIQUE NOT NULL, nickname TEXT DEFAULT '', reseller_id INTEGER, plug_id INTEGER, network TEXT DEFAULT 'all', host_network TEXT DEFAULT 'all', plan_name TEXT DEFAULT '', days_left INTEGER DEFAULT 0, data_limit_gb REAL DEFAULT 0, data_used_gb REAL DEFAULT 0, last_down_mb REAL DEFAULT 0, last_up_mb REAL DEFAULT 0, expires_at TEXT, status TEXT DEFAULT 'active', plug_pin TEXT DEFAULT '', last_seen TEXT DEFAULT CURRENT_TIMESTAMP, tunnel_connected INTEGER DEFAULT 0, traffic_available INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS client_plugs (client_id INTEGER NOT NULL, plug_id INTEGER NOT NULL, PRIMARY KEY (client_id, plug_id))`,
     `CREATE TABLE IF NOT EXISTS reseller_plugs (reseller_id INTEGER NOT NULL, plug_id INTEGER NOT NULL, allowed INTEGER DEFAULT 1, PRIMARY KEY (reseller_id, plug_id))`,
@@ -67,8 +67,10 @@ async function initDb() {
     }
   }
 
-  try { await run("ALTER TABLE plugs ADD COLUMN config TEXT DEFAULT ''"); }
-  catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
+  for (const [column, definition] of [['config', "TEXT DEFAULT ''"], ['server_id', 'INTEGER']]) {
+    try { await run(`ALTER TABLE plugs ADD COLUMN ${column} ${definition}`); }
+    catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
+  }
   try { await run("ALTER TABLE clients ADD COLUMN plug_pin TEXT DEFAULT ''"); }
   catch (e) { if (!String(e.message).toLowerCase().includes('duplicate column')) throw e; }
   try { await run("ALTER TABLE announcements ADD COLUMN expires_at TEXT"); }
@@ -179,7 +181,9 @@ async function resellerActive(id) {
   return r && r.status === 'active' ? r : null;
 }
 async function getClientPlugs(id) {
-  const result = await run(`SELECT p.* FROM client_plugs cp JOIN plugs p ON p.id=cp.plug_id WHERE cp.client_id=? AND p.active=1 ORDER BY p.id`, [id]);
+  const result = await run(`SELECT p.*, COALESCE(NULLIF(s.config,''), NULLIF(s.subscription_url,''), p.config) AS config
+    FROM client_plugs cp JOIN plugs p ON p.id=cp.plug_id LEFT JOIN servers s ON s.id=p.server_id
+    WHERE cp.client_id=? AND p.active=1 ORDER BY p.id`, [id]);
   return result.rows;
 }
 function networkAllowed(allowedNetworks, plugNetwork) {
@@ -298,10 +302,15 @@ app.post('/api/admin/servers', admin, async (req, res) => {
   const body = req.body;
   const name = textValue(body.name, 120);
   if (!name) return res.status(400).json({ error: 'Server name required' });
-  const protocol = protocols.find(item => item.toLowerCase() === String(body.protocol || 'VLESS').toLowerCase());
+  const protocol = protocols.find(item => item.toLowerCase() === String(body.protocol || 'Shadowsocks').toLowerCase());
   if (!protocol) return res.status(400).json({ error: 'Unsupported protocol' });
+  const config = String(body.config || '').trim();
+  const subscriptionUrl = String(body.subscription_url || '').trim();
+  if (!config && !subscriptionUrl) return res.status(400).json({ error: 'Add a server profile or HTTPS subscription URL.' });
+  try { await validatePlugSubscription(config || subscriptionUrl); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
   const result = await run(`INSERT INTO servers (name,network,protocol,config,subscription_url,status) VALUES (?,?,?,?,?,?)`,
-    [name, body.network || 'all', protocol, String(body.config || ''), String(body.subscription_url || ''), body.status === 'down' ? 'down' : 'up']);
+    [name, 'all', protocol, config, subscriptionUrl, 'down']);
   res.json({ id: Number(result.lastInsertRowid) });
 });
 app.put('/api/admin/servers/:id', admin, async (req, res) => {
@@ -320,8 +329,8 @@ app.delete('/api/admin/servers/:id', admin, async (req, res) => {
   res.json({ ok: true });
 });
 app.get('/api/admin/servers/health', admin, async (req, res) => {
-  const result = await run('SELECT id,name,status,protocol,subscription_url FROM servers ORDER BY id DESC');
-  const servers = result.rows.map(s => ({ ...s, latency_ms: null, health_status: 'not_probed', status: s.status }));
+  const result = await run('SELECT id,name,status,protocol,subscription_url,config FROM servers ORDER BY id DESC');
+  const servers = result.rows.map(s => ({ id:s.id, name:s.name, protocol:s.protocol, configured:Boolean(String(s.config || s.subscription_url || '').trim()), latency_ms:null, health_status:'not_probed', status:s.status }));
   res.json({ checked_at: new Date().toISOString(), servers });
 });
 
@@ -579,7 +588,7 @@ app.post('/api/client/redeem-trial', async (req, res) => {
 });
 
 app.get('/api/admin/plugs', admin, async (req, res) => {
-  const result = await run('SELECT * FROM plugs ORDER BY id DESC');
+  const result = await run(`SELECT p.*, s.name AS server_name FROM plugs p LEFT JOIN servers s ON s.id=p.server_id ORDER BY p.id DESC`);
   res.json({ ok: true, plugs: result.rows });
 });
 app.post('/api/admin/plugs', admin, async (req, res) => {
@@ -588,11 +597,19 @@ app.post('/api/admin/plugs', admin, async (req, res) => {
   const dataLimitGB = Number(body.data_limit_gb || 0);
   if (!name) return res.status(400).json({ error: 'Plug name is required' });
   if (!Number.isFinite(dataLimitGB) || dataLimitGB < 0 || dataLimitGB > Number.MAX_SAFE_INTEGER) return res.status(400).json({ error: 'Enter a valid non-negative GB limit. Use 0 for unlimited.' });
+  const serverId = body.server_id == null || body.server_id === '' ? null : Number(body.server_id);
+  if (serverId !== null && (!Number.isInteger(serverId) || serverId <= 0)) return res.status(400).json({ error: 'Choose a valid registered server.' });
+  let config = String(body.config || '').trim();
+  if (serverId !== null) {
+    const server = await run('SELECT config,subscription_url FROM servers WHERE id=?', [serverId]);
+    if (!server.rows.length) return res.status(400).json({ error: 'Registered server not found.' });
+    config = String(server.rows[0].config || server.rows[0].subscription_url || '').trim();
+  }
   let validation;
-  try { validation = await validatePlugSubscription(body.config); }
+  try { validation = await validatePlugSubscription(config); }
   catch (error) { return res.status(400).json({ error: error.message }); }
-  const result = await run(`INSERT INTO plugs (name,network,host_network,data_limit_gb,config,active) VALUES (?,?,?,?,?,1)`,
-    [name, body.network || 'all', body.host_network || 'all', dataLimitGB, String(body.config || '').trim()]);
+  const result = await run(`INSERT INTO plugs (name,network,host_network,data_limit_gb,config,server_id,active) VALUES (?,?,?,?,?,?,1)`,
+    [name, body.network || 'all', body.host_network || 'all', dataLimitGB, config, serverId]);
   await logAction(null, 'admin', name, 'plug_created');
   res.json({ ok: true, id: Number(result.lastInsertRowid), validation });
 });
@@ -608,13 +625,21 @@ app.put('/api/admin/plugs/:id', admin, async (req, res) => {
   if (!name) return res.status(400).json({ error: 'Invalid plug name' });
   if (!Number.isFinite(dataLimitGB) || dataLimitGB < 0 || dataLimitGB > Number.MAX_SAFE_INTEGER) return res.status(400).json({ error: 'Enter a valid non-negative GB limit. Use 0 for unlimited.' });
   const active = body.active !== undefined ? (body.active ? 1 : 0) : Number(old.active);
-  const config = body.config !== undefined ? String(body.config).trim() : old.config;
-  if (config !== old.config || (active === 1 && Number(old.active) !== 1)) {
+  const serverId = body.server_id !== undefined ? (body.server_id === null || body.server_id === '' ? null : Number(body.server_id)) : (old.server_id == null ? null : Number(old.server_id));
+  if (serverId !== null && (!Number.isInteger(serverId) || serverId <= 0)) return res.status(400).json({ error: 'Choose a valid registered server.' });
+  let config = body.config !== undefined ? String(body.config).trim() : old.config;
+  if (body.server_id !== undefined && serverId !== null) {
+    const server = await run('SELECT config,subscription_url FROM servers WHERE id=?', [serverId]);
+    if (!server.rows.length) return res.status(400).json({ error: 'Registered server not found.' });
+    config = String(server.rows[0].config || server.rows[0].subscription_url || '').trim();
+  }
+  if (serverId !== null && body.server_id === undefined && body.config !== undefined) return res.status(400).json({ error: 'Clear the linked server before editing a plug profile directly.' });
+  if (config !== old.config || (active === 1 && Number(old.active) !== 1) || serverId !== (old.server_id == null ? null : Number(old.server_id))) {
     try { await validatePlugSubscription(config); }
     catch (error) { return res.status(400).json({ error: error.message }); }
   }
-  await run(`UPDATE plugs SET name=?,network=?,host_network=?,data_limit_gb=?,config=?,active=? WHERE id=?`,
-    [name, body.network ?? old.network, body.host_network ?? old.host_network, dataLimitGB, config, active, id]);
+  await run(`UPDATE plugs SET name=?,network=?,host_network=?,data_limit_gb=?,config=?,server_id=?,active=? WHERE id=?`,
+    [name, body.network ?? old.network, body.host_network ?? old.host_network, dataLimitGB, config, serverId, active, id]);
   await logAction(null, 'admin', name, 'plug_updated');
   res.json({ ok: true });
 });
@@ -1133,8 +1158,9 @@ app.get('/api/client/profile', async (req, res) => {
   if (blockedRecord) return res.json({ status: 'blocked', device_id: deviceId, block_reason: blockedRecord.reason || 'Blocked by administrator', blocked_at: blockedRecord.blocked_at, days_left: 0 });
 
   const result = await run(
-    `SELECT c.*, r.username AS reseller_username, p.name AS plug_name, p.config AS plug_config
-     FROM clients c LEFT JOIN resellers r ON r.id=c.reseller_id LEFT JOIN plugs p ON p.id=c.plug_id
+    `SELECT c.*, r.username AS reseller_username, p.name AS plug_name,
+       COALESCE(NULLIF(s.config,''), NULLIF(s.subscription_url,''), p.config) AS plug_config
+     FROM clients c LEFT JOIN resellers r ON r.id=c.reseller_id LEFT JOIN plugs p ON p.id=c.plug_id LEFT JOIN servers s ON s.id=p.server_id
      WHERE c.device_id=?`, [deviceId]);
 
   if (!result.rows.length) return res.json({ status: 'unlinked' });
