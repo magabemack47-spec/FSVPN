@@ -732,25 +732,33 @@ void selectPlug(int index) {
   }
 }
 Future<void> connect() async {
-  // Cached data is for offline display only, never fresh tunnel authorization.
-  await refreshFromPanel();
-  if (!isPanelConnected) {
-    throw Exception(
-      'FS VPN cannot reach the account panel. To connect using carrier zero-rated access, the carrier route must allow the panel, the subscription URL host (if separate), and your authorised VPN server. Zero-rating is controlled by your carrier; saved account details alone cannot authorize a tunnel.',
-    );
-  }
-  if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
-    throw Exception('No active plug. Send your Device ID to your seller first.');
-  }
   if (isConnecting || isConnected || isTunnelConnected) return;
+
+  // Publish the connecting state before any network request so the UI does
+  // not appear frozen while the account panel is being checked.
   isConnecting = true;
   isVerifying = false;
   isConnected = false;
   isTunnelConnected = false;
   pingMs = 0;
-  statusMessage = 'CONNECTING...';
-  addLog('Preparing VPN connection...');
+  statusMessage = 'CHECKING ACCOUNT...';
+  addLog('Checking the active account with the panel...');
+
   try {
+    // Cached account data is for offline display only, never fresh tunnel
+    // authorization. A new connection always requires a live panel response.
+    await refreshFromPanel();
+    if (!isPanelConnected) {
+      throw Exception(
+        'FS VPN cannot reach the account panel. Check your internet connection and confirm that your carrier permits access to the panel, subscription host, and authorised VPN server. Carrier zero-rating is controlled by your carrier.',
+      );
+    }
+    if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
+      throw Exception('No active plug is assigned to this device. Contact your seller.');
+    }
+
+    statusMessage = 'CONNECTING...';
+    addLog('Preparing VPN connection...');
     await _ensureEngineInitialized();
   final source = Uri.tryParse(linkedSubUrl!);
   final sourceScheme = source?.scheme.toUpperCase() ?? 'unknown';
