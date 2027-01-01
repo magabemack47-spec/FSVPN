@@ -39,6 +39,16 @@ class VpnService {
   static const String adminTelegram = 'https://t.me/FourSeven4d7';
   static const Duration requestTimeout = Duration(seconds: 20);
   static const String _cachedProfileKey = 'fs_vpn_cached_profile_v1';
+  static const String _cachedSubscriptionPrefix = 'fs_vpn_cached_subscription_';
+
+  Future<void> _clearCachedSubscriptions(SharedPreferences prefs) async {
+    final keys = prefs.getKeys()
+        .where((key) => key.startsWith(_cachedSubscriptionPrefix))
+        .toList();
+    for (final key in keys) {
+      await prefs.remove(key);
+    }
+  }
   static final http.Client _httpClient = http.Client();
   static Future<void>? _engineInitialization;
 
@@ -354,6 +364,7 @@ Future<void> unlinkDevice() async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.remove('fs_vpn_saved_link');
   await prefs.remove(_cachedProfileKey);
+  await _clearCachedSubscriptions(prefs);
   linkedSubUrl = null; serverName = ''; planName = ''; network = ''; hostNetwork = '';
   validUntil = ''; expiresAt = ''; accountType = 'subscription'; daysLeft = ''; dataLimitGB = 0; dataUsedGB = 0;
   plugPin = ''; plugs = []; announcements = [];
@@ -731,37 +742,101 @@ void selectPlug(int index) {
     }
   }
 }
+// Diagnostic only: this never decides whether the VPN is connected.
+// It distinguishes a live proxy tunnel from working public internet and
+// identifies when fast.com alone is unreachable.
+Future<void> _diagnoseInternetReachability() async {
+  try {
+    final fast = await _httpClient
+        .get(Uri.parse('https://www.fast.com/'))
+        .timeout(const Duration(seconds: 7));
+    if (fast.statusCode >= 200 && fast.statusCode < 400) {
+      addLog('Internet check: fast.com responded through the VPN (HTTP ${fast.statusCode}).');
+    } else {
+      addLog('Internet check: fast.com returned HTTP ${fast.statusCode}; this site may be unavailable.');
+    }
+  } on TimeoutException {
+    addLog('Internet check: fast.com timed out through the VPN.');
+  } catch (error) {
+    addLog('Internet check: fast.com could not be reached through the VPN: $error');
+  }
+
+  try {
+    final general = await _httpClient
+        .get(Uri.parse('https://www.google.com/generate_204'))
+        .timeout(const Duration(seconds: 7));
+    if (general.statusCode == 204) {
+      addLog('Internet check: general HTTPS connectivity is working through the VPN.');
+    } else {
+      addLog('Internet check: general HTTPS probe returned HTTP ${general.statusCode}.');
+    }
+  } on TimeoutException {
+    addLog('Internet check: general HTTPS connectivity timed out through the VPN.');
+  } catch (error) {
+    addLog('Internet check: general HTTPS connectivity failed through the VPN: $error');
+  }
+}
+
 Future<void> connect() async {
-  // Cached data is for offline display only, never fresh tunnel authorization.
-  await refreshFromPanel();
-  if (!isPanelConnected) {
-    throw Exception(
-      'FS VPN cannot reach the account panel. To connect using carrier zero-rated access, the carrier route must allow the panel, the subscription URL host (if separate), and your authorised VPN server. Zero-rating is controlled by your carrier; saved account details alone cannot authorize a tunnel.',
-    );
-  }
-  if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
-    throw Exception('No active plug. Send your Device ID to your seller first.');
-  }
   if (isConnecting || isConnected || isTunnelConnected) return;
+
+  // Publish the connecting state before any network request so the UI does
+  // not appear frozen while the account panel is being checked.
   isConnecting = true;
   isVerifying = false;
   isConnected = false;
   isTunnelConnected = false;
   pingMs = 0;
-  statusMessage = 'CONNECTING...';
-  addLog('Preparing VPN connection...');
+  statusMessage = 'CHECKING ACCOUNT...';
+  addLog('Checking the active account with the panel...');
+
   try {
+    // Refresh account status when reachable. If the panel is unavailable,
+    // allow a previously activated, unexpired account to use its securely
+    // cached subscription body instead of downloading it on every launch.
+    await refreshFromPanel();
+    if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
+      throw Exception('No active plug is assigned to this device. Contact your seller.');
+    }
+
+    statusMessage = 'CONNECTING...';
+    addLog('Preparing VPN connection...');
     await _ensureEngineInitialized();
-  final source = Uri.tryParse(linkedSubUrl!);
-  final sourceScheme = source?.scheme.toUpperCase() ?? 'unknown';
-  final sourceHost = source?.host ?? '';
-  addLog(
-    'Loading the assigned "$planName" plug configuration from '
-    '$sourceScheme${sourceHost.isNotEmpty ? '://$sourceHost' : ''}.',
-  );
-    final subscriptionBody = await _fetchSubscription(linkedSubUrl!);
-    if (subscriptionBody.trim().isEmpty) {
-      throw Exception('The subscription returned no configuration data.');
+    final prefs = await SharedPreferences.getInstance();
+    final selectedPlug = plugs.isNotEmpty &&
+            selectedPlugIndex >= 0 &&
+            selectedPlugIndex < plugs.length
+        ? plugs[selectedPlugIndex]
+        : null;
+    final cacheKey = selectedPlug == null
+        ? 'fs_vpn_cached_subscription_legacy'
+        : 'fs_vpn_cached_subscription_${selectedPlug.id}';
+    String subscriptionBody;
+    if (isPanelConnected) {
+      final source = Uri.tryParse(linkedSubUrl!);
+      final sourceScheme = source?.scheme.toUpperCase() ?? 'unknown';
+      final sourceHost = source?.host ?? '';
+      addLog(
+        'Loading the assigned "$planName" plug configuration from '
+        '$sourceScheme${sourceHost.isNotEmpty ? '://$sourceHost' : ''}.',
+      );
+      subscriptionBody = await _fetchSubscription(linkedSubUrl!);
+      if (subscriptionBody.trim().isEmpty) {
+        throw Exception('The subscription returned no configuration data.');
+      }
+      await prefs.setString(cacheKey, subscriptionBody);
+      addLog('Subscription profile saved for future offline connection attempts.');
+    } else {
+      final expiry = DateTime.tryParse(expiresAt);
+      if (expiry != null && DateTime.now().isAfter(expiry)) {
+        _setExpired();
+        throw Exception('Your saved subscription has expired. Connect online or contact your seller to renew it.');
+      }
+      subscriptionBody = prefs.getString(cacheKey) ?? '';
+      if (subscriptionBody.trim().isEmpty) {
+        throw Exception('No saved server profile is available. Connect once while online to download your subscription.');
+      }
+      addLog('Panel is offline. Using the previously downloaded subscription for this active, unexpired account.');
     }
     _validateSubscriptionBody(subscriptionBody);
     final body = _prepareDirectProxyConfiguration(subscriptionBody);
@@ -866,6 +941,7 @@ Future<void> connect() async {
     statusMessage = 'CONNECTED';
     addLog('Server verified through the VPN tunnel (' + verification.ping.toString() + ' ms).');
     await sendHeartbeat();
+    unawaited(_diagnoseInternetReachability());
   } catch (error) {
     try { await _engine.disconnect(); } catch (_) {}
     isConnected = false;
@@ -976,6 +1052,7 @@ Future<void> refreshFromPanel() async {
     if (response.statusCode == 404) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cachedProfileKey);
+      await _clearCachedSubscriptions(prefs);
       _setInactive('NO ACTIVE PLUG');
       if (isConnected || isTunnelConnected) await disconnect();
       addLog('Panel confirmed that this device has no active account; any existing tunnel was stopped.');
@@ -1050,16 +1127,19 @@ Future<void> refreshFromPanel() async {
     } else if (status == 'blocked') {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cachedProfileKey);
+      await _clearCachedSubscriptions(prefs);
       _setBlocked();
       if (isConnected) await disconnect();
     } else if (status == 'expired') {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cachedProfileKey);
+      await _clearCachedSubscriptions(prefs);
       _setExpired();
       if (isConnected) await disconnect();
     } else {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cachedProfileKey);
+      await _clearCachedSubscriptions(prefs);
       _setInactive('NO ACTIVE PLUG');
       if (isConnected) await disconnect();
     }

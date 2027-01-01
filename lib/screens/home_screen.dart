@@ -109,7 +109,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text("$e"),
+            content: const Text(
+              "Connection failed. Check your account, internet connection and server availability. Technical details are available in Logs.",
+            ),
             backgroundColor: AppColors.danger,
           ),
         );
@@ -245,7 +247,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? "BLOCKED"
                       : showExpired
                           ? "RENEW UR PLUG"
-                          : (vpn.isLinked ? (vpn.isPanelConnected ? "ACTIVE" : "ACTIVE · OFFLINE") : (vpn.isPanelConnected ? "PANEL LINKED · CONFIG NEEDED" : "NOT LINKED")),
+                          : (vpn.isLinked ? (vpn.isPanelConnected ? "ACTIVE" : "SAVED ACCOUNT") : (vpn.isPanelConnected ? "PANEL LINKED · CONFIG NEEDED" : "NOT LINKED")),
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     color: statusColor,
