@@ -742,6 +742,41 @@ void selectPlug(int index) {
     }
   }
 }
+// Diagnostic only: this never decides whether the VPN is connected.
+// It distinguishes a live proxy tunnel from working public internet and
+// identifies when fast.com alone is unreachable.
+Future<void> _diagnoseInternetReachability() async {
+  try {
+    final fast = await _httpClient
+        .get(Uri.parse('https://www.fast.com/'))
+        .timeout(const Duration(seconds: 7));
+    if (fast.statusCode >= 200 && fast.statusCode < 400) {
+      addLog('Internet check: fast.com responded through the VPN (HTTP ${fast.statusCode}).');
+    } else {
+      addLog('Internet check: fast.com returned HTTP ${fast.statusCode}; this site may be unavailable.');
+    }
+  } on TimeoutException {
+    addLog('Internet check: fast.com timed out through the VPN.');
+  } catch (error) {
+    addLog('Internet check: fast.com could not be reached through the VPN: $error');
+  }
+
+  try {
+    final general = await _httpClient
+        .get(Uri.parse('https://www.google.com/generate_204'))
+        .timeout(const Duration(seconds: 7));
+    if (general.statusCode == 204) {
+      addLog('Internet check: general HTTPS connectivity is working through the VPN.');
+    } else {
+      addLog('Internet check: general HTTPS probe returned HTTP ${general.statusCode}.');
+    }
+  } on TimeoutException {
+    addLog('Internet check: general HTTPS connectivity timed out through the VPN.');
+  } catch (error) {
+    addLog('Internet check: general HTTPS connectivity failed through the VPN: $error');
+  }
+}
+
 Future<void> connect() async {
   if (isConnecting || isConnected || isTunnelConnected) return;
 
@@ -906,6 +941,7 @@ Future<void> connect() async {
     statusMessage = 'CONNECTED';
     addLog('Server verified through the VPN tunnel (' + verification.ping.toString() + ' ms).');
     await sendHeartbeat();
+    unawaited(_diagnoseInternetReachability());
   } catch (error) {
     try { await _engine.disconnect(); } catch (_) {}
     isConnected = false;
