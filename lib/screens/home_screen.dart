@@ -247,7 +247,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? "BLOCKED"
                       : showExpired
                           ? "RENEW UR PLUG"
-                          : (vpn.isLinked ? (vpn.isPanelConnected ? "ACTIVE" : "ACTIVE · OFFLINE") : (vpn.isPanelConnected ? "PANEL LINKED · CONFIG NEEDED" : "NOT LINKED")),
+                          : (vpn.isLinked ? (vpn.isPanelConnected ? "ACTIVE" : "SAVED ACCOUNT") : (vpn.isPanelConnected ? "PANEL LINKED · CONFIG NEEDED" : "NOT LINKED")),
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     color: statusColor,
