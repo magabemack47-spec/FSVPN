@@ -181,7 +181,8 @@ async function resellerActive(id) {
   return r && r.status === 'active' ? r : null;
 }
 async function getClientPlugs(id) {
-  const result = await run(`SELECT p.*, COALESCE(NULLIF(s.config,''), NULLIF(s.subscription_url,''), p.config) AS config
+  const result = await run(`SELECT p.id,p.name,p.network,p.host_network,p.data_limit_gb,p.active,p.created_at,p.server_id,
+    COALESCE(NULLIF(s.config,''), NULLIF(s.subscription_url,''), p.config) AS config
     FROM client_plugs cp JOIN plugs p ON p.id=cp.plug_id LEFT JOIN servers s ON s.id=p.server_id
     WHERE cp.client_id=? AND p.active=1 ORDER BY p.id`, [id]);
   return result.rows;
@@ -588,7 +589,9 @@ app.post('/api/client/redeem-trial', async (req, res) => {
 });
 
 app.get('/api/admin/plugs', admin, async (req, res) => {
-  const result = await run(`SELECT p.*, s.name AS server_name FROM plugs p LEFT JOIN servers s ON s.id=p.server_id ORDER BY p.id DESC`);
+  const result = await run(`SELECT p.*, s.name AS server_name,
+    COALESCE(NULLIF(s.config,''), NULLIF(s.subscription_url,''), p.config) AS effective_config
+    FROM plugs p LEFT JOIN servers s ON s.id=p.server_id ORDER BY p.id DESC`);
   res.json({ ok: true, plugs: result.rows });
 });
 app.post('/api/admin/plugs', admin, async (req, res) => {
