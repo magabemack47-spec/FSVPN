@@ -873,14 +873,16 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
 
   <section class="section" id="page-servers">
    <div class="card"><div class="eyebrow">Infrastructure</div><div class="card-title">Add / update server</div>
-    <input id="s_name" placeholder="Server name"><select id="s_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select>
-    <input id="s_sub" placeholder="Subscription URL"><select id="s_status"><option value="up">Server Up</option><option value="down">Server Down</option></select>
-    <button class="btn block" id="createServerBtn">Save server</button>
+    <input id="s_name" placeholder="Server name (for example Contabo VPS)">
+    <select id="s_protocol"><option value="Shadowsocks">Shadowsocks</option><option value="VLESS">VLESS</option><option value="VMess">VMess</option><option value="Trojan">Trojan</option></select>
+    <textarea id="s_config" rows="4" placeholder="Paste the complete authorised server profile (ss://, vless://, vmess:// or trojan://)"></textarea>
+    <p class="item-meta">Servers are infrastructure records, not mobile networks. A saved profile is not proof of reachability. New servers stay Down/pending until a real tunnel test is completed.</p>
+    <button class="btn block" id="createServerBtn">Register server</button>
    </div>
    <div class="card">
     <div class="row-between"><div class="card-title">Live server ping</div><button class="btn small secondary" id="serverPingRefresh">Refresh</button></div>
     <div id="serverHealth" class="empty">Checking servers…</div>
-    <div class="item-meta">The panel does not probe configured server hosts. This list shows saved server status only, not live connectivity.</div>
+    <div class="item-meta">The panel records server configuration but does not claim a live tunnel check. Do not mark a server Up until the Android app completes a real connection test.</div>
    </div>
    <div class="card"><div class="card-title">Registered servers</div><div id="serverList" class="empty">Loading…</div></div>
   </section>
@@ -904,8 +906,8 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
     <div class="grid2"><select id="p_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select><select id="p_host"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select></div>
     <input id="p_limit" type="number" min="0" step="0.1" value="0" placeholder="Default data limit GB (0 = unlimited)">
     <p class="item-meta">Set the default allowance in GB. Enter 0 for unlimited.</p>
-    <textarea id="p_config" rows="4" placeholder="Paste an authorised HTTPS subscription URL or complete ss://, vless://, vmess:// or trojan:// profile here"></textarea>
-    <p class="item-meta">This is the connection profile the app receives for customers assigned to this plug. You can paste an HTTPS subscription URL or a complete authorised profile such as ss://, vless://, vmess://, trojan://, socks:// or http://. Saving checks the profile format only; it does not prove the VPS is reachable or that an Android tunnel works.</p>
+    <label class="field-label" for="p_server">Registered VPS server</label><select id="p_server"><option value="">Choose a registered server</option></select>
+    <p class="item-meta">Choose the VPS registered under Servers. The app receives that server's profile through this plug. Mobile network and host-network settings stay here in Plugs.</p>
     <button class="btn block" id="createPlugBtn">Create plug</button>
    </div>
    <div class="card"><div class="card-title">Available plugs</div><div id="plugList" class="empty">Loading…</div></div>
@@ -1256,12 +1258,13 @@ async function loadServers(){
  await loadServerHealth("serverHealth");
  const list=arrayData(await api("/api/admin/servers"),"servers");const el=$("serverList");
  if(!Array.isArray(list)||!list.length)return empty(el);
- el.innerHTML=list.map(s=>`<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><div class="actions"><button class="btn small secondary" data-action="server-toggle" data-id="${num(s.id)}" data-status="${String(s.status).toLowerCase()==="up"?"down":"up"}">${String(s.status).toLowerCase()==="up"?"Mark down":"Mark up"}</button><button class="btn small danger" data-action="server-delete" data-id="${num(s.id)}">Delete</button></div></div><div class="item-meta">Status: ${statusTag(s.status)}<br>Subscription: ${esc(s.subscription_url||"Not set")}</div></div>`).join("");
+ el.innerHTML=list.map(s=>`<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} · ${esc(s.protocol||"Unknown")}</div><div class="actions"><button class="btn small secondary" data-action="server-edit" data-id="${num(s.id)}">Update profile</button><button class="btn small danger" data-action="server-delete" data-id="${num(s.id)}">Delete</button></div></div><div class="item-meta">Status: ${String(s.status).toLowerCase()==="up"?"Up (manually set)":"Down / not verified"} · ${s.config||s.subscription_url?"Profile saved":"Profile missing"}<br>Network targeting belongs in Plugs.</div></div>`).join("");
 }
 async function createServer(){
- const name=$("s_name").value.trim(),url=$("s_sub").value.trim();if(!name){toast("Enter a server name.",true);return;}
- await api("/api/admin/servers",body({name,network:$("s_network").value,subscription_url:url,status:$("s_status").value}));
- $("s_name").value="";$("s_sub").value="";toast("Server saved.");loadServers();
+ const name=$("s_name").value.trim(),config=$("s_config").value.trim(),protocol=$("s_protocol").value;if(!name){toast("Enter a server name.",true);return;}
+ if(!config){toast("Paste the authorised server profile first.",true);return;}
+ await api("/api/admin/servers",body({name,protocol,config}));
+ $("s_name").value="";$("s_config").value="";toast("Server registered as Down/pending. Next, assign it to a plug.");await loadServers();await loadPlugs();
 }
 async function loadResellerPlugOptions(selected=[]){
  const plugs=arrayData(await api("/api/admin/plugs"),"plugs").filter(p=>Number(p.active)!==0);
@@ -1291,17 +1294,24 @@ async function createReseller(){
  toast("Reseller created with selected plug permissions.");await loadResellers();
 }
 async function loadPlugs(){
- const list=arrayData(await api("/api/admin/plugs"),"plugs");const el=$("plugList");if(!list.length)return empty(el);
- el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><div class="actions"><button class="btn small secondary" data-action="plug-edit" data-id="${num(p.id)}" data-config="${esc(p.config||"")}">Edit connection profile</button><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div></div><div class="item-meta">Host network: ${esc(p.host_network||p.network||"Telkom")} · Default limit: ${num(p.data_limit_gb).toFixed(3)} GB · ${p.config?"Profile saved · connection not yet tested":"Profile missing"}</div></div>`).join("");
+ const list=arrayData(await api("/api/admin/plugs"),"plugs");const el=$("plugList");if(!list.length){empty(el);return;}
+ el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><div class="actions"><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div></div><div class="item-meta">Server: ${esc(p.server_name||"Legacy direct profile")} · Host network: ${esc(p.host_network||p.network||"all")} · Default limit: ${num(p.data_limit_gb).toFixed(3)} GB · ${p.config?"Profile saved · tunnel not yet verified":"Profile missing"}</div></div>`).join("");
+ await loadPlugServerOptions();
+}
+async function loadPlugServerOptions(){
+ const servers=arrayData(await api("/api/admin/servers"),"servers");
+ const el=$("p_server"),current=el.value;
+ el.innerHTML='<option value="">Choose a registered server</option>'+servers.map(v=>`<option value="${num(v.id)}">${esc(v.name)} · ${esc(v.protocol||"")}</option>`).join("");
+ if(current&&servers.some(v=>String(v.id)===current))el.value=current;
 }
 async function createPlug(){
- const name=$("p_name").value.trim(),config=$("p_config").value.trim();if(!name){toast("Enter a plug name.",true);return;}
- if(!config){toast("Add an authorised VPN subscription URL or server link before creating this plug.",true);return;}
- await api("/api/admin/plugs",body({name,network:$("p_network").value,host_network:$("p_host").value,data_limit_gb:num($("p_limit").value),config}));
- $("p_name").value="";$("p_limit").value="0";$("p_config").value="";toast("Plug created with server configuration.");await loadPlugs();
+ const name=$("p_name").value.trim(),server_id=Number($("p_server").value);if(!name){toast("Enter a plug name.",true);return;}
+ if(!Number.isInteger(server_id)||server_id<=0){toast("Register and select a VPS server first.",true);return;}
+ await api("/api/admin/plugs",body({name,network:$("p_network").value,host_network:$("p_host").value,data_limit_gb:num($("p_limit").value),server_id}));
+ $("p_name").value="";$("p_limit").value="0";$("p_server").value="";toast("Plug created and linked to the registered VPS.");await loadPlugs();
 }
 async function loadAdminPlugSelect(){
- const plugs=arrayData(await api("/api/admin/plugs"),"plugs");$("a_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"Telkom")})</option>`).join("");
+ const plugs=arrayData(await api("/api/admin/plugs"),"plugs");$("a_plug").innerHTML=plugs.map(p=>`<option value="${num(p.id)}">${esc(p.name)} (${esc(p.network||"all")})</option>`).join("");
 }
 async function adminPlugDevice(){
  const device_id=$("a_device").value.trim(),days=$("a_days").value.trim();if(!device_id||!days||num(days)<1){toast("Enter a device ID and valid number of days.",true);return;}
@@ -1577,12 +1587,17 @@ if(actionName==="trial-copy"){await navigator.clipboard.writeText(extra.code||""
   await api(`/api/admin/announcements/${id}`,{method:"DELETE"});
   toast("Announcement deleted.");await loadAnnouncements();return;
  }
+ if(actionName==="server-edit"){
+  const name=prompt("Server name:");if(name===null)return;
+  const config=prompt("Paste the replacement authorised server profile (keep it private):");if(config===null)return;
+  if(!name.trim()||!config.trim()){toast("Server name and profile are required.",true);return;}
+  const current=arrayData(await api("/api/admin/servers"),"servers").find(v=>Number(v.id)===Number(id));
+  if(!current){toast("Server not found.",true);return;}
+  await api(`/api/admin/servers/${id}`,put({name:name.trim(),config:config.trim(),protocol:current.protocol,status:"down"}));
+  toast("Server profile updated. It is Down pending a real connection test.");await loadServers();return;
+ }
  if(actionName==="plug-edit"){
-  const item=document.querySelector(`[data-action="plug-edit"][data-id="${CSS.escape(String(id))}"]`);
-  const config=prompt("Paste the complete authorised VPN profile (for example ss://...) or HTTPS subscription URL:",item?.dataset.config||"");if(config===null)return;
-  if(!config.trim()){toast("Configuration cannot be empty.",true);return;}
-  await api(`/api/admin/plugs/${id}`,put({config:config.trim()}));
-  toast("Plug configuration updated.");await loadPlugs();return;
+  toast("Edit this plug's server assignment by recreating the plug; existing legacy profiles remain unchanged.",true);return;
  }
  if(actionName==="client-plugs"){
   const data=await api(`/api/admin/clients/${id}/plugs`);
