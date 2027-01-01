@@ -1295,7 +1295,7 @@ async function createReseller(){
 }
 async function loadPlugs(){
  const list=arrayData(await api("/api/admin/plugs"),"plugs");const el=$("plugList");if(!list.length){empty(el);return;}
- el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><div class="actions"><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div></div><div class="item-meta">Server: ${esc(p.server_name||"Legacy direct profile")} · Host network: ${esc(p.host_network||p.network||"all")} · Default limit: ${num(p.data_limit_gb).toFixed(3)} GB · ${p.config?"Profile saved · tunnel not yet verified":"Profile missing"}</div></div>`).join("");
+ el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><div class="actions"><button class="btn small secondary" data-action="plug-server-edit" data-id="${num(p.id)}">Change VPS</button><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div></div><div class="item-meta">Server: ${esc(p.server_name||"Legacy direct profile")} · Host network: ${esc(p.host_network||p.network||"all")} · Default limit: ${num(p.data_limit_gb).toFixed(3)} GB · ${p.effective_config||p.config?"Profile saved · tunnel not yet verified":"Profile missing"}</div></div>`).join("");
  await loadPlugServerOptions();
 }
 async function loadPlugServerOptions(){
@@ -1596,8 +1596,18 @@ if(actionName==="trial-copy"){await navigator.clipboard.writeText(extra.code||""
   await api(`/api/admin/servers/${id}`,put({name:name.trim(),config:config.trim(),protocol:current.protocol,status:"down"}));
   toast("Server profile updated. It is Down pending a real connection test.");await loadServers();return;
  }
+ if(actionName==="plug-server-edit"){
+  const servers=arrayData(await api("/api/admin/servers"),"servers");
+  if(!servers.length){toast("Register a VPS under Servers first.",true);return;}
+  const choices=servers.map(v=>String(v.id)+": "+v.name+" ("+v.protocol+")").join("\n");
+  const selected=prompt("Enter the registered VPS ID for this plug:\n"+choices,"");if(selected===null)return;
+  const serverId=Number(selected);
+  if(!Number.isInteger(serverId)||!servers.some(v=>Number(v.id)===serverId)){toast("Choose a valid registered VPS ID.",true);return;}
+  await api("/api/admin/plugs/"+id,put({server_id:serverId}));
+  toast("Plug linked to the selected VPS. The app will receive its profile.");await loadPlugs();return;
+ }
  if(actionName==="plug-edit"){
-  toast("Edit this plug's server assignment by recreating the plug; existing legacy profiles remain unchanged.",true);return;
+  toast("This plug is linked to a registered server. Use Change VPS to select its connection.",true);return;
  }
  if(actionName==="client-plugs"){
   const data=await api(`/api/admin/clients/${id}/plugs`);
