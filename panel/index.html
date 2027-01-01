@@ -904,8 +904,8 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
     <div class="grid2"><select id="p_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select><select id="p_host"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select></div>
     <input id="p_limit" type="number" min="0" step="0.1" value="0" placeholder="Default data limit GB (0 = unlimited)">
     <p class="item-meta">Set the default allowance in GB. Enter 0 for unlimited.</p>
-    <textarea id="p_config" rows="4" placeholder="Paste an authorised VPN subscription URL or server configuration link here"></textarea>
-    <p class="item-meta">This is the configuration the app uses for customers assigned to this plug. Paste an HTTPS subscription URL or authorised VLESS, VMess, Trojan, Shadowsocks, SOCKS/SOCKS5, or HTTP proxy links (one link per line).</p>
+    <textarea id="p_config" rows="4" placeholder="Paste an authorised HTTPS subscription URL or complete ss://, vless://, vmess:// or trojan:// profile here"></textarea>
+    <p class="item-meta">This is the connection profile the app receives for customers assigned to this plug. You can paste an HTTPS subscription URL or a complete authorised profile such as ss://, vless://, vmess://, trojan://, socks:// or http://. Saving checks the profile format only; it does not prove the VPS is reachable or that an Android tunnel works.</p>
     <button class="btn block" id="createPlugBtn">Create plug</button>
    </div>
    <div class="card"><div class="card-title">Available plugs</div><div id="plugList" class="empty">Loading…</div></div>
@@ -1292,7 +1292,7 @@ async function createReseller(){
 }
 async function loadPlugs(){
  const list=arrayData(await api("/api/admin/plugs"),"plugs");const el=$("plugList");if(!list.length)return empty(el);
- el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><div class="actions"><button class="btn small secondary" data-action="plug-edit" data-id="${num(p.id)}" data-config="${esc(p.config||"")}">Edit config</button><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div></div><div class="item-meta">Host network: ${esc(p.host_network||p.network||"Telkom")} · Default limit: ${num(p.data_limit_gb).toFixed(3)} GB · ${p.config?"Configuration saved":"Configuration missing"}</div></div>`).join("");
+ el.innerHTML=list.map(p=>`<div class="item"><div class="row-between"><div class="item-name">${esc(p.name)} ${netTag(p.network)}</div><div class="actions"><button class="btn small secondary" data-action="plug-edit" data-id="${num(p.id)}" data-config="${esc(p.config||"")}">Edit connection profile</button><button class="btn small danger" data-action="plug-delete" data-id="${num(p.id)}">Delete</button></div></div><div class="item-meta">Host network: ${esc(p.host_network||p.network||"Telkom")} · Default limit: ${num(p.data_limit_gb).toFixed(3)} GB · ${p.config?"Profile saved · connection not yet tested":"Profile missing"}</div></div>`).join("");
 }
 async function createPlug(){
  const name=$("p_name").value.trim(),config=$("p_config").value.trim();if(!name){toast("Enter a plug name.",true);return;}
@@ -1579,7 +1579,7 @@ if(actionName==="trial-copy"){await navigator.clipboard.writeText(extra.code||""
  }
  if(actionName==="plug-edit"){
   const item=document.querySelector(`[data-action="plug-edit"][data-id="${CSS.escape(String(id))}"]`);
-  const config=prompt("Paste the authorised VPN subscription URL or server configuration link:",item?.dataset.config||"");if(config===null)return;
+  const config=prompt("Paste the complete authorised VPN profile (for example ss://...) or HTTPS subscription URL:",item?.dataset.config||"");if(config===null)return;
   if(!config.trim()){toast("Configuration cannot be empty.",true);return;}
   await api(`/api/admin/plugs/${id}`,put({config:config.trim()}));
   toast("Plug configuration updated.");await loadPlugs();return;
