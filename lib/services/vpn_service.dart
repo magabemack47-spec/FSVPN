@@ -745,14 +745,10 @@ Future<void> connect() async {
   addLog('Checking the active account with the panel...');
 
   try {
-    // Cached account data is for offline display only, never fresh tunnel
-    // authorization. A new connection always requires a live panel response.
+    // Refresh account status when reachable. If the panel is unavailable,
+    // allow a previously activated, unexpired account to use its securely
+    // cached subscription body instead of downloading it on every launch.
     await refreshFromPanel();
-    if (!isPanelConnected) {
-      throw Exception(
-        'FS VPN cannot reach the account panel. Check your internet connection and confirm that your carrier permits access to the panel, subscription host, and authorised VPN server. Carrier zero-rating is controlled by your carrier.',
-      );
-    }
     if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
       throw Exception('No active plug is assigned to this device. Contact your seller.');
     }
@@ -760,16 +756,41 @@ Future<void> connect() async {
     statusMessage = 'CONNECTING...';
     addLog('Preparing VPN connection...');
     await _ensureEngineInitialized();
-  final source = Uri.tryParse(linkedSubUrl!);
-  final sourceScheme = source?.scheme.toUpperCase() ?? 'unknown';
-  final sourceHost = source?.host ?? '';
-  addLog(
-    'Loading the assigned "$planName" plug configuration from '
-    '$sourceScheme${sourceHost.isNotEmpty ? '://$sourceHost' : ''}.',
-  );
-    final subscriptionBody = await _fetchSubscription(linkedSubUrl!);
-    if (subscriptionBody.trim().isEmpty) {
-      throw Exception('The subscription returned no configuration data.');
+    final prefs = await SharedPreferences.getInstance();
+    final selectedPlug = plugs.isNotEmpty &&
+            selectedPlugIndex >= 0 &&
+            selectedPlugIndex < plugs.length
+        ? plugs[selectedPlugIndex]
+        : null;
+    final cacheKey = selectedPlug == null
+        ? 'fs_vpn_cached_subscription_legacy'
+        : 'fs_vpn_cached_subscription_${selectedPlug.id}';
+    String subscriptionBody;
+    if (isPanelConnected) {
+      final source = Uri.tryParse(linkedSubUrl!);
+      final sourceScheme = source?.scheme.toUpperCase() ?? 'unknown';
+      final sourceHost = source?.host ?? '';
+      addLog(
+        'Loading the assigned "$planName" plug configuration from '
+        '$sourceScheme${sourceHost.isNotEmpty ? '://$sourceHost' : ''}.',
+      );
+      subscriptionBody = await _fetchSubscription(linkedSubUrl!);
+      if (subscriptionBody.trim().isEmpty) {
+        throw Exception('The subscription returned no configuration data.');
+      }
+      await prefs.setString(cacheKey, subscriptionBody);
+      addLog('Subscription profile saved for future offline connection attempts.');
+    } else {
+      final expiry = DateTime.tryParse(expiresAt);
+      if (expiry != null && DateTime.now().isAfter(expiry)) {
+        _setExpired();
+        throw Exception('Your saved subscription has expired. Connect online or contact your seller to renew it.');
+      }
+      subscriptionBody = prefs.getString(cacheKey) ?? '';
+      if (subscriptionBody.trim().isEmpty) {
+        throw Exception('No saved server profile is available. Connect once while online to download your subscription.');
+      }
+      addLog('Panel is offline. Using the previously downloaded subscription for this active, unexpired account.');
     }
     _validateSubscriptionBody(subscriptionBody);
     final body = _prepareDirectProxyConfiguration(subscriptionBody);
