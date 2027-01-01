@@ -109,7 +109,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text("$e"),
+            content: const Text(
+              "Connection failed. Check your account, internet connection and server availability. Technical details are available in Logs.",
+            ),
             backgroundColor: AppColors.danger,
           ),
         );
