@@ -832,7 +832,7 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
      <button class="btn small secondary" id="pingRefresh">Refresh</button>
     </div>
     <div id="dashHealth" class="empty">Checking configured servers…</div>
-    <div class="item-meta">Server reachability is not probed by the panel backend. Check connection status from the authorised VPN client.</div>
+    <div class="item-meta">TCP port reachability is checked from the panel. This does not verify VPN authentication or a complete client tunnel.</div>
    </div>
    <div class="card">
     <div class="row-between"><div class="card-title">Quick actions</div></div>
@@ -874,13 +874,13 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
   <section class="section" id="page-servers">
    <div class="card"><div class="eyebrow">Infrastructure</div><div class="card-title">Add / update server</div>
     <input id="s_name" placeholder="Server name"><select id="s_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option><option>Rain</option></select>
-    <input id="s_sub" placeholder="Subscription URL"><select id="s_status"><option value="up">Server Up</option><option value="down">Server Down</option></select>
+    <input id="s_sub" placeholder="HTTPS subscription URL or direct server profile"><select id="s_status"><option value="up">Server Up</option><option value="down">Server Down</option></select>
     <button class="btn block" id="createServerBtn">Save server</button>
    </div>
    <div class="card">
-    <div class="row-between"><div class="card-title">Live server ping</div><button class="btn small secondary" id="serverPingRefresh">Refresh</button></div>
+    <div class="row-between"><div class="card-title">Live server reachability</div><button class="btn small secondary" id="serverPingRefresh">Refresh</button></div>
     <div id="serverHealth" class="empty">Checking servers…</div>
-    <div class="item-meta">The panel does not probe configured server hosts. This list shows saved server status only, not live connectivity.</div>
+    <div class="item-meta">Checks up to three configured profile endpoints over TCP. A reachable port does not prove VPN authentication or a complete tunnel.</div>
    </div>
    <div class="card"><div class="card-title">Registered servers</div><div id="serverList" class="empty">Loading…</div></div>
   </section>
@@ -1130,9 +1130,15 @@ async function loadServerHealth(targetId){
   const list=arrayData(data,"servers");
   if(!list.length){empty(el,"No servers configured yet.");return;}
   el.innerHTML=list.map(s=>{
-   const state=String(s.status||"").toLowerCase();
-   const label=state==="up"?"CONFIGURED UP":(state==="down"?"CONFIGURED DOWN":"STATUS UNKNOWN");
-   return `<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><span class="status">${label}</span></div><div class="item-meta">Live reachability: <b>NOT CHECKED</b></div></div>`;
+   const health=String(s.health_status||"").toLowerCase();
+   const labels={reachable:"TCP PORT REACHABLE",unreachable:"TCP PORT UNREACHABLE",not_configured:"CONFIG NEEDED",check_error:"CHECK ERROR"};
+   const label=labels[health]||"NOT CHECKED";
+   const latency=s.latency_ms!==null&&s.latency_ms!==undefined&&Number.isFinite(Number(s.latency_ms))?`${Math.round(Number(s.latency_ms))} ms`:"";
+   const detail=health==="reachable"
+    ? `TCP latency: <b>${latency}</b> · ${num(s.reachable_profiles)}/${num(s.profiles_tested)} profiles reachable`
+    : esc(s.health_message||"No health result available.");
+   const adminState=String(s.status||"").toUpperCase();
+   return `<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><span class="status">${label}</span></div><div class="item-meta">${detail}<br>Admin setting: ${esc(adminState)}</div></div>`;
   }).join("");
  }catch(e){empty(el,e.message||"Unable to check server health.");}
 }
