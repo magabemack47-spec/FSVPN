@@ -339,9 +339,6 @@ Future<void> setDnsServers(List<String> servers) async {
     if (lower == 'local' || lower == 'system' || lower.startsWith('dhcp://')) {
       throw Exception('Choose a remote DNS server. System/DHCP DNS is reserved for the direct resolver to avoid DNS leaks.');
     }
-    if (!SingBoxDnsServer.isValid(address)) {
-      throw Exception('Invalid DNS server: $address. Use an IP address or a supported DNS URL.');
-    }
   }
 
   final updated = await _engine.setDnsServers(normalized);
@@ -355,8 +352,8 @@ Future<void> setDnsServers(List<String> servers) async {
     await prefs.setStringList('fs_vpn_custom_dns', normalized);
   }
   addLog(normalized.isEmpty
-      ? 'Automatic DNS restored; sing-box default encrypted remote DNS is active.'
-      : 'Remote DNS servers saved. sing-box routes the remote resolver through the VPN (${normalized.length} server(s)).');
+      ? 'Automatic DNS restored; sing-box built-in DNS defaults are active.'
+      : 'Custom remote DNS server list saved in sing-box (${normalized.length} server(s)).');
 }
 Future<void> openVpnSafetySettings() async {
   await _ensureEngineInitialized();
