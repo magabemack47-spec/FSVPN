@@ -6,7 +6,7 @@ const allowedProxySchemes = new Set([
 ]);
 const allowedJsonOutbounds = new Set([
   'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http',
-  'hysteria', 'hysteria2', 'tuic', 'anytls', 'wireguard', 'trusttunnel', 'masque',
+  'hysteria', 'hysteria2', 'tuic', 'anytls', 'trusttunnel', 'masque',
 ]);
 
 function decodeSubscriptionText(value) {
@@ -44,13 +44,6 @@ function parseSupportedSubscription(raw) {
       if (nonProxyTypes.has(type)) continue;
       if (!allowedJsonOutbounds.has(type)) {
         throw new Error('Unsupported protocol "' + (type || 'unknown') + '". Remove unsupported outbounds before saving this plug.');
-      }
-      if (type === 'wireguard') {
-        if (!Array.isArray(item.peers) || item.peers.length === 0) {
-          throw new Error('WireGuard configuration has no peers.');
-        }
-        links.push({ type, server: 'wireguard-peer', port: 1 });
-        continue;
       }
       links.push({
         type,
