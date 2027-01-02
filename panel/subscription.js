@@ -1,7 +1,13 @@
 'use strict';
 
-const allowedProxySchemes = new Set(['vless','vmess','trojan','ss','socks','socks5','http']);
-const allowedJsonOutbounds = new Set(['vless','vmess','trojan','shadowsocks','socks','http']);
+const allowedProxySchemes = new Set([
+  'vless', 'vmess', 'trojan', 'ss', 'socks', 'socks5', 'socks5h', 'socks4', 'http', 'https',
+  'hysteria', 'hysteria2', 'hy2', 'tuic', 'anytls', 'wireguard', 'wg', 'tt',
+]);
+const allowedJsonOutbounds = new Set([
+  'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http',
+  'hysteria', 'hysteria2', 'tuic', 'anytls', 'wireguard', 'trusttunnel', 'masque',
+]);
 
 function decodeSubscriptionText(value) {
   const text = String(value || '').trim();
@@ -38,6 +44,13 @@ function parseSupportedSubscription(raw) {
       if (nonProxyTypes.has(type)) continue;
       if (!allowedJsonOutbounds.has(type)) {
         throw new Error('Unsupported protocol "' + (type || 'unknown') + '". Remove unsupported outbounds before saving this plug.');
+      }
+      if (type === 'wireguard') {
+        if (!Array.isArray(item.peers) || item.peers.length === 0) {
+          throw new Error('WireGuard configuration has no peers.');
+        }
+        links.push({ type, server: 'wireguard-peer', port: 1 });
+        continue;
       }
       links.push({
         type,
