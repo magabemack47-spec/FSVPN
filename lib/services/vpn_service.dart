@@ -322,10 +322,31 @@ Future<List<String>> getDnsServers() async {
 
 Future<void> setDnsServers(List<String> servers) async {
   await _ensureEngineInitialized();
-  final normalized = servers.map((value) => value.trim()).where((value) => value.isNotEmpty).toList();
+  final normalized = <String>[];
+  final seen = <String>{};
+  for (final value in servers) {
+    final address = value.trim();
+    if (address.isEmpty) continue;
+    final key = address.toLowerCase();
+    if (seen.add(key)) normalized.add(address);
+  }
+
+  // The configured list replaces sing-box's remote resolver, which is routed
+  // through the proxy. Do not accept "local"/DHCP resolvers here: those can
+  // send DNS requests through the underlying network instead of the tunnel.
+  for (final address in normalized) {
+    final lower = address.toLowerCase();
+    if (lower == 'local' || lower == 'system' || lower.startsWith('dhcp://')) {
+      throw Exception('Choose a remote DNS server. System/DHCP DNS is reserved for the direct resolver to avoid DNS leaks.');
+    }
+    if (!SingBoxDnsServer.isValid(address)) {
+      throw Exception('Invalid DNS server: $address. Use an IP address or a supported DNS URL.');
+    }
+  }
+
   final updated = await _engine.setDnsServers(normalized);
   if (!updated && normalized.isNotEmpty) {
-    throw Exception('One or more DNS addresses are invalid. Use an IP address or a supported encrypted DNS URL.');
+    throw Exception('The DNS server list was rejected by sing-box. Check each address and try again.');
   }
   final prefs = await SharedPreferences.getInstance();
   if (normalized.isEmpty) {
@@ -334,8 +355,8 @@ Future<void> setDnsServers(List<String> servers) async {
     await prefs.setStringList('fs_vpn_custom_dns', normalized);
   }
   addLog(normalized.isEmpty
-      ? 'Custom DNS disabled; sing-box default DNS is active.'
-      : 'Custom DNS servers saved and will be restored after app restart (${normalized.length}).');
+      ? 'Automatic DNS restored; sing-box default encrypted remote DNS is active.'
+      : 'Remote DNS servers saved. sing-box routes the remote resolver through the VPN (${normalized.length} server(s)).');
 }
 Future<void> openVpnSafetySettings() async {
   await _ensureEngineInitialized();
