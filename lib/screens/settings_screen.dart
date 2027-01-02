@@ -140,7 +140,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (current.isNotEmpty) {
         dnsMode = current.every((server) {
           final scheme = Uri.tryParse(server)?.scheme.toLowerCase() ?? '';
-          return {'tls', 'dot', 'https', 'doh', 'quic', 'doq', 'h3', 'http3'}.contains(scheme);
+          return {'tls', 'https', 'quic'}.contains(scheme);
         }) ? 'encrypted' : 'custom';
       }
     } catch (error) {
@@ -180,9 +180,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 12),
                 Text(
                   dnsMode == 'automatic'
-                      ? 'Uses the built-in sing-box DNS defaults. The remote resolver uses encrypted DNS through the VPN tunnel.'
+                      ? 'Uses the built-in sing-box DNS defaults. Uses the DNS defaults provided by the sing-box engine.'
                       : dnsMode == 'encrypted'
-                          ? 'Enter only encrypted DNS URLs: HTTPS/DoH, TLS/DoT, QUIC/DoQ or HTTP/3.'
+                          ? 'Enter only encrypted DNS URLs: HTTPS/DoH, TLS or QUIC.'
                           : 'Enter remote DNS server IP addresses or supported DNS URLs, one per line. Remote DNS is routed through the VPN.',
                 ),
                 const SizedBox(height: 12),
