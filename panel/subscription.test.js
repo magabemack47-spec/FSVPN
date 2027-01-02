@@ -64,7 +64,7 @@ test('accepts the additional URI protocols supported by the Android importer', (
     'socks4://socks4.example:1080',
     'socks5h://socks5h.example:1080',
     'https://proxy.example:443',
-  ].join('\\n');
+  ].join('\n');
   assert.equal(parseSupportedSubscription(links).length, 11);
 });
 
