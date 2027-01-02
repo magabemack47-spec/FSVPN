@@ -6,9 +6,11 @@ const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const net = require('net');
+const dns = require('dns').promises;
+const https = require('https');
 const crypto = require('crypto');
 const { createClient } = require('@libsql/client');
-const { validatePlugSubscription } = require('./subscription');
+const { validatePlugSubscription, parseSupportedSubscription } = require('./subscription');
 const { counterDelta, heartbeatIsRecent } = require('./telemetry');
 
 const app = express();
@@ -319,10 +321,159 @@ app.delete('/api/admin/servers/:id', admin, async (req, res) => {
   await run('DELETE FROM servers WHERE id=?', [req.params.id]);
   res.json({ ok: true });
 });
+function isPublicAddress(address) {
+  const family = net.isIP(address);
+  if (family === 4) {
+    const [a, b, c] = address.split('.').map(Number);
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && (b === 0 || b === 168)) return false;
+    if (a === 192 && b === 88 && c === 99) return false;
+    if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return false;
+    if (a === 203 && b === 0 && c === 113) return false;
+    return true;
+  }
+  if (family === 6) {
+    const value = address.toLowerCase();
+    return (value.startsWith('2') || value.startsWith('3')) &&
+      !value.startsWith('2001:db8:');
+  }
+  return false;
+}
+
+async function resolvePublicHost(host) {
+  const family = net.isIP(host);
+  const records = family
+    ? [{ address: host, family }]
+    : await dns.lookup(host, { all: true, verbatim: true });
+  if (!records.length || records.some(record => !isPublicAddress(record.address))) {
+    throw new Error('Server hostname did not resolve exclusively to public IP addresses.');
+  }
+  return records[0];
+}
+
+async function downloadHealthSubscription(sourceUrl) {
+  const parsed = new URL(sourceUrl);
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    throw new Error('Subscription health checks require a public HTTPS URL without embedded credentials.');
+  }
+  const resolved = await resolvePublicHost(parsed.hostname);
+  return new Promise((resolve, reject) => {
+    const request = https.request({
+      protocol: 'https:',
+      hostname: parsed.hostname,
+      port: parsed.port || 443,
+      path: parsed.pathname + parsed.search,
+      method: 'GET',
+      servername: parsed.hostname,
+      lookup: (_hostname, _options, callback) =>
+        callback(null, resolved.address, resolved.family)
+    }, response => {
+      if (response.statusCode !== 200) {
+        response.resume();
+        reject(new Error('Subscription endpoint returned HTTP ' + response.statusCode + '.'));
+        return;
+      }
+      const chunks = [];
+      let size = 0;
+      response.on('data', chunk => {
+        size += chunk.length;
+        if (size > 2 * 1024 * 1024) {
+          request.destroy(new Error('Subscription response exceeds the 2 MB health-check limit.'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on('end', () => {
+        try {
+          resolve(parseSupportedSubscription(Buffer.concat(chunks).toString('utf8')));
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+    request.setTimeout(5000, () => request.destroy(new Error('Subscription endpoint timed out.')));
+    request.on('error', reject);
+    request.end();
+  });
+}
+
+async function probeTcpProfile(profile) {
+  try {
+    const resolved = await resolvePublicHost(profile.server);
+    return await new Promise(resolve => {
+      const started = Date.now();
+      const socket = net.createConnection({
+        host: resolved.address,
+        port: profile.port,
+        family: resolved.family
+      });
+      let finished = false;
+      const finish = value => {
+        if (finished) return;
+        finished = true;
+        socket.destroy();
+        resolve(value);
+      };
+      socket.setTimeout(2500, () => finish(null));
+      socket.once('connect', () => finish(Date.now() - started));
+      socket.once('error', () => finish(null));
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function probeServerHealth(server) {
+  const base = {
+    id: Number(server.id),
+    name: server.name,
+    network: server.network,
+    status: server.status,
+    protocol: server.protocol,
+    latency_ms: null,
+    reachable_profiles: 0,
+    profiles_tested: 0
+  };
+  const source = String(server.subscription_url || '').trim();
+  if (!source) return { ...base, health_status: 'not_configured', health_message: 'Add an HTTPS subscription URL or supported server profile configuration.' };
+
+  try {
+    const profiles = /^https:\/\//i.test(source)
+      ? await downloadHealthSubscription(source)
+      : parseSupportedSubscription(source);
+    const candidates = profiles.slice(0, 3);
+    const results = await Promise.all(candidates.map(probeTcpProfile));
+    const successful = results.filter(value => Number.isFinite(value));
+    return {
+      ...base,
+      health_status: successful.length ? 'reachable' : 'unreachable',
+      latency_ms: successful.length ? Math.min(...successful) : null,
+      reachable_profiles: successful.length,
+      profiles_tested: candidates.length,
+      health_message: successful.length
+        ? 'At least one configured server TCP port accepted a connection.'
+        : 'No tested server TCP port accepted a connection.'
+    };
+  } catch (error) {
+    return {
+      ...base,
+      health_status: 'check_error',
+      health_message: String(error.message || 'Server health check failed.').slice(0, 180)
+    };
+  }
+}
+
 app.get('/api/admin/servers/health', admin, async (req, res) => {
-  const result = await run('SELECT id,name,status,protocol,subscription_url FROM servers ORDER BY id DESC');
-  const servers = result.rows.map(s => ({ ...s, latency_ms: null, health_status: 'not_probed', status: s.status }));
-  res.json({ checked_at: new Date().toISOString(), servers });
+  const result = await run('SELECT id,name,network,status,protocol,subscription_url FROM servers ORDER BY id DESC');
+  const servers = [];
+  for (let i = 0; i < result.rows.length; i += 8) {
+    const batch = await Promise.all(result.rows.slice(i, i + 8).map(probeServerHealth));
+    servers.push(...batch);
+  }
+  res.set('Cache-Control', 'no-store').json({ checked_at: new Date().toISOString(), servers });
 });
 
 app.get('/api/admin/resellers', admin, async (req, res) => {
