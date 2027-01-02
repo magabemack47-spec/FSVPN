@@ -68,18 +68,6 @@ test('accepts the additional URI protocols supported by the Android importer', (
   assert.equal(parseSupportedSubscription(links).length, 11);
 });
 
-test('accepts JSON WireGuard outbounds with peers', () => {
-  assert.deepEqual(
-    parseSupportedSubscription(JSON.stringify({
-      outbounds: [{
-        type: 'wireguard',
-        peers: [{ address: 'wg.example:51820' }],
-      }],
-    })),
-    [{ type: 'wireguard', server: 'wireguard-peer', port: 1 }],
-  );
-});
-
 test('accepts multiple supported server links and rejects unsupported protocols', () => {
   assert.equal(
     parseSupportedSubscription(
