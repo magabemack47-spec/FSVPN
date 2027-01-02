@@ -732,10 +732,17 @@ void selectPlug(int index) {
   }
 }
 String _cachedConfigKey() {
-  final plugId = plugs.isNotEmpty && selectedPlugIndex < plugs.length
+  final plugId = plugs.isNotEmpty &&
+          selectedPlugIndex >= 0 &&
+          selectedPlugIndex < plugs.length
       ? plugs[selectedPlugIndex].id
       : 0;
   return 'fs_vpn_cached_config_$plugId';
+}
+
+Future<void> _saveCachedConfig(String body) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString(_cachedConfigKey(), body);
 }
 
 bool get _savedPlugStillValid {
@@ -747,9 +754,9 @@ bool get _savedPlugStillValid {
 }
 
 Future<void> connect() async {
-  // First try the panel. If there is no data, use the saved plug.
+  // Use the most recently refreshed account snapshot. A Connect tap must not
+  // wait for a panel request; explicit Refresh and background polling update it.
   if (plugs.isEmpty) await loadSavedLink();
-  await refreshFromPanel();
   if (isBlocked) throw Exception('This device is blocked.');
   if (isExpired) throw Exception('Your plug has expired. Renew it first.');
   if (!_savedPlugStillValid) {
@@ -781,16 +788,19 @@ Future<void> connect() async {
     '$sourceScheme${sourceHost.isNotEmpty ? '://$sourceHost' : ''}.',
   );
     String subscriptionBody;
-    try {
-      subscriptionBody = await _fetchSubscription(linkedSubUrl!);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_cachedConfigKey(), subscriptionBody);
-    } catch (e) {
-      final prefs = await SharedPreferences.getInstance();
-      final cachedBody = prefs.getString(_cachedConfigKey());
-      if (cachedBody == null || cachedBody.isEmpty) rethrow;
-      addLog('Subscription download failed. Using saved config from phone.');
+    final prefs = await SharedPreferences.getInstance();
+    final cachedBody = prefs.getString(_cachedConfigKey());
+    if (!isPanelConnected && cachedBody != null && cachedBody.isNotEmpty) {
       subscriptionBody = cachedBody;
+      addLog('Panel offline. Using the previously validated subscription saved on this phone.');
+    } else {
+      try {
+        subscriptionBody = await _fetchSubscription(linkedSubUrl!);
+      } catch (error) {
+        if (cachedBody == null || cachedBody.isEmpty) rethrow;
+        addLog('Subscription download failed. Using saved config from phone.');
+        subscriptionBody = cachedBody;
+      }
     }
     if (subscriptionBody.trim().isEmpty) {
       throw Exception('The subscription returned no configuration data.');
@@ -841,6 +851,9 @@ Future<void> connect() async {
       await _engine.checkConfig(generated);
       addLog('Subscription configuration passed sing-box validation.');
     }
+    // Cache only after both the local format checks and sing-box validation
+    // have accepted the subscription.
+    await _saveCachedConfig(subscriptionBody);
 
     addLog('Requesting Android VPN permission...');
     final permissionGranted = await _engine.hasVpnPermission();
@@ -949,6 +962,7 @@ Future<void> refreshSubscription() async {
     await prefs.remove('fs_vpn_selected_server');
     final config = await _engine.buildConfig(body);
     await _engine.checkConfig(config);
+    await _saveCachedConfig(subscriptionBody);
     addLog('Subscription configuration passed sing-box validation.');
     if (reconnectAfterRefresh) {
       // Raw JSON/config subscriptions also use the verified reconnect path.
@@ -968,6 +982,7 @@ Future<void> refreshSubscription() async {
     selectedServerId = serverProfiles.first.id;
     await _engine.setActiveServerConfig(selectedServerId);
   }
+  await _saveCachedConfig(subscriptionBody);
   if (reconnectAfterRefresh) {
     // Reuse the normal verified connection path. Starting the engine again
     // must not silently mark the refreshed subscription as CONNECTED.
