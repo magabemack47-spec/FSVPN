@@ -55,7 +55,6 @@ class _HomeScreenState extends State<HomeScreen> {
       widget.vpnService.addLog('Saved server profiles could not be loaded: $error');
     }
     if (widget.vpnService.autoConnect &&
-        widget.vpnService.isPanelConnected &&
         widget.vpnService.isLinked &&
         !widget.vpnService.isConnected) {
       try {
