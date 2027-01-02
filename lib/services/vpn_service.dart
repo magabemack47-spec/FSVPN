@@ -211,7 +211,7 @@ void startRealTime({required VoidCallback onChanged}) {
   _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
     if (_refreshing || _disposed) return;
     await refreshFromPanel();
-    if (!isLinked && isConnected) await disconnect();
+    if (isPanelConnected && !isLinked && isConnected) await disconnect();
     if (!_disposed) onChanged();
   });
   // A 30-second heartbeat stays safely inside the panel's 90-second
@@ -731,16 +731,37 @@ void selectPlug(int index) {
     }
   }
 }
+String _cachedConfigKey() {
+  final plugId = plugs.isNotEmpty && selectedPlugIndex < plugs.length
+      ? plugs[selectedPlugIndex].id
+      : 0;
+  return 'fs_vpn_cached_config_$plugId';
+}
+
+bool get _savedPlugStillValid {
+  if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) return false;
+  if (isBlocked || isExpired) return false;
+  final expiry = DateTime.tryParse(expiresAt);
+  if (expiry != null && DateTime.now().isAfter(expiry)) return false;
+  return true;
+}
+
 Future<void> connect() async {
-  // Cached data is for offline display only, never fresh tunnel authorization.
+  // First try the panel. If there is no data, use the saved plug.
+  if (plugs.isEmpty) await loadSavedLink();
   await refreshFromPanel();
-  if (!isPanelConnected) {
+  if (isBlocked) throw Exception('This device is blocked.');
+  if (isExpired) throw Exception('Your plug has expired. Renew it first.');
+  if (!_savedPlugStillValid) {
     throw Exception(
-      'FS VPN cannot reach the account panel. To connect using carrier zero-rated access, the carrier route must allow the panel, the subscription URL host (if separate), and your authorised VPN server. Zero-rating is controlled by your carrier; saved account details alone cannot authorize a tunnel.',
+      isPanelConnected
+          ? 'No active plug. Send your Device ID to your seller first.'
+          : 'No saved plug found. Connect to Wi-Fi, press Refresh once, then try again.',
     );
   }
-  if (!isLinked || linkedSubUrl == null || linkedSubUrl!.isEmpty) {
-    throw Exception('No active plug. Send your Device ID to your seller first.');
+  if (!isPanelConnected) {
+    addLog('Panel unreachable. Connecting with saved plug, no panel check needed.');
+    statusMessage = 'OFFLINE - SAVED PLUG';
   }
   if (isConnecting || isConnected || isTunnelConnected) return;
   isConnecting = true;
@@ -759,7 +780,18 @@ Future<void> connect() async {
     'Loading the assigned "$planName" plug configuration from '
     '$sourceScheme${sourceHost.isNotEmpty ? '://$sourceHost' : ''}.',
   );
-    final subscriptionBody = await _fetchSubscription(linkedSubUrl!);
+    String subscriptionBody;
+    try {
+      subscriptionBody = await _fetchSubscription(linkedSubUrl!);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_cachedConfigKey(), subscriptionBody);
+    } catch (e) {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedBody = prefs.getString(_cachedConfigKey());
+      if (cachedBody == null || cachedBody.isEmpty) rethrow;
+      addLog('Subscription download failed. Using saved config from phone.');
+      subscriptionBody = cachedBody;
+    }
     if (subscriptionBody.trim().isEmpty) {
       throw Exception('The subscription returned no configuration data.');
     }
