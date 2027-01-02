@@ -133,9 +133,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _manageDns() async {
     final controller = TextEditingController();
     var saving = false;
+    var dnsMode = 'automatic';
     try {
       final current = await widget.vpnService.getDnsServers();
-      controller.text = current.join('\n');
+      controller.text = current.join('\\n');
+      if (current.isNotEmpty) {
+        dnsMode = current.every((server) {
+          final scheme = Uri.tryParse(server)?.scheme.toLowerCase() ?? '';
+          return {'tls', 'https', 'quic'}.contains(scheme);
+        }) ? 'encrypted' : 'custom';
+      }
     } catch (error) {
       _showMessage('Could not load DNS settings: $error');
       controller.dispose();
@@ -155,18 +162,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Enter one DNS server per line. Leave the field empty to use the sing-box default DNS. Encrypted DNS URLs such as HTTPS or TLS endpoints are supported.',
+                DropdownButtonFormField<String>(
+                  value: dnsMode,
+                  decoration: const InputDecoration(
+                    labelText: 'DNS mode',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'automatic', child: Text('Automatic (recommended)')),
+                    DropdownMenuItem(value: 'custom', child: Text('Custom DNS')),
+                    DropdownMenuItem(value: 'encrypted', child: Text('Encrypted DNS only')),
+                  ],
+                  onChanged: saving ? null : (value) {
+                    if (value != null) setDialogState(() => dnsMode = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  dnsMode == 'automatic'
+                      ? 'Uses the built-in sing-box DNS defaults. Uses the DNS defaults provided by the sing-box engine.'
+                      : dnsMode == 'encrypted'
+                          ? 'Enter only encrypted DNS URLs: HTTPS/DoH, TLS or QUIC.'
+                          : 'Enter remote DNS server IP addresses or supported DNS URLs, one per line. Remote DNS is routed through the VPN.',
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: controller,
+                  enabled: dnsMode != 'automatic' && !saving,
                   minLines: 2,
                   maxLines: 5,
                   autocorrect: false,
-                  decoration: const InputDecoration(
-                    hintText: 'https://1.1.1.1/dns-query',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    hintText: dnsMode == 'encrypted'
+                        ? 'https://1.1.1.1/dns-query'
+                        : '1.1.1.1 or https://1.1.1.1/dns-query',
+                    border: const OutlineInputBorder(),
                   ),
                 ),
               ],
@@ -181,16 +211,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onPressed: saving ? null : () async {
                 setDialogState(() => saving = true);
                 try {
-                  final servers = controller.text
-                      .split(RegExp(r'[\n,]+'))
-                      .map((value) => value.trim())
-                      .where((value) => value.isNotEmpty)
-                      .toList();
+                  final servers = dnsMode == 'automatic'
+                      ? <String>[]
+                      : controller.text
+                          .split(RegExp(r'[\\n,]+'))
+                          .map((value) => value.trim())
+                          .where((value) => value.isNotEmpty)
+                          .toList();
+                  if (dnsMode != 'automatic' && servers.isEmpty) {
+                    throw Exception('Enter at least one DNS server.');
+                  }
+                  if (dnsMode == 'encrypted' && servers.any((server) {
+                    final scheme = Uri.tryParse(server)?.scheme.toLowerCase() ?? '';
+                    return !{'tls', 'dot', 'https', 'doh', 'quic', 'doq', 'h3', 'http3'}.contains(scheme);
+                  })) {
+                    throw Exception('Encrypted DNS mode accepts only HTTPS/DoH, TLS/DoT, QUIC/DoQ or HTTP/3 URLs.');
+                  }
                   await widget.vpnService.setDnsServers(servers);
                   if (dialogContext.mounted) Navigator.pop(dialogContext);
-                  _showMessage(servers.isEmpty
-                      ? 'Default DNS restored.'
-                      : 'DNS settings saved.');
+                  _showMessage(dnsMode == 'automatic'
+                      ? 'Automatic DNS restored.'
+                      : dnsMode == 'encrypted'
+                          ? 'Encrypted DNS saved.'
+                          : 'Custom DNS saved.');
                 } catch (error) {
                   if (dialogContext.mounted) {
                     setDialogState(() => saving = false);

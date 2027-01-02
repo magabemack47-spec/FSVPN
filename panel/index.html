@@ -832,7 +832,7 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
      <button class="btn small secondary" id="pingRefresh">Refresh</button>
     </div>
     <div id="dashHealth" class="empty">Checking configured servers…</div>
-    <div class="item-meta">Server reachability is not probed by the panel backend. Check connection status from the authorised VPN client.</div>
+    <div class="item-meta">TCP port reachability is checked from the panel. This does not verify VPN authentication or a complete client tunnel.</div>
    </div>
    <div class="card">
     <div class="row-between"><div class="card-title">Quick actions</div></div>
@@ -873,14 +873,14 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
 
   <section class="section" id="page-servers">
    <div class="card"><div class="eyebrow">Infrastructure</div><div class="card-title">Add / update server</div>
-    <input id="s_name" placeholder="Server name"><select id="s_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select>
-    <input id="s_sub" placeholder="Subscription URL"><select id="s_status"><option value="up">Server Up</option><option value="down">Server Down</option></select>
+    <input id="s_name" placeholder="Server name"><select id="s_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option><option>Rain</option></select>
+    <input id="s_sub" placeholder="HTTPS subscription URL or direct server profile"><select id="s_status"><option value="up">Server Up</option><option value="down">Server Down</option></select>
     <button class="btn block" id="createServerBtn">Save server</button>
    </div>
    <div class="card">
-    <div class="row-between"><div class="card-title">Live server ping</div><button class="btn small secondary" id="serverPingRefresh">Refresh</button></div>
+    <div class="row-between"><div class="card-title">Live server reachability</div><button class="btn small secondary" id="serverPingRefresh">Refresh</button></div>
     <div id="serverHealth" class="empty">Checking servers…</div>
-    <div class="item-meta">The panel does not probe configured server hosts. This list shows saved server status only, not live connectivity.</div>
+    <div class="item-meta">Checks up to three configured profile endpoints over TCP. A reachable port does not prove VPN authentication or a complete tunnel.</div>
    </div>
    <div class="card"><div class="card-title">Registered servers</div><div id="serverList" class="empty">Loading…</div></div>
   </section>
@@ -889,7 +889,7 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
    <div class="card"><div class="eyebrow">Team management</div><div class="card-title">Create reseller</div>
     <input id="r_user" placeholder="Username"><input id="r_pass" type="password" placeholder="Password (minimum 8 characters)">
     <label class="field-label">Allowed networks</label>
-    <select id="r_networks"><option value="all">All Networks</option><option value="Telkom">Telkom only</option><option value="MTN">MTN only</option><option value="Cell C">Cell C only</option><option value="Vodacom">Vodacom only</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
+    <select id="r_networks"><option value="all">All Networks</option><option value="Telkom">Telkom only</option><option value="MTN">MTN only</option><option value="Cell C">Cell C only</option><option value="Vodacom">Vodacom only</option><option value="Rain">Rain only</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
     <label class="field-label">Plugs this reseller can sell</label>
     <div id="resellerPlugChoices" class="empty">Loading available plugs…</div>
     <button class="btn block" id="createResellerBtn">Create reseller</button>
@@ -901,7 +901,7 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
   <section class="section" id="page-plugs">
    <div class="card"><div class="eyebrow">Plans</div><div class="card-title">Create plug</div>
     <input id="p_name" placeholder="Plug name">
-    <div class="grid2"><select id="p_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select><select id="p_host"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option></select></div>
+    <div class="grid2"><select id="p_network"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option><option>Rain</option></select><select id="p_host"><option>Telkom</option><option>MTN</option><option>Cell C</option><option>Vodacom</option><option>Rain</option></select></div>
     <input id="p_limit" type="number" min="0" step="0.1" value="0" placeholder="Default data limit GB (0 = unlimited)">
     <p class="item-meta">Set the default allowance in GB. Enter 0 for unlimited.</p>
     <textarea id="p_config" rows="4" placeholder="Paste an authorised VPN subscription URL or server configuration link here"></textarea>
@@ -928,7 +928,7 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
     <label class="field-label" for="t_plug">Subscription plug</label>
     <select id="t_plug" required></select>
     <p class="item-meta" style="margin-top:-4px">Choose which plug these trial codes will use. Each trial code can be redeemed by multiple device IDs.</p>
-    <label class="field-label" for="t_network">Customer network</label><select id="t_network"><option>Cell C</option><option>Vodacom</option><option>MTN</option><option>Telkom</option></select>
+    <label class="field-label" for="t_network">Customer network</label><select id="t_network"><option>Cell C</option><option>Vodacom</option><option>MTN</option><option>Telkom</option><option>Rain</option></select>
     <div class="grid3"><input id="t_days" type="number" min="0" max="30" value="1" placeholder="Access days"><input id="t_hours" type="number" min="0" max="23" value="0" placeholder="Access hours"><input id="t_quantity" type="number" min="1" max="100" value="1" placeholder="Quantity"></div>
     <label class="field-label">Import deadline — code must be redeemed before this time</label>
     <div class="grid2"><input id="t_import_hours" type="number" min="0" max="168" value="24" placeholder="Import hours"><input id="t_import_minutes" type="number" min="0" max="59" value="0" placeholder="Extra minutes"></div>
@@ -994,7 +994,7 @@ dialog::backdrop{background:rgba(2,6,16,.85);backdrop-filter:blur(6px)}
   <label class="field-label" for="editResellerStatus">Account status</label><select id="editResellerStatus"><option value="active">Active</option><option value="blocked">Blocked</option></select>
   <label class="field-label" for="editResellerDailyTarget">Daily sales target</label><input id="editResellerDailyTarget" type="number" min="0" max="100000" step="1" required>
   <label class="field-label" for="editResellerMonthlyTarget">Monthly sales target</label><input id="editResellerMonthlyTarget" type="number" min="0" max="1000000" step="1" required>
-  <label class="field-label" for="editResellerNetworks">Allowed networks</label><select id="editResellerNetworks"><option value="all">All networks</option><option value="Telkom">Telkom</option><option value="MTN">MTN</option><option value="Cell C">Cell C</option><option value="Vodacom">Vodacom</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
+  <label class="field-label" for="editResellerNetworks">Allowed networks</label><select id="editResellerNetworks"><option value="all">All networks</option><option value="Telkom">Telkom</option><option value="MTN">MTN</option><option value="Cell C">Cell C</option><option value="Vodacom">Vodacom</option><option value="Rain">Rain</option><option value="Telkom,MTN">Telkom + MTN</option><option value="Cell C,Vodacom">Cell C + Vodacom</option></select>
   <label class="field-label">Plugs this reseller is allowed to sell</label><div id="editResellerPlugChoices" class="empty">Loading plugs…</div>
   <label class="field-label" for="editResellerPassword">Reset password (optional)</label><input id="editResellerPassword" type="password" autocomplete="new-password" placeholder="Leave blank to keep current password">
   <div class="item-meta">Changing plug access affects what this reseller can assign to new customers. Existing customer records are not deleted.</div>
@@ -1130,9 +1130,15 @@ async function loadServerHealth(targetId){
   const list=arrayData(data,"servers");
   if(!list.length){empty(el,"No servers configured yet.");return;}
   el.innerHTML=list.map(s=>{
-   const state=String(s.status||"").toLowerCase();
-   const label=state==="up"?"CONFIGURED UP":(state==="down"?"CONFIGURED DOWN":"STATUS UNKNOWN");
-   return `<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><span class="status">${label}</span></div><div class="item-meta">Live reachability: <b>NOT CHECKED</b></div></div>`;
+   const health=String(s.health_status||"").toLowerCase();
+   const labels={reachable:"TCP PORT REACHABLE",unreachable:"TCP PORT UNREACHABLE",not_configured:"CONFIG NEEDED",check_error:"CHECK ERROR"};
+   const label=labels[health]||"NOT CHECKED";
+   const latency=s.latency_ms!==null&&s.latency_ms!==undefined&&Number.isFinite(Number(s.latency_ms))?`${Math.round(Number(s.latency_ms))} ms`:"";
+   const detail=health==="reachable"
+    ? `TCP latency: <b>${latency}</b> · ${num(s.reachable_profiles)}/${num(s.profiles_tested)} profiles reachable`
+    : esc(s.health_message||"No health result available.");
+   const adminState=String(s.status||"").toUpperCase();
+   return `<div class="item"><div class="row-between"><div class="item-name">${esc(s.name)} ${netTag(s.network)}</div><span class="status">${label}</span></div><div class="item-meta">${detail}<br>Admin setting: ${esc(adminState)}</div></div>`;
   }).join("");
  }catch(e){empty(el,e.message||"Unable to check server health.");}
 }
@@ -1278,7 +1284,7 @@ async function loadResellers(){
  const online=list.reduce((n,r)=>n+num(r.online_clients),0);
  $("resellerTotals").innerHTML=`<div class="stat"><div class="stat-label">Clients activated by resellers</div><div class="stat-value">${total}</div><div class="stat-sub">Across all reseller accounts</div></div><div class="stat"><div class="stat-label">Online reseller clients</div><div class="stat-value">${online}</div><div class="stat-sub">Fresh verified heartbeat</div></div>`;
  if(!list.length)return empty(el);
- el.innerHTML=list.map(r=>`<div class="item"><div class="row-between"><div class="item-name">${esc(r.username)} <span class="status ${r.status==="active"?"active":"blocked"}">${esc(r.status)}</span></div><div class="actions"><button class="btn small secondary" data-action="reseller-edit" data-id="${num(r.id)}" data-networks="${esc(r.allowed_networks||"all")}">Edit plugs / networks</button><button class="btn small secondary" data-action="reseller-toggle" data-id="${num(r.id)}" data-status="${r.status==="active"?"blocked":"active"}">${r.status==="active"?"Block":"Unblock"}</button><button class="btn small secondary" data-action="reseller-pass" data-id="${num(r.id)}">Password</button><button class="btn small danger" data-action="reseller-delete" data-id="${num(r.id)}">Delete</button></div></div><div class="item-meta">Total customers: ${num(r.clients_count)} · Plugged/active: ${num(r.plugged_clients)} · Online now: ${num(r.online_clients)}<br>Data used: ${fmt(r.total_data_used)} GB · Networks: ${esc(r.allowed_networks||"all")}</div></div>`).join("");
+ el.innerHTML=list.map(r=>`<div class="item"><div class="row-between"><div class="item-name">${esc(r.username)} <span class="status ${r.status==="active"?"active":"blocked"}">${esc(r.status)}</span></div><div class="actions"><button class="btn small secondary" data-action="reseller-edit" data-id="${num(r.id)}" data-networks="${esc(r.allowed_networks||"all")}">Edit plugs / networks</button><button class="btn small secondary" data-action="reseller-toggle" data-id="${num(r.id)}" data-status="${r.status==="active"?"blocked":"active"}">${r.status==="active"?"Block":"Unblock"}</button><button class="btn small secondary" data-action="reseller-pass" data-id="${num(r.id)}">Password</button><button class="btn small danger" data-action="reseller-delete" data-id="${num(r.id)}">Delete</button></div></div><div class="item-meta">Total customers: ${num(r.clients_count)} · Plugged/active: ${num(r.active_clients)} · Online now: ${num(r.online_clients)}<br>Data used: ${fmt(r.total_data_used)} GB · Networks: ${esc(r.allowed_networks||"all")}</div></div>`).join("");
 }
 async function createReseller(){
  const username=$("r_user").value.trim(),password=$("r_pass").value;

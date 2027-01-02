@@ -1,7 +1,13 @@
 'use strict';
 
-const allowedProxySchemes = new Set(['vless','vmess','trojan','ss','socks','socks5','http']);
-const allowedJsonOutbounds = new Set(['vless','vmess','trojan','shadowsocks','socks','http']);
+const allowedProxySchemes = new Set([
+  'vless', 'vmess', 'trojan', 'ss', 'socks', 'socks5', 'socks5h', 'socks4', 'http', 'https',
+  'hysteria', 'hysteria2', 'hy2', 'tuic', 'anytls', 'wireguard', 'wg', 'tt',
+]);
+const allowedJsonOutbounds = new Set([
+  'vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http',
+  'hysteria', 'hysteria2', 'tuic', 'anytls', 'trusttunnel', 'masque',
+]);
 
 function decodeSubscriptionText(value) {
   const text = String(value || '').trim();

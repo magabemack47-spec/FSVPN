@@ -51,6 +51,23 @@ test('accepts legacy base64 Shadowsocks server links', () => {
   ]);
 });
 
+test('accepts the additional URI protocols supported by the Android importer', () => {
+  const links = [
+    'hysteria://h.example:443',
+    'hysteria2://h2.example:443',
+    'hy2://hy2.example:443',
+    'tuic://tuic.example:443',
+    'anytls://anytls.example:443',
+    'wireguard://wg.example:51820',
+    'wg://wg-alias.example:51820',
+    'tt://tt.example:443',
+    'socks4://socks4.example:1080',
+    'socks5h://socks5h.example:1080',
+    'https://proxy.example:443',
+  ].join('\n');
+  assert.equal(parseSupportedSubscription(links).length, 11);
+});
+
 test('accepts multiple supported server links and rejects unsupported protocols', () => {
   assert.equal(
     parseSupportedSubscription(

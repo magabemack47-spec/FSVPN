@@ -96,55 +96,87 @@ class _MainShellState extends State<MainShell> {
     final required = update['update_required'] == true;
 
     if (!mounted) return;
+    var downloading = false;
+    var received = 0;
+    var total = 0;
+
     showDialog(
       context: context,
       barrierDismissible: !required,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(required ? 'UPDATE REQUIRED' : 'FS VPN UPDATE AVAILABLE'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('FS VPN $version  (Build $build)',
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              Text(notes.isEmpty ? 'A new version is ready.' : notes),
-              const SizedBox(height: 12),
-              const Text(
-                'The update will download inside FS VPN. Android will then '
-                'ask you to approve installation.',
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          if (!required)
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('LATER'),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(required ? 'UPDATE REQUIRED' : 'FS VPN UPDATE AVAILABLE'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('FS VPN $version  (Build $build)',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                Text(notes.isEmpty ? 'A new version is ready.' : notes),
+                const SizedBox(height: 12),
+                const Text(
+                  'The update will download inside FS VPN. Android will then '
+                  'ask you to approve installation.',
+                ),
+                if (downloading) ...[
+                  const SizedBox(height: 16),
+                  LinearProgressIndicator(
+                    value: total > 0
+                        ? (received / total).clamp(0.0, 1.0).toDouble()
+                        : null,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    total > 0
+                        ? 'Downloading ${(received / 1048576).toStringAsFixed(1)} / ${(total / 1048576).toStringAsFixed(1)} MB'
+                        : 'Downloading ${(received / 1048576).toStringAsFixed(1)} MB',
+                  ),
+                ],
+              ],
             ),
-          FilledButton(
-            onPressed: apkUrl.isEmpty
-                ? null
-                : () async {
-                    Navigator.pop(dialogContext);
-                    try {
-                      await _vpn.openUpdateUrl(
-                        apkUrl,
-                        expectedSha256: update['sha256']?.toString() ?? '',
-                        onProgress: (received, total) {},
-                      );
-                    } catch (error) {
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Update failed: $error')),
-                      );
-                    }
-                  },
-            child: const Text('DOWNLOAD & INSTALL'),
           ),
-        ],
+          actions: [
+            if (!required)
+              TextButton(
+                onPressed: downloading ? null : () => Navigator.pop(dialogContext),
+                child: const Text('LATER'),
+              ),
+            FilledButton(
+              onPressed: apkUrl.isEmpty || downloading
+                  ? null
+                  : () async {
+                      setDialogState(() => downloading = true);
+                      try {
+                        await _vpn.openUpdateUrl(
+                          apkUrl,
+                          expectedSha256: update['sha256']?.toString() ?? '',
+                          onProgress: (done, length) {
+                            if (!dialogContext.mounted) return;
+                            setDialogState(() {
+                              received = done;
+                              total = length;
+                            });
+                          },
+                        );
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+                      } catch (error) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => downloading = false);
+                        }
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Update failed: $error')),
+                        );
+                      }
+                    },
+              child: Text(downloading ? 'DOWNLOADING...' : 'DOWNLOAD & INSTALL'),
+            ),
+          ],
+        ),
       ),
     );
   }
